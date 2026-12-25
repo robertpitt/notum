@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="#try-notum"><strong>Try Notum</strong></a> ·
-  <a href="#inside-the-sample">See example pages</a> ·
+  <a href="#preview-the-examples">Preview the PDFs</a> ·
   <a href="docs/language.notum">Language specification</a>
 </p>
 
@@ -27,13 +27,23 @@ You’ll see [Kitchen Sync](examples/kitchen-sync.notum), an editable 24-page gu
 > [!NOTE]
 > **Notum 0.1 is a work in progress.** The language and page layout may change between builds. [Report a problem](https://github.com/robertpitt/notum/issues) with a small example of what you tried.
 
-## Inside the sample
+## Preview the examples
+
+Open any PDF on GitHub to see the finished pages, then follow the source link to see how they were made.
+
+| Preview PDF | Inside | Source |
+|---|---|---|
+| [**Kitchen Sync**](examples/kitchen-sync.pdf) | A 24-page tour of typography, equations, charts and page layouts | [kitchen-sync.notum](examples/kitchen-sync.notum) |
+| [**FOLD**](examples/fold.pdf) | An 8-page pocket journal about the Möbius strip, with two foldouts | [fold.notum](examples/fold.notum) |
+| [**Graphics**](examples/graphics.pdf) | 36 pages of scientific diagrams, probability distributions and plots | [graphics.notum](examples/graphics.notum) |
+
+### Inside Kitchen Sync
 
 | [Equations · p. 7](.github/images/kitchen-sync-7.png) | [Charts · p. 12](.github/images/kitchen-sync-12.png) | [Vector drawings · p. 19](.github/images/kitchen-sync-19.png) |
 |:---:|:---:|:---:|
 | [![Inline maths, numbered equations, matrices and integrals](.github/images/kitchen-sync-7.png)](.github/images/kitchen-sync-7.png) | [![Six charts comparing wait times and kitchen demand](.github/images/kitchen-sync-12.png)](.github/images/kitchen-sync-12.png) | [![Geometric constructions, Bézier curves and kitchen vessels](.github/images/kitchen-sync-19.png)](.github/images/kitchen-sync-19.png) |
 
-Want to see all 24 pages? Make a PDF from the bundled sample.
+To reproduce the Kitchen Sync PDF from the bundled sample, run
 
 ```sh
 ./notum pdf examples/kitchen-sync.notum
