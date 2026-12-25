@@ -7,6 +7,8 @@
 
 <p align="center">
   <a href="#try-notum"><strong>Try Notum</strong></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#cli">CLI</a> ·
   <a href="#preview-the-examples">Preview the PDFs</a> ·
   <a href="docs/language.notum">Language specification</a>
 </p>
@@ -27,6 +29,37 @@ You’ll see [Kitchen Sync](examples/kitchen-sync.notum), an editable 24-page gu
 > [!NOTE]
 > **Notum 0.1 is a work in progress.** The language and page layout may change between builds. [Report a problem](https://github.com/robertpitt/notum/issues) with a small example of what you tried.
 
+## Features
+
+- **Live preview** — Click a paragraph on the page to find its source. If an edit breaks the layout, the last good preview stays visible while you fix it.
+- **Markdown and Notum** — Open an existing Markdown file or use `.notum` for precise control over typography, columns, page headers and reusable layouts.
+- **Equations and citations** — Write inline maths, number equations, cite sources and link to figures, tables and sections by name.
+- **Charts and diagrams** — Turn a table into a chart, plot a function or draw a diagram directly in your manuscript.
+- **Offline export** — Save a PDF, HTML document or SVG page in the editor. The CLI also exports PNGs and can build all four formats at once.
+
+## CLI
+
+To try the command line without opening the editor, turn the bundled example into a PDF.
+
+```sh
+./notum pdf examples/kitchen-sync.notum
+```
+
+Open `build/pdf/kitchen-sync.pdf` and use the links on page one to jump to a topic.
+
+| Task | Command |
+|---|---|
+| Check the document and page layout | `./notum check examples/kitchen-sync.notum` |
+| Preview page 12 as a PNG | `./notum preview examples/kitchen-sync.notum --page 12` |
+| Export a web page | `./notum html examples/kitchen-sync.notum` |
+| Show command-line help | `./notum --help` |
+
+To export every format in one pass, run the following command. You’ll find the results in `build/kitchen-sync/`.
+
+```sh
+./notum build examples/kitchen-sync.notum --format pdf,html,svg,png
+```
+
 ## Preview the examples
 
 Open any PDF on GitHub to see the finished pages, then follow the source link to see how they were made.
@@ -42,23 +75,6 @@ Open any PDF on GitHub to see the finished pages, then follow the source link to
 | [Equations · p. 7](.github/images/kitchen-sync-7.png) | [Charts · p. 12](.github/images/kitchen-sync-12.png) | [Vector drawings · p. 19](.github/images/kitchen-sync-19.png) |
 |:---:|:---:|:---:|
 | [![Inline maths, numbered equations, matrices and integrals](.github/images/kitchen-sync-7.png)](.github/images/kitchen-sync-7.png) | [![Six charts comparing wait times and kitchen demand](.github/images/kitchen-sync-12.png)](.github/images/kitchen-sync-12.png) | [![Geometric constructions, Bézier curves and kitchen vessels](.github/images/kitchen-sync-19.png)](.github/images/kitchen-sync-19.png) |
-
-To reproduce the Kitchen Sync PDF from the bundled sample, run
-
-```sh
-./notum pdf examples/kitchen-sync.notum
-```
-
-Open `build/pdf/kitchen-sync.pdf` and use the links on page one to jump to a topic.
-
-## What you can do
-
-- **Start with Markdown** or write a `.notum` manuscript for more control over the page.
-- **Edit beside a live preview.** Jump between a paragraph and its source, fold sections and keep the last good preview visible while you fix an error.
-- **Lay out a publication.** Set type, margins, columns and page headers. Reuse a design across pages with themes and templates.
-- **Write technical documents.** Number equations, cite sources and link to figures, tables and sections by name.
-- **Draw from data.** Turn a table into charts, plot functions or connect nodes in a diagram directly in the manuscript.
-- **Export for print and the web.** Save a PDF, HTML document or SVG page in the editor. The CLI can also export PNGs and build all four formats in one command.
 
 ## A first manuscript
 
