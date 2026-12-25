@@ -37,6 +37,7 @@ pub enum Format {
     #[default]
     Svg,
     Png,
+    #[cfg(target_os = "macos")]
     Pdf,
     Html,
 }
@@ -49,6 +50,7 @@ impl Format {
         match self {
             Self::Svg => "SVG",
             Self::Png => "PNG",
+            #[cfg(target_os = "macos")]
             Self::Pdf => "PDF",
             Self::Html => "HTML",
         }
