@@ -4,17 +4,25 @@ on:
   pull_request:
   push:
     branches: ['**']
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 jobs:
   verify:
+    # Supersede stale checks on busy branches, but let every published release finish.
+    concurrency:
+      group: verify-${{ matrix.os }}-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name != 'release' }}
     strategy:
       fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,18 +41,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev libfontconfig1-dev libwayland-dev libasound2-dev
       - run: cargo fetch --locked
-      - run: python3 -m pip install playwright==1.42.0
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --offline --locked --all-targets -- -D warnings
-      - name: Check packages without installed document fonts
-        run: cargo test --offline --locked --workspace --release --exclude notum-cli
       - name: Check embedded face fingerprints
         working-directory: crates/notum-fonts/assets
         run: shasum -a 256 -c SHA256SUMS
-      - run: cargo test --workspace --offline --locked --release --all-targets
-      - run: cargo test --workspace --offline --locked --release --doc
-      - name: Exercise native package and verify HTML in Chrome
+      - name: Run workspace tests
+        if: github.event_name != 'release'
+        run: cargo test --workspace --offline --locked
+
+      - name: Verify release builds and documentation
+        if: github.event_name == 'release'
         run: |
+          cargo test --offline --locked --workspace --release --exclude notum-cli
+          cargo test --workspace --offline --locked --release --all-targets
+          cargo test --workspace --offline --locked --release --doc
+      - name: Exercise native package and verify HTML in Chrome
+        if: github.event_name == 'release'
+        run: |
+          python3 -m pip install playwright==1.42.0
           if [ "$RUNNER_OS" = macOS ]; then
             export CHROMIUM="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
           else
@@ -57,7 +72,7 @@ jobs:
           cd build/dist
           shasum -a 256 -c *.sha256
       - name: Save verified release files
-        if: github.event_name == 'push' && !github.event.deleted && github.ref_name == github.event.repository.default_branch
+        if: github.event_name == 'release'
         uses: actions/upload-artifact@v7
         with:
           name: notum-${{ runner.os }}
@@ -70,10 +85,10 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-  release:
-    name: Publish GitHub Release
+  attach:
+    name: Attach packages to the published release
     needs: verify
-    if: github.event_name == 'push' && !github.event.deleted && github.ref_name == github.event.repository.default_branch
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -83,12 +98,14 @@ jobs:
           pattern: notum-*
           merge-multiple: true
           path: dist
-      - name: Check both packages and publish the tested commit
+      - name: Verify both packages and upload to the original release
         working-directory: dist
         shell: bash
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
           version=$(jq -ers 'map(.version) | unique | select(length == 1) | .[0]' *.evidence.json)
@@ -104,22 +121,24 @@ jobs:
             assets+=("$base.tar.gz" "$base.tar.gz.sha256" "$base.evidence.json")
           done
 
-          # A rerun keeps the same tag. Only an unfinished draft may be updated.
-          tag="v$version-build.$GITHUB_RUN_NUMBER"
-          if release=$(gh release view "$tag" --json isDraft,targetCommitish); then
-            jq -e --arg sha "$GITHUB_SHA" '.targetCommitish == $sha' <<<"$release" >/dev/null
-            if [[ $(jq -r '.isDraft' <<<"$release") == false ]]; then
-              echo "$tag is already published"
-              exit 0
-            fi
-          else
-            gh release create "$tag" --draft --target "$GITHUB_SHA" --generate-notes \
-              --title "Notum $version (build $GITHUB_RUN_NUMBER)"
-          fi
-          gh release upload "$tag" "${assets[@]}" --clobber
+          # Never create a release or follow a moved tag on a rerun.
+          release=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID")
+          jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false' <<<"$release" >/dev/null
+          ref=$(jq -rn --arg ref "$GITHUB_REF" '$ref | @uri')
+          [[ $(gh api "repos/$GH_REPO/commits/$ref" --jq .sha) == "$GITHUB_SHA" ]]
 
-          # A slower build must not displace a newer commit as Latest.
-          head=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)
-          latest=false
-          if [[ $head == "$GITHUB_SHA" ]]; then latest=true; fi
-          gh release edit "$tag" --draft=false --latest="$latest"
+          # Resume partial uploads without deleting assets on a live release.
+          missing=()
+          for file in "${assets[@]}"; do
+            digest=$(sha256sum "$file")
+            existing=$(jq -r --arg file "$file" '.assets[] | select(.name == $file) | .digest' <<<"$release")
+            if [[ -z "$existing" ]]; then
+              missing+=("$file")
+            elif [[ "$existing" != "sha256:${digest%% *}" ]]; then
+              echo "::error::Release asset $file already exists with different contents"
+              exit 1
+            fi
+          done
+          if (( ${#missing[@]} )); then
+            gh release upload -- "$RELEASE_TAG" "${missing[@]}"
+          fi
