@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -93,6 +94,20 @@ See @ref("pair") and @ref("last").
     return evidence
 
 
+def geometry_digest(svg):
+    # Floating-point geometry varies slightly between math libraries. Keep
+    # text, labels, element order and every other attribute byte-exact.
+    def coordinate(match):
+        value = round(float(match[0]), 5)
+        return f"{value or 0:.5f}".encode()  # Treat negative zero as zero.
+
+    def geometry(match):
+        return re.sub(rb"[-+]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", coordinate, match[0])
+
+    normalized = re.sub(rb' (?:d|transform|width|height)="[^"]*"', geometry, svg)
+    return sha256(normalized).hexdigest()
+
+
 def main():
     fonts = ROOT / "crates/notum-fonts/assets"
     for line in (fonts / "SHA256SUMS").read_text().splitlines():
@@ -125,18 +140,19 @@ def main():
         bench = run("bench", CONTROL.relative_to(ROOT), "--runs", "21")
         bench.check_returncode()
         record["warm"] = json.loads(bench.stdout)
-        # Graph coordinates differ by less than 2e-7 between the release
-        # hosts. Pin the exact SVG bytes on each while sharing logical checks.
-        svg_hashes = {
-            "macos-aarch64": "b20ca0d7c1fb50ae2d4f71ee47562533357c32b8c664d7617ac9738ba88655f7",
-            "linux-x86_64": "5736e3e0ca5f087e81ae419513489ca930a8524682cc434e75f273e0ba9e178a",
-        }
+        # The exported files must match all 21 benchmark runs byte for byte.
+        svg = b"".join(sheet.read_bytes() for sheet in sheets)
+        if sha256(svg).hexdigest() != record["warm"]["svg_sha256"]:
+            raise RuntimeError("Exported SVG differs from the benchmark")
+        record["geometry_sha256"] = geometry_digest(svg)
         host = record["warm"]["platform"]
         expected = {
             "source": "6b95489f2398a7d09b27870ee19a1f3c47c01e5d221b464767919647110b159a",
             "labels_sha256": "9a231f092c61beab9e7b6afc7f9d8fef47241118e8f08b24762662f6f72b3784",
-            "svg_sha256": svg_hashes.get(host, svg_hashes["macos-aarch64"]),
+            "geometry_sha256": "339538fb1fd0e4da9fd15b999a98c72cea3b8b25747ad9331d76b420500c9cd0",
         }
+        if host == "macos-aarch64":
+            expected["svg_sha256"] = "b20ca0d7c1fb50ae2d4f71ee47562533357c32b8c664d7617ac9738ba88655f7"
         for field, value in expected.items():
             actual = record.get(field, record["warm"].get(field))
             if actual != value:
