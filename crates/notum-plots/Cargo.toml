@@ -1,0 +1,10 @@
+[package]
+name = "notum-plots"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+notum-model.workspace = true
+notum-graphics = { path = "../notum-graphics" }
+kurbo = "0.13"

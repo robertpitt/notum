@@ -1,0 +1,20 @@
+[package]
+name = "notum-fonts"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+# The packaged CLI and editor share a pair of verified fallback files.
+shared-fallbacks = []
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+notum-page.workspace = true
+harfrust.workspace = true
+ttf-parser.workspace = true
+unicode-bidi = "0.3"
+unicode-segmentation = "1.13"
+sha2.workspace = true

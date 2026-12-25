@@ -1,0 +1,51 @@
+use notum_diagnostics::FileId;
+use notum_program::{expand, recover_labels};
+
+#[test]
+fn incomplete_prefixes_recover_only_authored_heading_ids() {
+    let sample = "# Café {#main}\r\n@columns(2) {\n## Study {#detail}\n@code {\n# Code {#hidden}\n}\n}\n~~~rust\n# Faux {#hidden}\n~~~\n\n| A | B |\n| :--- | ---: |\n| 2 | 3 |\n\n- [#main] and [link](https://example.org/)\n@let broken = ${";
+    for n in sample.char_indices().map(|(i, _)| i).chain([sample.len()]) {
+        let prefix = &sample[..n];
+        let tree = notum_syntax::parse(FileId(0), prefix);
+        let ids = recover_labels(prefix, &tree)
+            .into_iter()
+            .map(|r| &prefix[r])
+            .collect::<Vec<_>>();
+        let expected = ["main", "detail"]
+            .into_iter()
+            .filter(|name| prefix.contains(&format!("{{#{name}}}")))
+            .collect::<Vec<_>>();
+        assert_eq!(ids, expected, "{prefix}");
+        match expand(prefix) {
+            Ok(output) => {
+                for (i, c) in output.text.char_indices() {
+                    let r = output.original_span(i..i + c.len_utf8());
+                    assert!(prefix.get(r).is_some(), "{prefix}");
+                }
+            }
+            Err(e) => assert!(prefix.get(e.span).is_some(), "{prefix}"),
+        }
+    }
+}
+
+#[test]
+fn shortcut_spelling_cannot_reenter_program_expansion_as_markup() {
+    let input = r#"@let example = "[#missing]"
+${example}
+@data(id: series) {
+Name | Number
+[#data] | 2
+}
+@literal { [#literal] }
+@code {
+- One
+# Title {#not_a_label}
+}
+"#;
+    let lowered = expand(input).unwrap();
+    assert!(lowered.text.contains("[#missing]"));
+    assert!(lowered.text.contains("[#data]"));
+    assert!(lowered.text.contains("[#literal]"));
+    assert!(!lowered.text.contains("@ref("));
+    assert!(!lowered.text.contains("@section"));
+}

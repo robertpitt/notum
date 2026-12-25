@@ -1,0 +1,238 @@
+use super::{ArgumentSpec, ValueType::*};
+
+fn number(s: &str) -> Option<f64> {
+    s.parse::<f64>().ok().filter(|n| n.is_finite())
+}
+
+fn coordinate(raw: &str) -> bool {
+    let value = if let Some(mm) = raw.strip_suffix("mm") {
+        number(mm.trim()).map(|x| x * 72. / 25.4)
+    } else {
+        number(raw.strip_suffix("pt").unwrap_or(raw).trim())
+    };
+    value.is_some_and(|x| x.abs() <= 16384.)
+}
+
+fn point(raw: &str) -> bool {
+    if let Some(pair) = raw.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+        return pair
+            .split_once(',')
+            .is_some_and(|(x, y)| coordinate(x.trim()) && coordinate(y.trim()));
+    }
+    !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn quoted(raw: &str) -> Option<&str> {
+    raw.strip_prefix('"')?
+        .strip_suffix('"')
+        .filter(|s| !s.is_empty() && !s.contains('"'))
+}
+
+fn key(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 512
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-.:".contains(&b))
+}
+
+fn language(tag: &str) -> bool {
+    let mut parts = tag.split('-');
+    let primary = parts.next().unwrap_or_default();
+    tag.len() <= 63
+        && (2..=8).contains(&primary.len())
+        && primary.bytes().all(|b| b.is_ascii_alphabetic())
+        && parts.all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+impl ArgumentSpec {
+    pub fn choices(&self) -> &'static [&'static str] {
+        match self.kind {
+            Enum(items) => items,
+            Color => crate::PALETTE,
+            Ink => crate::visual::INKS,
+            _ => &[],
+        }
+    }
+
+    pub fn units(&self) -> &'static [&'static str] {
+        match self.kind {
+            Points(..) | Thickness => &["pt"],
+            Millimetres(..) => &["mm"],
+            Length(..) | Coordinate | Stroke => &["pt", "mm"],
+            Percentage => &["%"],
+            BoxWidth => &["%", "fr"],
+            _ => &[],
+        }
+    }
+
+    /// Check one value without resolving files or symbols. Embedded languages
+    /// retain their own expression parsers and resource limits.
+    pub fn validate(&self, raw: &str) -> Result<(), std::string::String> {
+        let canonical = self.canonical(raw.trim())?;
+        let raw = canonical.as_ref();
+        let expected = match self.kind {
+            Enum(items) => {
+                if !items.contains(&raw) {
+                    return Err(format!("expected one of {}", items.join(", ")));
+                }
+                return Ok(());
+            }
+            Integer(min, max) => {
+                if raw.parse::<usize>().is_ok_and(|n| (min..=max).contains(&n)) {
+                    return Ok(());
+                }
+                return Err(format!("expected an integer from {min} to {max}"));
+            }
+            Millimetres(min, max) | Points(min, max) | Length(min, max) => {
+                let units = self.units();
+                let value = units.iter().find_map(|unit| {
+                    let n = number(raw.strip_suffix(unit)?)?;
+                    Some(if matches!(self.kind, Length(..)) && *unit == "mm" {
+                        n * 72. / 25.4
+                    } else {
+                        n
+                    })
+                });
+                if value.is_some_and(|v| {
+                    v >= f64::from(min) && (max == u16::MAX || v <= f64::from(max))
+                }) {
+                    return Ok(());
+                }
+                let unit = units[0];
+                return Err(if max == u16::MAX {
+                    format!("expected a nonnegative length in {unit}")
+                } else {
+                    format!(
+                        "expected {min}{unit} to {max}{unit} ({})",
+                        units.join(" or ")
+                    )
+                });
+            }
+            BoxWidth
+                if !matches!(raw, "auto" | "fill")
+                    && !raw
+                        .strip_suffix("fr")
+                        .and_then(number)
+                        .is_some_and(|n| n > 0.)
+                    && !raw
+                        .strip_suffix('%')
+                        .and_then(number)
+                        .is_some_and(|n| n > 0. && n <= 100.) =>
+            {
+                "a positive fr share, percentage, auto or fill"
+            }
+            Percentage
+                if !raw
+                    .strip_suffix('%')
+                    .and_then(number)
+                    .is_some_and(|n| n > 0. && n <= 100.) =>
+            {
+                "a percentage above 0% and at most 100%"
+            }
+            Number if number(raw).is_none() => "a finite number",
+            Coordinate if !coordinate(raw) => "a coordinate within 16384pt of zero",
+            Point if !point(raw) => "a point name or a pair such as (10, 20)",
+            // Symbolic constants and compound expressions belong to notum-plots.
+            Thickness
+                if raw
+                    .strip_suffix("pt")
+                    .unwrap_or(raw)
+                    .parse::<f64>()
+                    .is_ok_and(|x| !(0.1..=10.).contains(&x))
+                    || raw.ends_with("mm")
+                    || raw == "pt" =>
+            {
+                "a plot thickness from 0.1pt to 10pt"
+            }
+            StyleList if !styles(raw) => "a style name or a list such as [base, lead]",
+            Opacity if !number(raw).is_some_and(|n| (0.0..=1.0).contains(&n)) => {
+                "an opacity from 0 to 1"
+            }
+            Stroke if !stroke(raw) => "a positive stroke width up to 64pt",
+            Color | Ink if self.choices().contains(&raw) => return Ok(()),
+            Color | Ink | HexColor
+                if !quoted(raw).is_some_and(|v| {
+                    v.len() == 7
+                        && v.starts_with('#')
+                        && v[1..].bytes().all(|b| b.is_ascii_hexdigit())
+                }) =>
+            {
+                "a palette colour or quoted #RRGGBB colour"
+            }
+            StringOrOff if raw != "off" && quoted(raw).is_none() => "quoted text or off",
+            String | DatasetColumn | AssetPath | TrackWidths | TableWidths | AlignmentList
+            | FeatureMap | RegionList
+                if quoted(raw).is_none() =>
+            {
+                "a nonempty double-quoted string"
+            }
+            LanguageTag if !language(quoted(raw).unwrap_or(raw)) => {
+                r#"a language tag such as "en" or "zh-Hant""#
+            }
+            Identifier
+                if matches!(self.name, "font" | "math_font" | "counter")
+                    && (raw.len() > 64
+                        || !raw.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                        || !raw
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))) =>
+            {
+                return Err("expected a family or counter identifier of up to 64 bytes".into());
+            }
+            Identifier | Dataset | Node if !key(raw) => {
+                "an identifier using letters, digits, _, -, . or :"
+            }
+            Label | Reference if !key(quoted(raw).unwrap_or(raw)) => {
+                r#"a label such as sec:methods or "sec:methods""#
+            }
+            Label
+                if ["bib-", "math-", "f0-", "f1-", "f2-"]
+                    .iter()
+                    .any(|p| quoted(raw).unwrap_or(raw).starts_with(p)) =>
+            {
+                "a label without a reserved prefix"
+            }
+            MathLabel
+                if quoted(raw).is_none()
+                    && !(raw.starts_with('$') && raw.ends_with('$') && raw.len() > 2) =>
+            {
+                "quoted text or a dollar-delimited formula"
+            }
+            Interval
+                if !raw
+                    .split_once("..")
+                    .is_some_and(|(a, b)| !a.trim().is_empty() && !b.trim().is_empty()) =>
+            {
+                "an interval such as -2..2"
+            }
+            _ if raw.is_empty() => "a value",
+            _ => return Ok(()),
+        };
+        Err(format!("expected {expected}"))
+    }
+}
+
+fn styles(raw: &str) -> bool {
+    let name = |s: &str| {
+        s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && s.len() <= 64
+            && s.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+    };
+    if let Some(inner) = raw.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        inner
+            .split(',')
+            .enumerate()
+            .all(|(i, s)| i < 32 && name(s.trim()))
+    } else {
+        name(raw)
+    }
+}
+
+fn stroke(raw: &str) -> bool {
+    let pt = match raw.strip_suffix("mm") {
+        Some(mm) => number(mm.trim()).map(|n| n * 72.0 / 25.4),
+        None => number(raw.strip_suffix("pt").unwrap_or(raw).trim()),
+    };
+    pt.is_some_and(|n| n > 0.0 && n <= 64.0)
+}

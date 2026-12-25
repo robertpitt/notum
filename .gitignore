@@ -1,0 +1,19 @@
+/target
+/build
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+.DS_Store
+
+# Local working documents and unpublished research
+/private/
+/AGENTS.md
+/*.notum
+/docs/*
+!/docs/language.notum
+
+# Cargo discovers these local tests only alongside the private inputs.
+/apps/cli/tests/navier_stokes.rs
+/crates/notum-math/tests/equations.rs
+/crates/notum-math/tests/fixtures/equations.in
+/crates/notum-math/tests/fixtures/equations.tsv

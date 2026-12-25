@@ -1,0 +1,18 @@
+[package]
+name = "notum-pdf"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+notum-page.workspace = true
+notum-model.workspace = true
+notum-fonts.workspace = true
+roxmltree.workspace = true
+ttf-parser.workspace = true
+base64 = "0.23"
+lopdf = { version = "0.39", default-features = false }
+tiny-skia = "0.12"
+svgtypes = "0.16"
+resvg.workspace = true
+subsetter = { version = "=0.2.6", default-features = false }

@@ -1,0 +1,26 @@
+[package]
+name = "notum-parser"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+markdown = "1.0.0"
+notum-program.workspace = true
+notum-syntax.workspace = true
+notum-schema.workspace = true
+notum-diagnostics.workspace = true
+notum-math-syntax.workspace = true
+notum-model = { path = "../notum-model" }
+
+notum-math-expand.workspace = true
+
+[dev-dependencies]
+roxmltree.workspace = true
+
+[[bench]]
+name = "parse"
+harness = false

@@ -1,0 +1,13 @@
+[package]
+name = "notum-svg"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+notum-assets.workspace = true
+notum-layout.workspace = true
+notum-parser.workspace = true
+png.workspace = true
+resvg.workspace = true
+notum-fonts.workspace = true

@@ -1,0 +1,29 @@
+[package]
+name = "notum-editor"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui-kit = "=1.1.0"
+dirs = "6"
+serde_json.workspace = true
+async-channel = "2.5"
+notum-session = { path = "../../crates/notum-session" }
+notum-svg.workspace = true
+notum-assets.workspace = true
+notum-syntax.workspace = true
+notum-diagnostics.workspace = true
+notum-analysis.workspace = true
+notum-ide.workspace = true
+anyhow = "1"
+lsp-types = "0.97"
+notum-pdf.workspace = true
+image = { version = "0.25", default-features = false }
+notum-html.workspace = true
+notum-fonts.workspace = true
+unicode-segmentation = "1"
+tempfile = "3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+notum-macos = { path = "../../crates/notum-macos" }

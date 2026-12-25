@@ -1,0 +1,238 @@
+//! Geometry of a paginated Notum document. Coordinates are in points (72 per
+//! inch), with the origin at the top left and positive y towards the bottom.
+//! Multiple fragments, including those on later pages, can share a block id.
+#![forbid(unsafe_code)]
+
+use serde_json::Value;
+use std::borrow::Cow;
+
+/// Escape text for double-quoted attributes and text nodes in SVG and HTML.
+/// Most labels, identifiers and roles can be emitted without copying.
+pub fn escape(text: &str) -> Cow<'_, str> {
+    let mut out = String::new();
+    let mut start = 0;
+    for (i, b) in text.bytes().enumerate() {
+        let entity = match b {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'"' => "&quot;",
+            _ => continue,
+        };
+        out.push_str(&text[start..i]);
+        out.push_str(entity);
+        start = i + 1;
+    }
+    if start == 0 {
+        return Cow::Borrowed(text);
+    }
+    out.push_str(&text[start..]);
+    Cow::Owned(out)
+}
+
+/// An axis-aligned region in page coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl Bounds {
+    #[must_use]
+    pub fn union(self, other: Self) -> Self {
+        let x = self.x.min(other.x);
+        let y = self.y.min(other.y);
+        Self {
+            x,
+            y,
+            width: (self.x + self.width).max(other.x + other.width) - x,
+            height: (self.y + self.height).max(other.y + other.height) - y,
+        }
+    }
+}
+
+/// A line, display or image placed by the layout engine. The SVG fragment
+/// contains positioned glyphs in local coordinates. Its label is logical text.
+pub struct Fragment<'a> {
+    pub id: &'a str,
+    pub role: &'a str,
+    pub text: &'a str,
+    pub bounds: Bounds,
+    /// One-based column, or zero for a full-width block.
+    pub column: usize,
+    pub svg: &'a str,
+    /// Document-local targets in the order used by the fragment.
+    pub links: &'a [String],
+}
+
+/// One fixed page. Fragments are stored in reading order, including continuations.
+pub struct Page<'a> {
+    pub number: usize,
+    pub width: f64,
+    pub height: f64,
+    pub footer: String,
+    pub fragments: Vec<Fragment<'a>>,
+    pub metadata: Value,
+}
+
+/// A placed glyph. Baseline coordinates include shaping offsets.
+#[derive(Debug, Clone, Copy)]
+pub struct Glyph {
+    pub id: u16,
+    pub x: f64,
+    pub baseline: f64,
+}
+
+/// One visual hit area of a logical link. Continuations may share a target.
+#[derive(Debug, PartialEq)]
+pub struct LinkRegion {
+    pub target: String,
+    pub bounds: Bounds,
+}
+
+/// Match the decimal rounding of a fixed-precision SVG coordinate, including
+/// ties. This is used only for fields the page writer emits with a precision.
+pub fn precision<const DIGITS: usize>(value: f64) -> f64 {
+    // Below 2^52 every half-integer is exactly representable. Scaling can
+    // land ON a rounding boundary, but cannot jump across it. Let Rust's
+    // formatter resolve these ambiguous cases and uncommon precisions.
+    if DIGITS <= 6 {
+        let scale = f64::from(10_u32.pow(DIGITS as u32));
+        let scaled = value * scale;
+        if scaled.abs() < (1_u64 << 52) as f64 && scaled.fract().abs() != 0.5 {
+            return scaled.round() / scale;
+        }
+    }
+    format!("{value:.DIGITS$}").parse().expect("formatted f64")
+}
+
+/// A drawing assembled by the same layout operations that create the SVG.
+/// Translations use points, except for font-local glyph offsets in a run.
+#[derive(Clone, Debug, Default)]
+pub struct Drawing(pub Vec<Paint>);
+
+#[derive(Clone, Debug)]
+pub enum Paint {
+    Translate(f64, f64, Drawing),
+    /// Clockwise degrees around the current origin.
+    Rotate(f64, Drawing),
+    Fill(std::borrow::Cow<'static, str>, Drawing),
+    Replacement(String, Drawing),
+    Link(String, Drawing),
+    Cell {
+        heading: bool,
+        columns: usize,
+        rows: usize,
+        content: Drawing,
+    },
+    Glyphs {
+        /// None denotes the document's mathematical face.
+        face: Option<usize>,
+        scale: f64,
+        glyphs: Box<[Glyph]>,
+        cluster: Option<String>,
+    },
+    Rect(f64, f64),
+    Rule {
+        y: f64,
+        length: f64,
+        weight: f64,
+        /// Centre-to-centre distance between round dots, or None for solid rules.
+        dot_spacing: Option<f64>,
+        color: &'static str,
+    },
+    Png {
+        uri: String,
+        width: f64,
+        height: f64,
+    },
+    Vector {
+        source: String,
+        scale: f64,
+    },
+}
+
+impl Drawing {
+    pub fn one(op: Paint) -> Self {
+        Self(vec![op])
+    }
+    pub fn put(&mut self, x: f64, y: f64, content: Self) {
+        if !content.0.is_empty() {
+            self.0.push(Paint::Translate(x, y, content))
+        }
+    }
+    fn wrap(self, paint: impl FnOnce(Self) -> Paint) -> Self {
+        if self.0.is_empty() {
+            self
+        } else {
+            Self::one(paint(self))
+        }
+    }
+    pub fn fill(self, color: impl Into<std::borrow::Cow<'static, str>>) -> Self {
+        self.wrap(|drawing| Paint::Fill(color.into(), drawing))
+    }
+    pub fn actual(self, text: &str) -> Self {
+        self.wrap(|drawing| Paint::Replacement(text.into(), drawing))
+    }
+    pub fn link(self, target: &str) -> Self {
+        self.wrap(|drawing| Paint::Link(target.into(), drawing))
+    }
+}
+
+/// Fixed physical line or indivisible object. A missing id is page furniture.
+/// The optional source span is private to the compiler, never embedded in PDF.
+pub struct Placed {
+    pub id: Option<String>,
+    pub role: String,
+    pub language: Option<String>,
+    pub label: String,
+    pub anchor: bool,
+    pub bounds: Bounds,
+    pub source: Option<std::ops::Range<usize>>,
+    pub ink: Drawing,
+}
+
+pub struct FixedPage {
+    pub font: String,
+    pub math_font: String,
+    pub width: f64,
+    pub height: f64,
+    pub language: String,
+    pub lines: Vec<Placed>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::precision;
+
+    #[test]
+    fn rounded_placements_match_svg_including_ties_and_signed_zero() {
+        fn check<const D: usize>() {
+            let compare = |x: f64| {
+                let rendered: f64 = format!("{x:.D$}").parse().unwrap();
+                assert_eq!(
+                    precision::<D>(x).to_bits(),
+                    rendered.to_bits(),
+                    "{x:?}, {D} places"
+                );
+            };
+            for x in [-0.0, 0., 1e-15, 1e24, 1.2345, f64::MAX] {
+                compare(x);
+            }
+            for n in -1024..=1024 {
+                let x = (f64::from(n) + 0.5) / 10f64.powi(D as i32);
+                for value in [x.next_down(), x, x.next_up()] {
+                    compare(value);
+                }
+            }
+        }
+        check::<0>();
+        check::<3>();
+        check::<4>();
+        check::<5>();
+        check::<6>();
+        check::<7>();
+    }
+}

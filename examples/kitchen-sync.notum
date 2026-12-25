@@ -1,0 +1,2475 @@
+// Kitchen Sync    /    A visual guide to Notum
+// Change the default styles once to restyle every specimen in the guide.
+@theme(article-v1) {
+    title { size: 45pt, leading: 54pt, color: "#102E38", space_after: 3pt }
+    author { size: 10pt, leading: 15pt, face: bold, color: "#B53C1B", space_after: 4pt }
+    abstract { size: 12pt, leading: 17pt, color: "#334F59", space_after: 8pt }
+    chapter { size: 18pt, leading: 26pt, space_after: 5pt }
+    appendix { size: 18pt, leading: 26pt, space_after: 5pt }
+    section { size: 15pt, leading: 23pt, color: "#102E38", space_after: 5pt }
+    subsection { size: 15pt, leading: 23pt, color: "#102E38", space_after: 5pt }
+    subsubsection { size: 12pt, leading: 20pt, color: "#006964", space_after: 4pt }
+    paragraph { size: 11pt, leading: 15pt, color: "#183941", space_after: 7pt }
+    table {
+        header { fill: "#102E38", color: white, face: bold }
+        cell { color: "#183941" }
+        rules: none, stripe: true, padding: 5pt
+    }
+    graph {
+        node { shape: rounded, fill: "#DAF4EB", color: "#006964", stroke: 0.85pt }
+        edge { color: "#34555B", stroke: 1pt }
+    }
+    draw { color: "#006964", stroke: 1pt }
+}
+@page(A4, margin: 15mm, footer: "Kitchen Sync      /      Notum                                     {page}    of    {pages}")
+
+@style(display) { size: 29pt, leading: 39pt, face: bold, color: "#102E38", space_after: 6pt }
+@style(label) { face: bold, color: "#B53C1B", size: 9pt, leading: 13pt, space_after: 4pt }
+@style(key) { face: bold, color: "#006964", size: 10pt, leading: 14pt, space_after: 4pt }
+@style(name) { face: bold, color: "#102E38", size: 15pt, leading: 20pt, space_after: 5pt }
+@style(lead) { color: "#334F59", size: 12pt, leading: 17pt, space_after: 13pt }
+@style(small) { size: 10pt, leading: 14pt, color: "#334F59", space_after: 7pt }
+@define band(group: string, part: string) {
+    @row(span: all) {
+        @box(width: 33%) { @paragraph(style: key) { [KITCHEN SYNC](#sec:type) } }
+        @box { @paragraph(style: label) { ${group} } }
+        @box(width: 14%) { @paragraph(style: key) { ${part} } }
+    }
+}
+@define eyebrow(text: string) { @paragraph(style: label) { ${text} } }
+@define name(text: string) { @paragraph(style: name) { ${text} } }
+
+@sources {
+  @book{pass,
+    author = {Vale, Ada}, title = {The Kitchen Pass},
+    publisher = {Common Table Press}, year = {2023}
+  }
+  @article{clock,
+    author = {Ishikawa, Ren and Costa, Lia},
+    title = {A clock for each station},
+    journal = {Service Design Notes}, volume = {4}, number = {2},
+    pages = {18--26}, year = {2024}
+  }
+  @book{pairing,
+    author = {Ortiz, Elena}, title = {Paired Trials in Small Kitchens},
+    publisher = {Pear Tree Editions}, year = {2021}
+  }
+  @article{handoff,
+    author = {Reed, Luca}, title = {The handoff between stations},
+    journal = {Kitchen Systems}, volume = {8}, pages = {41--49}, year = {2025}
+  }
+  @book{delay,
+    author = {Vale, Ada}, title = {Waiting at the Counter},
+    publisher = {Common Table Press}, year = {2023}
+  }
+}
+
+@title { Kitchen Sync }
+@author { NOTUM    /    A VISUAL GUIDE }
+@abstract {
+    A good line starts with a few letters. Turn them into a menu, then build a service board with tables, charts and diagrams.
+}
+
+@section(id: sec:type, style: display) { Typography & Unicode }
+
+@draw(alt: "Four Latin Modern specimens on guides for capitals, lowercase letters, accents and numerals.",
+      caption: "Latin Modern at 54 pt. Compare the curve of the capital, the height of the accent and the tail of the g.") {
+    @canvas(width: 510, height: 108)
+    @rect((0,0), (127.5,108), fill: "#102E38", color: none)
+    @rect((127.5,0), (255,108), fill: "#006964", color: none)
+    @rect((255,0), (382.5,108), fill: "#BDEDDC", color: none)
+    @rect((382.5,0), (510,108), fill: "#FF754B", color: none)
+    @for y in [34, 48, 71] {
+        @line((0,${y}), (255,${y}), color: white, stroke: 0.4, opacity: 0.5)
+        @line((255,${y}), (510,${y}), color: "#102E38", stroke: 0.4, opacity: 0.45)
+    }
+    @label((64,54), "Aa", size: 54pt, color: white)
+    @label((191,54), "Éé", size: 54pt, color: white)
+    @label((319,54), "Rg", size: 54pt, color: "#102E38")
+    @label((446,54), "09", size: 54pt, color: "#102E38")
+}
+
+@row(gap: 6mm) {
+    @box {
+        @eyebrow("REGULAR")
+        @paragraph(size: 15pt, leading: 20pt) { Salt, lemon & thyme }
+        @paragraph(style: small, space_after: 19pt) { Plain text }
+    }
+    @box {
+        @eyebrow("ITALIC")
+        @paragraph(size: 15pt, leading: 20pt) { *Salt, lemon & thyme* }
+        @paragraph(style: small, space_after: 19pt) { `*single stars*` }
+    }
+    @box {
+        @eyebrow("BOLD")
+        @paragraph(size: 15pt, leading: 20pt) { **Salt, lemon & thyme** }
+        @paragraph(style: small, space_after: 19pt) { `**double stars**` }
+    }
+}
+
+@row(gap: 6mm) {
+    @box {
+        @name("Letters & figures")
+        ABCDEFGHIJKLMNOPQRSTUVWXYZ
+
+        abcdefghijklmnopqrstuvwxyz
+
+        0123456789    /    18.50    /    1,200    /    50%
+
+        @paragraph(space_after: 19pt) { É È À Ç Ö Ñ    /    café    /    crème brûlée }
+    }
+    @box {
+        @name("Emphasis in context")
+        @paragraph(style: key) { MENU    /    18.50 }
+        @paragraph(face: bold, size: 18pt, leading: 23pt) { Garden pea risotto }
+        *Mint, parmesan and lemon zest*
+
+        Fold in the **cold butter** just *before serving*.
+    }
+}
+
+@name("One instruction, three scripts")
+@paragraph(style: small) { Set `lang` on each paragraph. The Arabic line runs right to left, with the digit 4 in the sentence. }
+
+@row(gap: 6mm) {
+    @box(width: 17%) { @paragraph(style: key) { English } }
+    @box { Start the rice now. Start the salad four minutes later. }
+}
+@row(gap: 6mm) {
+    @box(width: 17%) { @paragraph(style: key) { ar } }
+    @box { @paragraph(size: 14pt, lang: ar) { ابدأ بتحضير الأرز الآن. ابدأ بتحضير السلطة بعد 4 دقائق. } }
+}
+@row(gap: 6mm) {
+    @box(width: 17%) { @paragraph(style: key) { zh-Hans } }
+    @box { @paragraph(size: 11.5pt, space_after: 20pt, lang: zh-Hans) { 现在开始做米饭，四分钟后再开始准备沙拉。 } }
+}
+
+@eyebrow("EXPLORE THE GUIDE")
+@grid(columns: 3, gap: 6mm) {
+    @cell { **02**    [Layout system](#sec:system) }
+    @cell { **07**    [Maths](#sec:math) }
+    @cell { **11**    [Data tables](#pass) }
+    @cell { **12**    [Charts](#sec:charts) }
+    @cell { **14**    [Plots](#sec:plots) }
+    @cell { **16**    [Graphs](#sec:graphs) }
+    @cell { **19**    [Drawing](#sec:drawing) }
+    @cell { **22**    [Programs](#sec:scale) }
+    @cell { **23**    [Index](#app:record)     **24**    [Links](#sec:key) }
+}
+
+// 02–06    Layout system
+@pagebreak
+@band("LAYOUT SYSTEM", "01 / 05")
+@section(id: sec:system, style: display) { Colour & spacing }
+@paragraph(style: lead) {
+    Pick a role before choosing a value. The swatches, type samples and spaces below are the ones used to build this guide.
+}
+
+@eyebrow("01    /    PALETTE")
+@draw(id: fig:palette, caption: "The first three colours carry text. Use the two lighter colours behind dark lettering.",
+      alt: "Ink, teal and rust with white samples, then mint and coral with dark samples.") {
+    @canvas(width: 510, height: 85)
+    @rect((0,0),(98,85), fill: "#102E38", color: none)
+    @rect((103,0),(201,85), fill: "#006964", color: none)
+    @rect((206,0),(304,85), fill: "#B53C1B", color: none)
+    @rect((309,0),(407,85), fill: "#BDEDDC", color: none)
+    @rect((412,0),(510,85), fill: "#FF754B", color: none)
+    @label((49,30), "Ink", size: 20pt, color: white)
+    @label((152,30), "Teal", size: 20pt, color: white)
+    @label((255,30), "Rust", size: 20pt, color: white)
+    @label((358,30), "Mint", size: 20pt, color: "#102E38")
+    @label((461,30), "Coral", size: 20pt, color: "#102E38")
+    @label((49,62), "#102E38", size: 11pt, color: white)
+    @label((152,62), "#006964", size: 11pt, color: white)
+    @label((255,62), "#B53C1B", size: 11pt, color: white)
+    @label((358,62), "#BDEDDC", size: 11pt, color: "#102E38")
+    @label((461,62), "#FF754B", size: 11pt, color: "#102E38")
+}
+
+@eyebrow("02    /    TYPE SCALE")
+@row {
+    @box(width: 31%) {
+        @paragraph(style: key) { Section }
+        @paragraph(style: small) { 29 pt on 39 pt    /    Bold }
+    }
+    @box { @paragraph(style: display) { Spring menu } }
+}
+@row {
+    @box(width: 31%) {
+        @paragraph(style: key) { Component name }
+        @paragraph(style: small) { 15 pt on 20 pt    /    Bold }
+    }
+    @box { @name("Garden pea risotto") }
+}
+@row {
+    @box(width: 31%) {
+        @paragraph(style: key) { Body }
+        @paragraph(style: small) { 11 pt on 15 pt    /    Regular }
+    }
+    @box { Fold the purée through the warm rice. Stir in a handful of whole peas just before serving. }
+}
+@row {
+    @box(width: 31%) {
+        @paragraph(style: key) { Label }
+        @paragraph(style: small) { 9 pt on 13 pt    /    Bold }
+    }
+    @box { @eyebrow("MAIN COURSE    /    SERVES FOUR") }
+}
+
+@eyebrow("03    /    SPACE BETWEEN ELEMENTS")
+@draw(caption: "The coral strips show the space between elements at print size. The 6 mm gutter is about 17 pt.",
+      alt: "The space after a label is 4 pt, after a paragraph 7 pt and after an introduction 13 pt. A 6 mm gutter is about 17 pt.") {
+    @canvas(width: 510, height: 84)
+    @for i in 0..3 {
+        @let x = 15 + 129*i
+        @let width = [4, 7, 13][i]
+        @rect((${x},4),(${x+91},13), fill: "#102E38", color: none)
+        @rect((${x},13),(${x+91},${13+width}), fill: "#FF754B", color: none)
+        @rect((${x},${13+width}),(${x+91},${22+width}), fill: "#102E38", color: none)
+    }
+    @rect((402,4),(439,35), fill: "#102E38", color: none)
+    @rect((439,4),(456,35), fill: "#FF754B", color: none)
+    @rect((456,4),(493,35), fill: "#102E38", color: none)
+    @label((60,59), "Label   /   4 pt", size: 10pt)
+    @label((189,59), "Body   /   7 pt", size: 10pt)
+    @label((318,59), "Intro   /   13 pt", size: 10pt)
+    @label((447,59), "Gutter   /   6 mm", size: 10pt)
+}
+
+@row(gap: 6mm) {
+    @box(width: 57%) {
+        @eyebrow("04    /    DEFINE A STYLE")
+```notum
+@style(label) {
+    face: bold, color: "#B53C1B",
+    size: 9pt, leading: 13pt, space_after: 4pt
+}
+@paragraph(style: label) { IN SEASON }
+```
+    }
+    @box {
+        @eyebrow("IN SEASON")
+        @name("Peas, mint & dill")
+        The label inherits all five properties. Change its colour once to update every label on these pages.
+    }
+}
+
+@paragraph(style: key) { TRY A LOCAL OVERRIDE }
+@row(gap: 6mm) {
+    @box(width: 57%) {
+```notum
+@paragraph(style: label, color: "#006964") {
+    IN SEASON
+}
+```
+    }
+    @box {
+        @paragraph(style: label, color: "#006964") { IN SEASON }
+        Only the colour changes. The size, weight and space below the label stay the same.
+    }
+}
+
+@pagebreak(columns: 2, gap: 6mm)
+@band("LAYOUT SYSTEM", "02 / 05")
+@section(id: sec:layout, style: display) { Columns & gutters }
+@paragraph(span: all, style: lead) {
+    Start with A4. Two 15 mm margins leave 180 mm for content. Take out the gutters first, then divide the remaining width between the columns.
+}
+@draw(id: fig:tracks, span: all, caption: "Actual column widths with a 6 mm gutter. The coral strips mark the space between columns.",
+      alt: "One 180 mm column, two 87 mm columns or three 56 mm columns.") {
+    @canvas(width: 510, height: 145)
+    @rect((0,0),(510,41), color: none, fill: "#102E38")
+    @label((255,21), "180 mm", size: 13pt, color: white)
+    @rect((0,52),(510,93), color: none, fill: "#FF754B")
+    @for i in 0..2 {
+        @let x = i*263.5
+        @rect((${x},52),(${x+246.5},93), color: none, fill: "#006964")
+        @label((${x+123.25},73), "87 mm", size: 13pt, color: white)
+    }
+    @rect((0,104),(510,145), color: none, fill: "#FF754B")
+    @for i in 0..3 {
+        @let x = i*175.67
+        @rect((${x},104),(${x+158.66},145), color: none, fill: "#BDEDDC")
+        @label((${x+79.33},125), "56 mm", size: 13pt, color: "#102E38")
+    }
+}
+@row(span: all, gap: 6mm) {
+    @box {
+        @eyebrow("FLOW    /    TWO COLUMNS")
+```notum
+@pagebreak(columns: 2, gap: 6mm)
+```
+        Text fills the left column before continuing on the right. Both columns above the illustration can balance together.
+    }
+    @box {
+        @eyebrow("FIXED PAIR    /    ONE ROW")
+```notum
+@row(gap: 6mm) {
+    @box { Ingredients }
+    @box { Method }
+}
+```
+        These two examples form a row. Their tops stay level when one side grows.
+    }
+}
+
+@figure(
+    id: fig:plans, span: all,
+    caption: "One column, two columns and a full-width figure between two pairs of columns.",
+    alt: "Three miniature pages show one column, two columns, then a wide illustration between two column pairs.",
+    source: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iMjYwIiB2aWV3Qm94PSIwIDAgNjQwIDI2MCI+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjY0MCIgaGVpZ2h0PSIyNjAiIGZpbGw9IiNFREY0RUYiLz48cmVjdCB4PSIzNCIgeT0iMjAiIHdpZHRoPSIxNzIiIGhlaWdodD0iMTg4IiBmaWxsPSIjRkZGRkZGIi8+PHJlY3QgeD0iNDgiIHk9IjM1IiB3aWR0aD0iOTUiIGhlaWdodD0iNiIgZmlsbD0iIzE1MzI0MSIvPjxyZWN0IHg9IjQ4IiB5PSI0OSIgd2lkdGg9IjU3IiBoZWlnaHQ9IjMiIGZpbGw9IiMwMDc2NkQiLz48cmVjdCB4PSI0OCIgeT0iNjYiIHdpZHRoPSIxNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjQ4IiB5PSI3NSIgd2lkdGg9IjE0NCIgaGVpZ2h0PSI0IiBmaWxsPSIjOTVCN0IwIi8+PHJlY3QgeD0iNDgiIHk9Ijg0IiB3aWR0aD0iMTQ0IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSI0OCIgeT0iOTMiIHdpZHRoPSIxNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjQ4IiB5PSIxMDIiIHdpZHRoPSIxMDYiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjQ4IiB5PSIxMTEiIHdpZHRoPSIxNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjQ4IiB5PSIxMjAiIHdpZHRoPSIxNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjQ4IiB5PSIxMjkiIHdpZHRoPSIxNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjQ4IiB5PSIxMzgiIHdpZHRoPSIxNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjQ4IiB5PSIxNDciIHdpZHRoPSIxMDYiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjQ4IiB5PSIxNTYiIHdpZHRoPSIxNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjQ4IiB5PSIxNjUiIHdpZHRoPSIxNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjQ4IiB5PSIxNzQiIHdpZHRoPSIxNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjx0ZXh0IHg9IjQ0IiB5PSIyMzciIGZvbnQtc2l6ZT0iMTYiIGZpbGw9IiMxNzMzNDEiPkEgICAgT25lIG1lYXN1cmU8L3RleHQ+PHJlY3QgeD0iMjM0IiB5PSIyMCIgd2lkdGg9IjE3MiIgaGVpZ2h0PSIxODgiIGZpbGw9IiNGRkZGRkYiLz48cmVjdCB4PSIyNDgiIHk9IjM1IiB3aWR0aD0iOTUiIGhlaWdodD0iNiIgZmlsbD0iIzE1MzI0MSIvPjxyZWN0IHg9IjI0OCIgeT0iNDkiIHdpZHRoPSI1NyIgaGVpZ2h0PSIzIiBmaWxsPSIjMDA3NjZEIi8+PHJlY3QgeD0iMjQ4IiB5PSI2NiIgd2lkdGg9IjY3IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSIzMjUiIHk9IjY2IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjI0OCIgeT0iNzUiIHdpZHRoPSI2NyIgaGVpZ2h0PSI0IiBmaWxsPSIjOTVCN0IwIi8+PHJlY3QgeD0iMzI1IiB5PSI3NSIgd2lkdGg9IjY3IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSIyNDgiIHk9Ijg0IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjMyNSIgeT0iODQiIHdpZHRoPSI2NyIgaGVpZ2h0PSI0IiBmaWxsPSIjOTVCN0IwIi8+PHJlY3QgeD0iMjQ4IiB5PSI5MyIgd2lkdGg9IjY3IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSIzMjUiIHk9IjkzIiB3aWR0aD0iNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjI0OCIgeT0iMTAyIiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjMyNSIgeT0iMTAyIiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjI0OCIgeT0iMTExIiB3aWR0aD0iNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjMyNSIgeT0iMTExIiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjI0OCIgeT0iMTIwIiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjMyNSIgeT0iMTIwIiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjI0OCIgeT0iMTI5IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjMyNSIgeT0iMTI5IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjI0OCIgeT0iMTM4IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjMyNSIgeT0iMTM4IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjI0OCIgeT0iMTQ3IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjMyNSIgeT0iMTQ3IiB3aWR0aD0iNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjI0OCIgeT0iMTU2IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjMyNSIgeT0iMTU2IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjI0OCIgeT0iMTY1IiB3aWR0aD0iNDQiIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjMyNSIgeT0iMTY1IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjI0OCIgeT0iMTc0IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjMyNSIgeT0iMTc0IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjx0ZXh0IHg9IjI0NCIgeT0iMjM3IiBmb250LXNpemU9IjE2IiBmaWxsPSIjMTczMzQxIj5CICAgIFR3byBjb2x1bW5zPC90ZXh0PjxyZWN0IHg9IjQzNCIgeT0iMjAiIHdpZHRoPSIxNzIiIGhlaWdodD0iMTg4IiBmaWxsPSIjRkZGRkZGIi8+PHJlY3QgeD0iNDQ4IiB5PSIzNSIgd2lkdGg9Ijk1IiBoZWlnaHQ9IjYiIGZpbGw9IiMxNTMyNDEiLz48cmVjdCB4PSI0NDgiIHk9IjQ5IiB3aWR0aD0iNTciIGhlaWdodD0iMyIgZmlsbD0iIzAwNzY2RCIvPjxyZWN0IHg9IjQ0OCIgeT0iNjYiIHdpZHRoPSI2NyIgaGVpZ2h0PSI0IiBmaWxsPSIjOTVCN0IwIi8+PHJlY3QgeD0iNTI1IiB5PSI2NiIgd2lkdGg9IjY3IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSI0NDgiIHk9Ijc1IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjUyNSIgeT0iNzUiIHdpZHRoPSI2NyIgaGVpZ2h0PSI0IiBmaWxsPSIjOTVCN0IwIi8+PHJlY3QgeD0iNDQ4IiB5PSI4NCIgd2lkdGg9IjY3IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSI1MjUiIHk9Ijg0IiB3aWR0aD0iNjciIGhlaWdodD0iNCIgZmlsbD0iIzk1QjdCMCIvPjxyZWN0IHg9IjQ0OCIgeT0iOTMiIHdpZHRoPSI2NyIgaGVpZ2h0PSI0IiBmaWxsPSIjOTVCN0IwIi8+PHJlY3QgeD0iNTI1IiB5PSI5MyIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSI0NDgiIHk9IjEwMiIgd2lkdGg9IjE0NCIgaGVpZ2h0PSI0MCIgZmlsbD0iI0RFNjMyRSIvPjxjaXJjbGUgY3g9IjUyMCIgY3k9IjEyMiIgcj0iMTQiIGZpbGw9IiNGOEMzNEUiLz48cmVjdCB4PSI0NDgiIHk9IjE0NyIgd2lkdGg9IjY3IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSI1MjUiIHk9IjE0NyIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSI0NDgiIHk9IjE1NiIgd2lkdGg9IjY3IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSI1MjUiIHk9IjE1NiIgd2lkdGg9IjY3IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSI0NDgiIHk9IjE2NSIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSI1MjUiIHk9IjE2NSIgd2lkdGg9IjY3IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSI0NDgiIHk9IjE3NCIgd2lkdGg9IjY3IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48cmVjdCB4PSI1MjUiIHk9IjE3NCIgd2lkdGg9IjY3IiBoZWlnaHQ9IjQiIGZpbGw9IiM5NUI3QjAiLz48dGV4dCB4PSI0NDQiIHk9IjIzNyIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzE3MzM0MSI+QyAgICBBIHNoYXJlZCBzcGFuPC90ZXh0Pjwvc3ZnPg=="
+)
+
+@name("Spanning a figure")
+Use `span: all` when labels need more room. The figure crosses the gutter and closes the first pair of columns.
+
+A short note can stay with the passage it qualifies.
+@footnote { To measure a gutter, use the inside edges of adjacent columns. }
+@columnbreak
+@name("Restarting the flow")
+The text starts again below the illustration. This paragraph sits in the second column because the source calls `@columnbreak`.
+
+Try changing the gap to 8 mm. Each column loses one millimetre. The wide illustration keeps its width.
+
+@pagebreak(columns: 1)
+@band("LAYOUT SYSTEM", "03 / 05")
+@section(id: sec:seats, style: display) { Grids & named regions }
+@paragraph(style: lead) {
+    A row keeps a pair together. A grid repeats the same tracks down the page. Give each region a name when the reading order matters.
+}
+
+@eyebrow("ANATOMY    /    THREE TRACKS")
+@draw(id: fig:regions, alt: "A title spans all three columns. Time occupies one share, the plate three shares and the drink two.",
+      caption: "The title absorbs both gutters. The second row divides the available space in the ratio 1 to 3 to 2.") {
+    @canvas(width: 510, height: 105)
+    @rect((0,0),(510,40), fill: "#102E38", color: none)
+    @label((255,20), "name    /    span 3", color: white, size: 13pt)
+    @rect((0,51),(79.33,105), color: none, fill: "#FF754B")
+    @rect((96.33,51),(334.33,105), color: none, fill: "#006964")
+    @rect((351.33,51),(510,105), color: none, fill: "#BDEDDC")
+    @label((40,78), "time  1fr", color: "#102E38", size: 12pt)
+    @label((215,78), "plate  3fr", color: white, size: 12pt)
+    @label((431,78), "drink  2fr", color: "#102E38", size: 12pt)
+}
+
+@row(gap: 6mm) {
+    @box(width: 61%) {
+        @eyebrow("SOURCE    /    ONE COURSE")
+```notum
+@grid(widths: [1fr, 3fr, 2fr], gap: 6mm,
+      regions: [[name, name, name],
+                [time, plate, drink]]) {
+    @region(name) { @paragraph(style: name) { Garden leaves } }
+    @region(drink) { *Cucumber water* }
+    @region(time) { @paragraph(style: key) { 17.40 } }
+    @region(plate) { Butterhead, radish and dill. }
+}
+```
+    }
+    @box {
+        @name("Reading order")
+        The pattern places the time first and the drink last even though the source declares the drink before the time.
+
+        Repeat the pattern for each course. The times and drinks line up across the menu.
+    }
+}
+@eyebrow("RESULT    /    REPEATED REGIONS")
+@define course(title: string, send: string, pour: string) {
+    @grid(widths: [1fr, 3fr, 2fr], gap: 6mm, regions: [[name, name, name], [time, plate, drink]]) {
+        @region(name) { @paragraph(style: name) { ${title} } }
+        @region(drink) { *${pour}* }
+        @region(time) { @paragraph(style: key) { ${send} } }
+        @region(plate) { @content }
+    }
+}
+@course("Garden leaves", "17.40", "Cucumber water") {
+    Butterhead, radish and dill.
+}
+@course("Spring risotto", "18.02", "Sparkling elderflower") {
+    Garden peas, mint and aged cheese.
+}
+@course("Roast carrots", "18.25", "Apple and fennel") {
+    White bean purée and toasted seeds.
+}
+@course("Poached pears", "18.50", "Chilled pear cordial") {
+    Orange peel, cream and toasted oats.
+}
+
+@eyebrow("VARIANT    /    FOUR EQUAL TRACKS")
+@name("Two tables, four guests at each")
+Use `@cell(span: 2)` for each table name. The next eight cells fill the tracks one at a time.
+
+@grid(columns: 4, gap: 6mm) {
+    @cell(span: 2) { @paragraph(style: key) { WINDOW TABLE } }
+    @cell(span: 2) { @paragraph(style: key) { GARDEN TABLE } }
+    @for seat in [1, 2, 5, 6, 3, 4, 7, 8] {
+        @cell {
+            @if seat == 3 {
+                **Seat ${seat}**    /    *No dill*
+            } @else {
+                **Seat ${seat}**    /    Full menu
+            }
+        }
+    }
+}
+@pagebreak(columns: 3)
+@band("LAYOUT SYSTEM", "04 / 05")
+@section(id: sec:cards, style: display) { Reusable cards }
+@paragraph(span: all, style: lead) {
+    Give each card a time, an action and a slot for instructions. The three columns below share the same component. Each station has its own schedule.
+}
+
+@row(span: all, gap: 6mm) {
+    @box(width: 55%) {
+        @eyebrow("DEFINITION")
+```notum
+@define card(time: string, task: string) {
+    @paragraph(style: label, space_after: 6pt) { ${time} }
+    @paragraph(style: name, space_after: 9pt) { ${task} }
+    @content
+}
+```
+    }
+    @box {
+        @eyebrow("INSTANCE")
+```notum
+@card("17.00", "Sort") {
+    Shell the peas. Save the smallest
+    ones for the garnish.
+}
+```
+    }
+}
+@define card(time: string, task: string) {
+    @paragraph(style: label, space_after: 6pt) { ${time} }
+    @paragraph(style: name, space_after: 9pt) { ${task} }
+    @content
+}
+@draw(span: all, caption: "One column per station. Each column starts with the same three fields and reads from top to bottom.",
+      alt: "Prep, stove and pass have equal 56 mm columns with two 6 mm gutters.") {
+    @canvas(width: 510, height: 47)
+    @rect((0,0),(158.66,47), fill: "#102E38", color: none)
+    @rect((175.67,0),(334.33,47), fill: "#006964", color: none)
+    @rect((351.34,0),(510,47), fill: "#BDEDDC", color: none)
+    @label((79,23), "Prep", size: 18pt, color: white)
+    @label((255,23), "Stove", size: 18pt, color: white)
+    @label((431,23), "Pass", size: 18pt, color: "#102E38")
+}
+
+@card("17.00", "Sort") {
+    Shell the peas. Save the smallest ones for the garnish.
+}
+@card("17.20", "Chill") {
+    Blanch half the peas. Lift them into iced water to set the colour.
+}
+@card("17.40", "Blend") {
+    Blend with warm stock. Press through a sieve and season.
+}
+@card("17.55", "Send") {
+    Carry the purée to the stove. Keep the whole peas separate.
+}
+@columnbreak
+@card("17.10", "Heat") {
+    Bring the stock to a simmer. Set a ladle beside each pan.
+}
+@card("17.35", "Soften") {
+    Sweat the shallots in butter. Stir to keep the edges pale.
+}
+@card("17.45", "Toast") {
+    Add the rice and turn it in the butter until the edges clear.
+}
+@card("18.00", "Finish") {
+    Stir in the purée. Remove from the heat and fold in cold butter.
+}
+@columnbreak
+@card("17.15", "Count") {
+    Read the guest list. Group the bowls in sets of four.
+}
+@card("17.30", "Garnish") {
+    Pick the smallest mint leaves. Grate a little lemon zest.
+}
+@card("17.50", "Warm") {
+    Warm the bowls and wipe the rims. Leave a gap between sets.
+}
+@card("18.02", "Serve") {
+    Tap each bowl to level the rice. Add mint and lemon.
+}
+@paragraph(span: all, style: key) { CUSTOMISE THE CARD }
+@paragraph(span: all) {
+    Swap the first two paragraphs in `@define card` to put actions before times. All twelve cards change together. The instructions in `@content` keep their original order.
+}
+
+@paragraph(span: all, style: small) { For a two-column version, use the same card inside the narrow track on the [next page](#sec:pass). }
+
+@pagebreak(widths: [36%, 64%])
+@band("LAYOUT SYSTEM", "05 / 05")
+@section(id: sec:pass, style: display) { Floats & margin notes }
+@paragraph(style: lead, span: all) {
+    A narrow column holds the steps. A wider column holds the tray plan. The three notes in the outside margin stay beside the instructions they qualify.
+}
+@draw(span: all, caption: "The 36% and 64% shares apply to the width left after the gutter.",
+      alt: "A narrow column, a 6 mm gutter and a wide column.") {
+    @canvas(width: 510, height: 46)
+    @rect((0,0),(177.5,46), fill: "#102E38", color: none)
+    @rect((177.5,0),(194.5,46), fill: "#FF754B", color: none)
+    @rect((194.5,0),(510,46), fill: "#BDEDDC", color: none)
+    @label((89,23), "Steps    /    36%", size: 13pt, color: white)
+    @label((352,23), "Plan and checks    /    64%", size: 13pt, color: "#102E38")
+}
+
+@eyebrow("SOURCE    /    PAGE")
+```notum
+@pagebreak(widths: [36%, 64%])
+```
+```notum
+@draw(float: next,
+      caption: "Serving order") {
+    @circle((40,40), 28)
+}
+```
+@name("Defer the plan")
+The drawing comes next in the source. With `float: next`, it moves to the top of the next column. The [station cards](#sec:cards) fill the space it leaves behind.
+
+@draw(id: fig:pass, float: next, caption: "Two trays in serving order. A second ring flags a change at seat 3.",
+      alt: "Two rows of four bowls, numbered left to right from 1 to 8. Seat 3 is marked in coral.") {
+    @canvas(width: 314, height: 176)
+    @rect((1,1),(313,83), radius: 7, color: none, fill: "#102E38")
+    @rect((1,93),(313,175), radius: 7, color: none, fill: "#006964")
+    @for i in 0..4 {
+        @let x = 46 + i*74
+        @circle((${x},42), 28, color: none, fill: white)
+        @circle((${x},134), 28, color: none, fill: white)
+        @label((${x},42), "${i + 1}", size: 16pt, color: "#102E38")
+        @label((${x},134), "${i + 5}", size: 16pt, color: "#102E38")
+    }
+    @circle((194,42), 22, stroke: 4, color: "#FF754B")
+}
+@card("17.35", "Read back") {
+    Read each change aloud. The cook repeats the seat number and marks the ticket before dressing the leaves.
+}
+@card("17.58", "Line up") {
+    Warm eight bowls. Set out two trays with the handles towards the runners. Place the ticket beside the first bowl.
+}
+@card("18.02", "Release") {
+    Count both rows. Once the cook has checked the rims, send the trays together. Leave the tickets on the rail.
+}
+@columnbreak
+
+## Check the tray {#sec:trays}
+
+@paragraph {
+    Start at the left edge. Read each row from the same side as the cook. A runner on the opposite side sees the numbers in reverse.
+}
+@margin { **Left** }
+@paragraph(style: key) { A late change }
+@paragraph {
+    Seat three wants plain leaves. Ring the number on the ticket, then point to the matching bowl. Read the change back before moving the tray.
+}
+@margin { No dill }
+@paragraph(style: key) { Record the time }
+@paragraph {
+    Log both departures. If the runners left separately, mark the later time on the ticket.
+}
+@margin { Log }
+@eyebrow("SOURCE    /    ANCHOR A NOTE")
+```notum
+@paragraph { Seat three wants plain leaves. }
+@margin { No dill }
+```
+The note follows its paragraph in HTML. On paper, the first line of the paragraph sets its starting height.
+
+@paragraph(style: key) { TRY IT }
+Change `next` to `here` to see the plan move back above the first card. Keep margin notes short so each one fits beside its paragraph.
+
+// 07–10    Maths
+@pagebreak(columns: 2)
+@band("MATHS", "01 / 04")
+@section(id: sec:math, style: display) { Inline & display maths }
+@paragraph(span: all, style: lead) {
+    Put a short expression between dollar signs. For a calculation that needs its own line, use `@equation`. Give it an ID so you can link back to the result.
+}
+@eyebrow("INLINE    /    SUBSCRIPTS")
+```notum
+For ticket $i$, compare $a_i$ and $b_i$.
+```
+For ticket $i$, compare $a_i$ and $b_i$.
+
+@eyebrow("DISPLAY    /    NUMBERED")
+```notum
+@equation(id: eq:gap) { d_i = b_i - a_i }
+@equation(id: eq:limit) { |d_i| \le 3 }
+```
+@equation(id: eq:gap) { d_i = b_i - a_i }
+@equation(id: eq:limit) { |d_i| \le 3 }
+
+@name("Fractions & roots")
+Here $x_i$ is the time saved on each of $n$ tickets. Compare the mean with the spread.
+
+@equation(id: eq:mean) { m = \frac{1}{n}\sum_{i=1}^{n} x_i }
+@equation(id: eq:spread) { s = \sqrt{\frac{1}{n}\sum_{i=1}^{n}(x_i - m)^2} }
+```notum
+m = \frac{1}{n}\sum_{i=1}^{n} x_i
+```
+Use @literal { \frac } for a ratio and @literal { \sqrt } for a radical.
+
+@name("Products & integrals")
+The lower and upper bounds follow `_` and `^`. Use @literal { \mathrm } to set the differential upright.
+
+```notum
+W = \int_{0}^{T} q(t)\,\mathrm{d}t
+```
+@equation(id: eq:party) { P_k = \prod_{j=1}^{k} p_j }
+@equation(id: eq:area) { W = \int_{0}^{T} q(t)\,\mathrm{d}t }
+@equation(id: eq:interval, tag: "I") { \int_{10}^{12} 1\,\mathrm{d}t = 2 }
+
+@paragraph(style: small) { The first six displays use automatic numbers. Add `tag: "I"` to replace the next number with a letter. }
+
+@eyebrow("LINK TO A DISPLAY")
+@paragraph(style: small) { Link to [#eq:gap] with `[#eq:gap]`. Its number updates when you insert an earlier display. }
+
+@columnbreak
+## Matrices & alignment {#sec:audit}
+```notum
+\begin{bmatrix} 6 & 2 \\ 4 & 2 \end{bmatrix}
+```
+Use `&` between cells and @literal { \\ } between rows. Switch from `bmatrix` to `pmatrix` for parentheses or `vmatrix` for determinant bars.
+
+@equation(id: eq:pair, tag: "A") {
+    M = \begin{bmatrix} 6 & 2 \\ 4 & 2 \end{bmatrix}
+}
+
+@equation(id: eq:calc, tag: "B") {
+    \begin{aligned}
+        x_1 &= 6 - 2 = 4 \\
+        x_2 &= 4 - 2 = 2
+    \end{aligned}
+}
+
+@equation(id: eq:check, tag: "C") {
+    M \begin{pmatrix} 1 \\ -1 \end{pmatrix}
+    = \begin{pmatrix} 4 \\ 2 \end{pmatrix}
+}
+
+@equation(id: eq:ratio, tag: "D") {
+    \begin{vmatrix} 6 & 2 \\ 4 & 2 \end{vmatrix} = 6 \times 2 - 4 \times 2 = 4
+}
+
+@equation(id: eq:range, tag: "E") {
+    \left[\min(x_1,x_2),\max(x_1,x_2)\right] = [2,4]
+}
+
+## Cases & limits {#sec:chance}
+Pair each result with its condition in `cases`. The brace grows to fit the rows.
+
+```notum
+h_i = \begin{cases}
+    1 & |d_i| \le 3 \\
+    0 & |d_i| > 3
+\end{cases}
+```
+@equation(id: eq:hit, tag: "F") {
+    h_i = \begin{cases}
+        1 & |d_i| \le 3 \\
+        0 & |d_i| > 3
+    \end{cases}
+}
+
+@equation(id: eq:chance, tag: "G") {
+    P = \binom{8}{7}\left(\frac{1}{2}\right)^8 = \frac{1}{32}
+}
+
+@equation(id: eq:rate, tag: "H") {
+    \lim_{n \to \infty}\,\frac{1}{n}\,\sum_{i=1}^{n}\,h_i = \frac{1}{2}
+}
+
+@eyebrow("SPLIT    /    ONE TAG FOR THREE LINES")
+@equation(id: eq:centre, tag: "J") {
+    \begin{split}
+        \mathbf{x} &\in \mathbb{R}^{8} \\
+        \bar{x} &= 4,\quad x_i' = x_i - \bar{x} \\
+        \sum_{i=1}^{8} x_i' &= 32 - 8 \times 4 = 0
+    \end{split}
+}
+
+@pagebreak(columns: 1)
+@band("MATHS", "02 / 04")
+@section(id: sec:notation, style: display) { Notation & annotations }
+@paragraph(style: lead) {
+    Load notation once in `@math`. A short name can stand for a symbol, an operator or a formula you use throughout a document.
+}
+@math {
+    @use("probability")
+    @use("statistics")
+    @use("algebra")
+    @use("calculus")
+    @use("vectors")
+    @define rms(values) { \dfrac{\norm{${values}}_2}{\sqrt{3}} }
+}
+
+@row(gap: 6mm) {
+    @box(width: 58%) {
+        @eyebrow("SOURCE    /    LIBRARY AND LOCAL DEFINITION")
+```notum
+@math {
+    @use("algebra")
+    @use("vectors")
+    @define rms(values) {
+        \dfrac{\norm{${values}}_2}{\sqrt{3}}
+    }
+}
+```
+    }
+    @box {
+        @name("A three-value shortcut")
+        The vector $\bx$ holds three waits in minutes. The local command @literal { \rms{\bx} } divides its length by the square root of three.
+    }
+}
+
+@eyebrow("RESULT    /    VECTOR AND BOXED VALUE")
+@equation(id: eq:vector) {
+    \bx = \begin{bmatrix} 1 & 2 & 6 \end{bmatrix} \in \R^{1 \times 3}
+    \qquad \norm{\bx}_2 = \sqrt{1^2 + 2^2 + 6^2} = \sqrt{41} \tag{V}
+}
+@equation(id: eq:rms) {
+    \bar{x} = \dfrac{1+2+6}{3} = 3
+    \qquad \boxed{ x_{\mathrm{rms}} = \rms{\bx} \approx 3.70 } \tag{RMS}
+}
+
+@row(gap: 6mm) {
+    @box {
+        @name("Braces")
+        Group terms above or below the expression with @literal { \overbrace } and @literal { \underbrace }.
+    }
+    @box {
+        @name("Arrows")
+        Put an instruction above the arrow with @literal { \overset }. Use @literal { \underset } below the numbers.
+    }
+}
+@row {
+    @box {
+        @equation(tag: "S") {
+            \norm{\bx}_2^2 =
+            \underbrace{1^2+2^2}_{\text{routine}} +
+            \overbrace{6^2}^{\text{late plate}} = 41
+        }
+    }
+    @box {
+        @equation(tag: "T") {
+            x_3=6 \overset{\text{expedite}}{\longrightarrow} 3
+            \qquad \underset{\text{before}}{41}
+            \rightarrow \underset{\text{after}}{14}
+        }
+    }
+}
+
+@eyebrow("STATISTICS    /    EXPECTATION AND VARIANCE")
+For a uniformly chosen wait $X$, the second moment is the square of the value in [#eq:rms]. The sum in the left box uses @literal { \limits } to centre its bounds.
+@row {
+    @box(width: 47%) {
+        @equation(tag: "M") {
+            \E[X] = \sum\limits_{i=1}^{3} \tfrac{1}{3} x_i = 3
+            \qquad \E[X^2] = \frac{41}{3}
+        }
+    }
+    @box {
+        @equation(tag: "Var") {
+            \Var(X) = \E[X^2] - \E[X]^2
+            = \dfrac{41}{3} - 9 = \dfrac{14}{3}
+        }
+    }
+}
+
+@row {
+    @box(width: 40%) {
+        @name("Indexed roots")
+        Write @literal { \sqrt[3] } for a cube root. Compare three means of the same waits.
+    }
+    @box {
+        @equation(tag: "GM") {
+            \sqrt[3]{1 \cdot 2 \cdot 6} \leq \dfrac{1+2+6}{3}
+            \leq \sqrt{\dfrac{1^2 + 2^2 + 6^2}{3}}
+        }
+    }
+}
+
+## Arrays & paired columns {#sec:arrivals}
+Use `array` for a grid of values and `alignedat` to pair each probability with its mean.
+
+@row {
+    @box(width: 53%) {
+        @equation(tag: "Log") {
+            \begin{array}{l|rrrrrr|r}
+                \text{Counter} & 1 & 2 & 3 & 4 & 5 & 6 & \text{On time} \\ \hline
+                \text{A} & 1 & 2 & 3 & 3 & 4 & 5 & 4 \\
+                \text{B} & 1 & 2 & 2 & 2 & 3 & 4 & 5
+            \end{array}
+        }
+    }
+    @box {
+        @equation(tag: "Odds") {
+            \begin{alignedat}{2}
+                \Prob(T\leq 3 \given A)&=\dfrac{4}{6} & \qquad \mean{t}_A&=3 \\
+                \Prob(T\leq 3 \given B)&=\dfrac{5}{6} & \qquad \mean{t}_B&=\dfrac{7}{3}
+            \end{alignedat}
+        }
+    }
+}
+@paragraph(style: small) {
+    The first row sets the pattern. In @literal { {l|rrrrrr|r} }, the first column aligns left, six times align right and the final count sits beyond the second rule. Compare the two rows with [the aligned total](#sec:routes).
+}
+
+@pagebreak
+@band("MATHS", "03 / 04")
+@section(id: sec:routes, style: display) { Alignment & diagrams }
+@paragraph(style: lead) {
+    Align a calculation at the equals sign, split a rule into cases or connect cells with arrows. Each display keeps a single tag.
+}
+
+@row(gap: 6mm) {
+    @box {
+        @eyebrow("SOURCE    /    ALIGN AT THE AMPERSAND")
+```notum
+\begin{aligned}
+    S &= 1+2+3+3+4+5+1+2+2+2+3+4 \\
+    S &= 32
+\end{aligned}
+```
+    }
+    @box {
+        @eyebrow("RESULT")
+        @equation(tag: "Sum") {
+            \begin{aligned}
+                S &= 1+2+3+3+4+5+1+2+2+2+3+4 \\
+                S &= 32
+            \end{aligned}
+        }
+    }
+}
+
+@row(gap: 6mm) {
+    @box(width: 39%) {
+        @name("Piecewise rule")
+        Use a second column for the condition. Both lines share the left brace.
+    }
+    @box {
+        @equation(tag: "Late") {
+            L(t)=\begin{cases}
+                0 & t\leq 3 \\
+                t-3 & t>3
+            \end{cases}
+            \qquad \E[L(T)] = \dfrac{1+2+1}{12}
+        }
+    }
+}
+
+@name("Derivatives & integrals")
+The `calculus` library supplies @literal { \deriv }, @literal { \pderiv } and @literal { \dd }. The second display uses @literal { \notag } to leave its right edge empty.
+@equation(tag: "Flow") {
+    q(t)=12-3t \qquad \deriv{q}{t}=-3 \qquad
+    W=\int_{0}^{4} q(t)\dd t = 24
+}
+@equation {
+    W(a,r)=\dfrac{a^2}{2r} \qquad
+    \pderiv{W}{r}=-\dfrac{a^2}{2r^2}
+    \qquad a,r\in\R, \quad a,r>0 \notag
+}
+
+@math {
+    @use("sets")
+    @use("optimization")
+    \newcommand{\loss}[1]{\norm{#1}_2^2}
+    \newcommand{\fit}[2]{\loss{#1-#2}}
+}
+
+@draw(caption: "Four directions for an arrow between neighbouring cells. Combine letters for diagonal steps.",
+      alt: "The letters r, d, l and u point right, down, left and up.") {
+    @canvas(width: 510, height: 64)
+    @rect((0,0),(123,64), color: none, fill: "#102E38")
+    @rect((129,0),(252,64), color: none, fill: "#006964")
+    @rect((258,0),(381,64), color: none, fill: "#BDEDDC")
+    @rect((387,0),(510,64), color: none, fill: "#FF754B")
+    @label((28,32), "r", color: white, size: 20pt)
+    @label((157,32), "d", color: white, size: 20pt)
+    @label((286,32), "l", color: "#102E38", size: 20pt)
+    @label((415,32), "u", color: "#102E38", size: 20pt)
+    @arrow((51,32),(101,32), color: white, stroke: 1.8)
+    @arrow((210,12),(210,52), color: white, stroke: 1.8)
+    @arrow((359,32),(309,32), color: "#102E38", stroke: 1.8)
+    @arrow((468,52),(468,12), color: "#102E38", stroke: 1.8)
+}
+@eyebrow("DIAGRAM    /    TWO ROUTES TO D")
+@row(gap: 6mm) {
+    @box(width: 56%) {
+```notum
+\begin{tikzcd}
+    A \arrow[r, "f"] \arrow[d, "g"'] &
+    B \arrow[d, "h"] \\
+    C \arrow[r, "k"'] & D
+\end{tikzcd}
+```
+    }
+    @box {
+        @equation(tag: "Map") {
+            \begin{tikzcd}
+                A \arrow[r, "f"] \arrow[d, "g"'] & B \arrow[d, "h"] \\
+                C \arrow[r, "k"'] & D
+            \end{tikzcd}
+            \qquad h\circ f = k\circ g
+        }
+    }
+}
+
+@row(gap: 6mm) {
+    @box {
+        @name("Read the directions")
+        An `r` points right and a `d` points down. The apostrophe moves a label across the arrow. Follow both paths from A to D.
+    }
+    @box {
+        @name("Build a sequence")
+        Use @literal { \rar } for a short right arrow. Give the longer arrows their own labels with @literal { \arrow{r}{\iota} } and @literal { \arrow{r}{\pi} }.
+    }
+}
+@row {
+    @box(width: 59%) {
+        @equation(tag: "Ker") {
+            V = \R^2,\; K = \setof{(t,-t)}{t\in\R}
+            ,\; \rank\begin{bmatrix}1&1\end{bmatrix}=1
+        }
+    }
+    @box {
+        @equation(tag: "Seq") {
+            \begin{tikzcd}
+                0 \rar & K \arrow{r}{\iota} & V \arrow{r}{\pi} & V/K \rar & 0
+            \end{tikzcd}
+        }
+    }
+}
+
+@paragraph(style: small) { For larger networks, [graph layouts](#sec:graphs) can place and route the nodes for you. }
+
+@pagebreak
+@band("MATHS", "04 / 04")
+@section(id: sec:dispatch, style: display) { Custom commands & tags }
+@paragraph(style: lead) {
+    Build a two-argument command from a simpler one. Then give each step in the calculation a short tag that stays readable in a narrow column.
+}
+
+@row(gap: 6mm) {
+    @box(width: 55%) {
+        @eyebrow("SOURCE    /    TWO DEFINITIONS")
+```notum
+@math {
+    @use("algebra")
+    \newcommand{\loss}[1]{\norm{#1}_2^2}
+    \newcommand{\fit}[2]{\loss{#1-#2}}
+}
+```
+    }
+    @box {
+        @name("Pass arguments by position")
+        The first command squares a vector’s length. The second subtracts `#2` from `#1` before passing the result to @literal { \loss }.
+    }
+}
+
+@eyebrow("RESULT    /    NAMED STEPS")
+Two stations have eight and four orders. The left display calls @literal { \fit{t\bu}{\by} }. The right display uses @literal { \argmin } to find the shared workload that minimises the error.
+@row {
+    @box {
+        @equation(tag: "Fit") {
+            \by = \begin{bmatrix}8\\4\end{bmatrix}
+            \quad \bu = \begin{bmatrix}1\\1\end{bmatrix}
+            \\ F(t)=\fit{t\bu}{\by}
+        }
+    }
+    @box {
+        @equation(tag: "Best") {
+            t^*=\argmin_{t\in\R} F(t) =
+            \dfrac{\transpose{\bu}\by}{\transpose{\bu}\bu} = 6
+            \\ \dv{F}{t}=4t-24
+        }
+    }
+}
+
+@name("Repeat a column pattern")
+Write @literal { *{5}{c} } once for five centred columns. The first column stays right aligned. The smallest cost appears in the centre of the row.
+```notum
+\begin{array}{r|*{5}{c}}
+    t & 4 & 5 & 6 & 7 & 8 \\ \hline
+    F(t) & 16 & 10 & 8 & 10 & 16
+\end{array}
+```
+@equation(tag: "Cost") {
+    \begin{array}{r|*{5}{c}}
+        t&4&5&6&7&8\\ \hline
+        F(t)&16&10&8&10&16
+    \end{array}
+    \qquad \dom F=\R
+    \qquad \ceil{\sqrt{F(6)}}=3
+}
+
+@eyebrow("LINE BREAKS    /    TWO LINES WITH ONE TAG")
+@row(gap: 6mm) {
+    @box {
+```notum
+@equation(tag: "Time") {
+    T=1+\max\qty(8,4)+2=11 \\
+    T_{\mathrm{serial}} = 1+8+4+2 = 15
+}
+```
+    }
+    @box {
+        @equation(tag: "Time") {
+            T=1+\max\qty(8,4)+2=11 \\
+            T_{\mathrm{serial}} = 1+8+4+2 = 15
+        }
+    }
+}
+
+@row(gap: 6mm) {
+    @box(width: 48%) {
+        @name("Sets & operators")
+        Use @literal { \setof } for the allowed delays. The limits on @literal { \argmax } stay with the operator.
+    }
+    @box {
+        @equation(tag: "Slack") {
+            S=\setof{s\in\R}{0\le s\le 4} \\
+            s^*=\argmax_{s\in S}s=4
+        }
+    }
+}
+
+@eyebrow("NARROW BOX    /    TAG BELOW")
+@row(gap: 6mm) {
+    @box(width: 28%) {
+        @equation(tag: "Retry") {
+            \boxed{T(n)=11+2n \qquad n\in\N_0}
+        }
+    }
+    @box {
+        The boxed result is one piece. When the formula fits but its tag does not, Notum puts the tag on a line below it. Increase the width of the first box to see the tag move back to the side.
+    }
+}
+
+@paragraph(style: key) { FROM FORMULA TO DATA }
+The [tables on the next page](#pass) put maths inside a cell. The [service board](#ch:supper) shows the two stations behind this calculation.
+
+// 11–13    Data and charts
+@pagebreak(columns: 2)
+@band("DATA", "01 / 01")
+@section(id: pass, style: display) { Tables & datasets }
+@paragraph(style: lead, span: all) {
+    Store the rows once with `@data`. Use a table for an exact value and a chart for a comparison. Both read the same column names.
+}
+
+@eyebrow("01    /    SHARE THE DATA")
+```notum
+@data(id: timings) {
+    Ticket | Together | Staggered | Saved
+         1 |        6 |         2 |     4
+         2 |        4 |         2 |     2
+}
+@table(data: timings, id: tab:times)
+```
+@paragraph(style: small) { The example above starts with two tickets. The full dataset adds six more before the closing brace. }
+
+@data(id: timings) {
+    Ticket | Together | Staggered | Saved
+         1 |        6 |         2 |     4
+         2 |        4 |         2 |     2
+         3 |        8 |         3 |     5
+         4 |        5 |         1 |     4
+         5 |        7 |         4 |     3
+         6 |        4 |         2 |     2
+         7 |        6 |         1 |     5
+         8 |        8 |         1 |     7
+}
+@table(data: timings, id: tab:times, align: "left,right,right,right", caption: "Minutes at the pass by ticket")
+
+## Read a row {#sec:mean}
+For ticket 1, the wait falls from six minutes to two. The last column records the difference. The [matrix example](#eq:pair) uses the first two tickets.
+Compare the subtraction in [#eq:calc].
+
+### Check the totals {#sec:check}
+@theorem(id: thm:sum) { The sum of the savings equals the difference between the two totals. }
+
+@proof { Each original wait appears once with a plus sign. Each shorter wait appears once with a minus sign. }
+
+@columnbreak
+@eyebrow("02    /    MERGE CELLS")
+```notum
+@table(rich: true) {
+    | Group | Measure | @span(2) { Wait } |
+    | @rows(2) { **Batch** } | Run | A | B |
+    | Total | 48 | 16 |
+}
+```
+@paragraph(style: small) { Use `@span` for the shared heading. The group label uses `@rows` to cover two lines. Skip the occupied cell in the next row. }
+
+@table(id: tab:summary, rich: true, caption: "Eight orders at a glance") {
+    | Group | Measure | @span(2) { Wait in minutes } |
+    | @rows(2) { **Batch** } | Run | Together | Later |
+    | Total | 48 | 16 |
+    | @rows(3) { *Ticket* } | Mean $\bar{w}$ | **6** | **2** |
+    | Minimum | 4 | 1 |
+    | Maximum | 8 | 4 |
+}
+
+@name("Format a cell")
+With `rich: true`, a cell can contain emphasis or maths. The mean uses @literal { $\bar{w}$ } and the two values use double stars.
+
+Check [#thm:sum] against [#tab:summary]. The totals differ by 32 minutes. Divide by eight as in [#eq:mean] for a mean saving of four minutes.
+
+## Find the exception {#sec:exception}
+Seven tickets meet the three-minute limit in [#eq:limit]. Ticket 5 misses by one minute.
+
+Follow [the grouped bars](#fig:grouped) to compare all eight tickets. The [scatter chart](#fig:target) puts the limit on the same scale as the measurements.
+
+@row(span: all, gap: 6mm) {
+    @box {
+        @eyebrow("03    /    REUSE THE SAME ROWS")
+```notum
+@chart(data: timings, caption: "Wait in minutes") {
+    @bar("Together")
+    @bar("Staggered")
+}
+```
+    }
+    @box {
+        @name("Connect a chart")
+        Each `@bar` names a column in the table. Edit the value for ticket 5 to see the table and the chart change together.
+    }
+}
+
+@pagebreak(columns: 1)
+@band("CHARTS", "01 / 02")
+@section(id: sec:charts, style: display) { Choosing a chart }
+@paragraph(style: lead) {
+    Start with a question about [#tab:times]. Compare two runs side by side, isolate the saving or show the target that one ticket misses.
+}
+@data(id: service) {
+    Time  | Room | Terrace | Orders | Served | Queue | Balance
+    17:00 |  4   |  0      |  4     |  4     |   0   |   0
+    17:30 |  7   |  2      |  9     |  8     |   1   |   1
+    18:00 | 11   |  4      | 15     | 12     |   4   |   3
+    18:30 | 15   |  7      | 22     | 16     |  10   |   6
+    19:00 | 18   |  9      | 27     | 21     |  16   |   6
+    19:30 | 16   |  7      | 23     | 25     |  14   |  -2
+    20:00 | 12   |  5      | 17     | 24     |   7   |  -7
+    20:30 |  9   |  2      | 11     | 16     |   2   |  -5
+    21:00 |  5   |  0      |  5     |  7     |   0   |  -2
+}
+
+@row {
+    @box {
+        @eyebrow("GROUPED BARS    /    TWO RUNS")
+        @chart(id: fig:grouped, data: timings, height: 49mm,
+               alt: "Every staggered start shortens the wait.", caption: "Starting later cuts the wait on all eight tickets.") {
+            @bar("Together", color: "#CC552D")
+            @bar("Staggered", color: "#006964")
+        }
+    }
+    @box {
+        @eyebrow("LOLLIPOP    /    SAVINGS")
+        @chart(data: timings, height: 49mm,
+               caption: "Ticket 8 saves seven minutes. Tickets 2 and 6 save two.") {
+            @lollipop("Saved")
+        }
+    }
+}
+
+@row {
+    @box {
+        @eyebrow("SCATTER    /    THRESHOLD")
+        @chart(id: fig:target, data: timings, height: 49mm,
+               caption: "Ticket 3 meets the three-minute limit exactly. Only ticket 5 misses it.") {
+            @scatter("Staggered")
+            @reference(y: 3, label: "Service limit")
+        }
+    }
+    @box {
+        @eyebrow("STACKED BARS    /    TOTAL")
+        @chart(data: timings, height: 49mm,
+               caption: "Time saved plus time spent waiting gives the original delay.") {
+            @stacked("Staggered")
+            @stacked("Saved")
+        }
+    }
+}
+
+@row {
+    @box {
+        @eyebrow("AREA AND LINE    /    DEMAND")
+        @chart(id: fig:rush, data: service, height: 49mm,
+               caption: "Orders per half hour peak at 19.00. Output peaks 30 minutes later.") {
+            @area("Orders")
+            @line("Served")
+        }
+    }
+    @box {
+        @eyebrow("STEP    /    QUEUE LENGTH")
+        @chart(data: service, height: 49mm,
+               caption: "Sixteen plates are waiting at seven, six above the call for help.") {
+            @step("Queue")
+            @reference(y: 10, label: "Call for help")
+        }
+    }
+}
+@paragraph(style: small) { **Try it.** In the first chart, replace both `@bar` marks with `@line`. The same fields now trace two trends. }
+
+@pagebreak
+@band("CHARTS", "02 / 02")
+@section(id: sec:axes, style: display) { Scales & overlays }
+@paragraph(style: lead) {
+    The top row uses one slot per half hour. In the other charts, `@x("Minute", scale: linear)` gives a ten-minute interval twice the width of a five-minute interval.
+}
+@data(id: cooling) {
+    Minute | Ceramic | Steel | Glass | Ambient | Difference
+    0      | 85      | 85    | 85    | 21      | 0
+    1      | 82      | 78    | 80    | 21      | 4
+    2      | 79      | 72    | 76    | 21      | 7
+    4      | 73      | 61    | 68    | 21      | 12
+    7      | 65      | 49    | 58    | 21      | 16
+    10     | 58      | 41    | 50    | 21      | 17
+    15     | 49      | 33    | 41    | 21      | 16
+    20     | 42      | 28    | 34    | 21      | 14
+    30     | 33      | 23    | 27    | 21      | 10
+}
+
+@row {
+    @box {
+        @eyebrow("DIVERGING BARS    /    BALANCE")
+        @chart(data: service, height: 49mm,
+               caption: "Negative bars mean the kitchen served more orders than it took.") {
+            @bar("Balance")
+        }
+    }
+    @box {
+        @eyebrow("BARS AND LINE    /    TOTAL")
+        @chart(data: service, height: 49mm,
+               caption: "Bars split the covers by location. The line counts all orders.") {
+            @bar("Room")
+            @bar("Terrace")
+            @line("Orders")
+        }
+    }
+}
+
+@row {
+    @box {
+        @eyebrow("LINE    /    TEMPERATURE IN °C")
+        @chart(id: fig:cooling, data: cooling, height: 49mm,
+               caption: "Three cups cool at different rates. The unequal time intervals stay visible.") {
+            @x("Minute", scale: linear)
+            @line("Ceramic", color: "#006964")
+            @line("Glass", color: "#315EA0")
+            @line("Steel", color: "#C44D26")
+            @line("Ambient")
+        }
+    }
+    @box {
+        @eyebrow("SCATTER    /    TIME IN MINUTES")
+        @chart(data: cooling, height: 49mm,
+               caption: "Look at the first few minutes. The team took readings more often then.") {
+            @x("Minute", scale: linear)
+            @scatter("Glass", color: "#315EA0")
+            @scatter("Steel", color: "#C44D26")
+        }
+    }
+}
+
+@row {
+    @box {
+        @eyebrow("AREA    /    DIFFERENCE IN °C")
+        @chart(data: cooling, height: 49mm,
+               caption: "The gap between ceramic and steel peaks at 17 °C after ten minutes.") {
+            @x("Minute", scale: linear)
+            @area("Difference")
+        }
+    }
+    @box {
+        @eyebrow("REFERENCE    /    ROOM TEMPERATURE")
+        @chart(data: cooling, height: 49mm,
+               caption: "After half an hour the steel cup is just two degrees above room temperature.") {
+            @x("Minute", scale: linear)
+            @line("Steel", color: "#C44D26")
+            @reference(y: 21, label: "Room temperature")
+        }
+    }
+}
+@paragraph(style: small) { **Try it.** Remove the linear scale from the scatter chart. Notice how the early readings spread apart. }
+
+// 14–15    Plots
+@pagebreak
+@band("PLOTS", "01 / 02")
+@section(id: sec:plots, style: display) { Functions & limits }
+@paragraph(style: lead) {
+    A [chart](#sec:charts) reads rows. A plot samples a rule. Set `domain` for the horizontal interval and `range` for the vertical one, then add one or more functions.
+}
+
+@row {
+    @box {
+        @eyebrow("EXPONENTIAL    /    COOLING")
+        @plot(id: fig:heat, domain: 0..30, range: 0..100, height: 49mm,
+              caption: "Two cups cool from 85 degrees towards a room temperature of 21 degrees.") {
+            @area(21 + 64*exp(-0.055*x), baseline: 21, color: light-teal)
+            @function(21 + 64*exp(-0.055*x))
+            @function(21 + 64*exp(-0.12*x), color: "#CC552D")
+            @guide(y: 21, color: gray, dash: dashed)
+            @label(20, 61, "Ceramic")
+            @label(9, 28, "Steel")
+        }
+    }
+    @box {
+        @eyebrow("PIECEWISE    /    START TIMES")
+        @plot(domain: 0..12, range: 0..14, height: 49mm,
+              caption: "A six-minute head start aligns the plates. A longer head start costs twice as much per minute.") {
+            @function(6-x, domain: 0..6)
+            @function(2*(x-6), domain: 6..12, color: "#CC552D")
+            @point(4, 2)
+            @point(8, 4)
+            @label(3, 8, "Waiting")
+            @label(8, 10, "Delay")
+        }
+    }
+}
+
+@row {
+    @box {
+        @eyebrow("SUM    /    ARRIVAL RATES")
+        @plot(
+            domain: 0..60,
+            range: 0..30,
+            height: 49mm,
+            caption: "Two waves of arrivals overlap. The upper curve gives their combined rate."
+        ) {
+            @function(20*exp(-((x-20)/11)^2))
+            @function(16*exp(-((x-38)/9)^2), color: "#CC552D")
+            @function(20*exp(-((x-20)/11)^2)+16*exp(-((x-38)/9)^2), color: "#102E38", thickness: 2pt)
+        }
+    }
+    @box {
+        @eyebrow("ENVELOPE    /    DAMPING")
+        @plot(
+            domain: 0..20,
+            range: -6..6,
+            height: 49mm,
+            caption: "The oven controller settles after a disturbance. The two outer curves bound the error."
+        ) {
+            @function(5*exp(-x/8)*cos(2*x))
+            @function(5*exp(-x/8), color: "#CC552D", dash: dashed)
+            @function(-5*exp(-x/8), color: "#CC552D", dash: dashed)
+        }
+    }
+}
+
+@row {
+    @box {
+        @eyebrow("RECIPROCAL    /    BREAK AT ZERO")
+        @plot(id: fig:limits, domain: -5..5, range: -6..6, height: 49mm,
+              caption: "The curves show the reciprocal and three times its value. Both curves break at zero.") {
+            @guide(x: 0, color: gray, dash: dashed)
+            @function(1/x)
+            @function(3/x, color: "#CC552D")
+            @label(-3.7, -3.3, $y=\frac{3}{x}$)
+            @label(3.7, 3.3, $y=\frac{1}{x}$)
+        }
+    }
+    @box {
+        @eyebrow("TANGENT    /    REPEATED BREAKS")
+        @plot(domain: -6..6, range: -4..4, height: 49mm,
+              caption: "Tangent leaves the frame repeatedly. A sine wave provides a continuous reference.") {
+            @function(tan(x))
+            @function(sin(x), color: "#CC552D")
+        }
+    }
+}
+@paragraph(style: small) { **Try it.** Change `1/x` to `1/(x-1)` and move its dashed guide to `x: 1`. The other curve still breaks at zero. }
+
+@pagebreak
+@band("PLOTS", "02 / 02")
+@section(id: sec:curves, style: display) { Steps, loops & spirals }
+@paragraph(style: lead) {
+    For a curve that doubles back, let a parameter control both coordinates. For a repeating pattern around a centre, give the radius as a function of the angle.
+}
+
+@row {
+    @box {
+        @eyebrow("DOMAIN    /    ROOTS AND LOGARITHMS")
+        @plot(domain: -2..10, range: -4..4, height: 39mm,
+              caption: "Square roots begin at zero. The logarithm approaches the vertical axis from the right.") {
+            @function(sqrt(x))
+            @function(-sqrt(x))
+            @function(ln(x), color: "#CC552D")
+            @point(1, 0)
+            @point(4, 2)
+            @point(4, -2)
+        }
+    }
+    @box {
+        @eyebrow("FLOOR    /    WHOLE TRAYS")
+        @plot(domain: 0..25, range: 0..7, height: 39mm,
+              caption: "Each group of four plates fills one tray. The steps count only full trays.") {
+            @function(x/4, color: "#CC552D", dash: dashed)
+            @function(floor(x/4))
+            @point(4, 1)
+            @point(8, 2)
+            @point(12, 3)
+            @point(16, 4)
+            @point(20, 5)
+            @point(24, 6)
+        }
+    }
+}
+
+@eyebrow("PARAMETRIC    /    TWO COORDINATES")
+@plot(id: fig:patterns, domain: -10.5..10.5, range: -3..3, height: 36mm,
+      caption: "An ellipse, a figure of eight and a woven loop. Change the frequency of each hand motion.") {
+    @parametric(-7+2.5*cos(t), 2*sin(t), domain: 0..2*pi)
+    @parametric(2.5*cos(t), 2*sin(2*t), domain: 0..2*pi, color: "#B53C1B")
+    @parametric(7+2.5*sin(3*t), 2*sin(2*t), domain: 0..2*pi)
+}
+
+@eyebrow("POLAR    /    PETAL COUNT")
+@plot(domain: -10.5..10.5, range: -3..3, height: 36mm,
+      caption: "The radial rule sets the petal count. The centre rose uses polar coordinates.") {
+    @parametric(-7+2.4*cos(3*t)*cos(t), 2.4*cos(3*t)*sin(t), domain: 0..pi)
+    @polar(2.4*cos(2*t), domain: 0..2*pi, color: "#B53C1B")
+    @parametric(7+2.4*cos(4*t)*cos(t), 2.4*cos(4*t)*sin(t), domain: 0..2*pi)
+}
+
+@eyebrow("SPIRALS    /    TURN COUNT")
+@plot(domain: -10.5..10.5, range: -3..3, height: 36mm,
+      caption: "Three spirals reach the same radius in two, four and six turns.") {
+    @parametric(-7+2.5*t*cos(t)/(4*pi), 2.5*t*sin(t)/(4*pi), domain: 0..4*pi)
+    @polar(2.5*t/(8*pi), domain: 0..8*pi, color: "#B53C1B")
+    @parametric(7+2.5*t*cos(t)/(12*pi), 2.5*t*sin(t)/(12*pi), domain: 0..12*pi)
+}
+@paragraph(style: small) { **Try it.** Replace `cos(2*t)` with `cos(3*t)` in the centre rose to draw three petals. }
+
+// 16–18    Graphs
+@pagebreak
+@band("GRAPHS", "01 / 03")
+@section(id: sec:graphs, style: display) { Nodes & edges }
+@paragraph(style: lead) {
+    Write `A -> B` for a handover or `A -- B` for a pair. A chain creates its own nodes. Use `@node` to give an identifier a different display name.
+}
+
+@eyebrow("01    /    DIRECTION, GRID AND DECISIONS")
+
+@row {
+    @box {
+        @graph(id: fig:handoff, direction: right, caption: "A single chain creates five stations and four handovers.") {
+            Ticket -> Prep -> Stove -> Pass -> Table
+        }
+    }
+    @box {
+        @graph(direction: left, caption: "Follow the return journey from the dining room back to the rack.") {
+            Table -> Tray -> Sink -> Rack
+        }
+    }
+}
+
+@row {
+    @box {
+        @graph(layout: grid, columns: 3, caption: "Short labels give each task, decision or station a name.") {
+            @node(chop, label: "Chop")
+            @node(rest, label: "Rest")
+            @node(check, label: "Ready?")
+            @node(cook, label: "Chef")
+            @node(pass, label: "Pass")
+            @node(end, label: "Serve")
+        }
+    }
+    @box {
+        @graph(id: fig:decision, direction: right, routing: curved, caption: "One decision sends a plate to the dining room or back to the stove.") {
+            @node(Check, label: "Hot?", shape: diamond, fill: "#FFCFB8")
+            @node(Serve)
+            @node(Reheat)
+            Plate -> Check
+            Check -> Serve [label: "yes"]
+            Check -> Reheat [label: "no"]
+        }
+    }
+}
+
+@eyebrow("02    /    LABELS, FEEDBACK AND PARALLEL EDGES")
+
+@row {
+    @box(width: 56%) {
+        @graph(direction: right, caption: "A plain link pairs the cooks. Arrows show who plates and who collects.") {
+            @node(Lea)
+            @node(Sam)
+            Lea -- Sam [label: "pair"]
+            Sam -> Pass [label: "plates"] -> Server [label: "collects"]
+        }
+    }
+    @box {
+        @graph(direction: right, routing: curved, caption: "The same two stations exchange separate messages.") {
+            @node(Grill)
+            @node(Pass)
+            Grill -> Pass [label: "ready"]
+            Pass -> Grill [label: "hold"]
+        }
+    }
+}
+
+@row {
+    @box {
+        @graph(direction: right, routing: curved, caption: "A tasting loop keeps a sauce on the stove until the seasoning is right.") {
+            @node(Taste, shape: pill, fill: "#FFCFB8")
+            Simmer -> Taste
+            Taste -> Taste [label: "adjust"]
+            Taste -> Plate
+        }
+    }
+    @box {
+        @graph(direction: right, routing: curved, caption: "Two deliveries share endpoints but travel along separate paths.") {
+            Bakery -> Cafe [label: "bread"]
+            Bakery -> Cafe [label: "cake"]
+        }
+    }
+}
+
+@eyebrow("03    /    ORTHOGONAL ROUTING")
+
+@row {
+    @box {
+        @graph(layout: manual, routing: orthogonal, caption: "A direct stock transfer must travel around the central workbench.") {
+            @node(Fridge, x: 0mm, y: 0mm)
+            @node(Bench, x: 34mm, y: 0mm)
+            @node(Hob, x: 68mm, y: 0mm)
+            Fridge -> Hob
+        }
+    }
+    @box {
+        @graph(direction: right, routing: orthogonal, caption: "The main course waits for all three preparations before plating.") {
+            @node(Order)
+            @node(Plate)
+            Order -> Fish -> Plate
+            Order -> Greens -> Plate
+            Order -> Sauce -> Plate
+            Plate -> Serve
+        }
+    }
+}
+@row(gap: 6mm) {
+    @box {
+        @eyebrow("SOURCE    /    LABEL AN EDGE")
+```notum
+Check -> Serve [label: "yes"]
+Check -> Reheat [label: "no"]
+```
+    }
+    @box {
+        @paragraph(style: small) { **Try it.** Change `routing: curved` to `routing: orthogonal` on the [decision](#fig:decision) to compare the two paths. }
+    }
+}
+
+@pagebreak
+@band("GRAPHS", "02 / 03")
+@section(id: sec:trees, style: display) { Trees, groups & layers }
+@paragraph(style: lead) {
+    Choose a tree for a single root, a group for a team boundary and a layered layout for paths that branch and rejoin.
+}
+
+@eyebrow("01    /    TREE DIRECTION")
+
+@row {
+    @box {
+        @graph(layout: tree, routing: orthogonal, caption: "A rooted tree assigns four preparations to two station leads.") {
+            @node(Chef, fill: "#FFCFB8")
+            @node(Cold)
+            @node(Hot)
+            Chef -> Cold -> Salad
+            Cold -> Dressing
+            Chef -> Hot -> Rice
+            Hot -> Stock
+        }
+    }
+    @box {
+        @graph(layout: tree, direction: up, caption: "Read upwards from the finished tart to its ingredients.") {
+            @node(Tart, fill: "#FFCFB8")
+            Tart -> Crust -> Flour
+            Crust -> Butter
+            Tart -> Filling -> Lemon
+            Filling -> Eggs
+        }
+    }
+}
+
+@eyebrow("02    /    GROUPS AND NESTED GROUPS")
+
+@row {
+    @box(width: 45%) {
+        @graph(id: fig:teams, direction: right, caption: "Two teams own the handover from the stove to the guest.") {
+            @group("Kitchen") {
+                Hob -> Pass
+            }
+            @group("Dining room") {
+                @node(Server)
+            }
+            Pass -> Server
+        }
+    }
+    @box {
+        @graph(direction: right, routing: orthogonal, caption: "Prep and Line sit inside Back of house. Service happens outside it.") {
+            @group("Back of house") {
+                @group("Prep") {
+                    Rinse -> Cut
+                }
+                @group("Line") {
+                    @node(Cook)
+                }
+            }
+            Cut -> Cook
+            Cook -> Serve
+        }
+    }
+}
+
+@eyebrow("03    /    LAYERED AND LAYOUT-RS")
+
+@row {
+    @box {
+        @graph(direction: right, layout: layered, routing: curved, caption: "Layered placement with gen-sugiyama. Two stations feed a common pass.") {
+            @node(Grill)
+            @node(Salad)
+            Ticket -> Grill -> Pass -> Table
+            Ticket -> Salad -> Pass
+        }
+    }
+    @box {
+        @graph(direction: right, layout: layout-rs, routing: curved, caption: "The same graph through layout-rs, with the same labels and drawing rules.") {
+            @node(Grill)
+            @node(Salad)
+            Ticket -> Grill -> Pass -> Table
+            Ticket -> Salad -> Pass
+        }
+    }
+}
+
+@eyebrow("04    /    DISCONNECTED PATHS")
+
+@row {
+    @box(width: 54%) {
+        @graph(layout: grid, columns: 4, caption: "Two independent production lines share a four-column grid.") {
+            Rinse -> Peel -> Cut -> Steam
+            Weigh -> Mix -> Knead -> Bake
+        }
+    }
+    @box {
+        @graph(direction: right, caption: "Separate queues keep online orders and walk-ins apart.") {
+            @group("Online") { App -> Pickup }
+            @group("On site") { Host -> Seat }
+        }
+    }
+}
+
+@pagebreak
+@band("GRAPHS", "03 / 03")
+@section(id: sec:networks, style: display) { Shared edges & maths labels }
+@paragraph(style: lead) {
+    The first five diagrams share seven edges from `@data(id: handovers)`. The remaining five use dollar signs in node and edge labels.
+}
+
+@data(id: handovers) {
+    From | To
+    Prep | Grill
+    Prep | Salad
+    Grill | Pass
+    Salad | Pass
+    Pass | Floor
+    Floor | Wash
+    Wash | Prep
+}
+
+@row {
+    @box {
+        @graph(id: fig:ring, data: handovers, layout: circular, caption: "Circular layout spaces six stations around a ring.") {
+            @edge(from: "From", to: "To")
+        }
+    }
+    @box {
+        @graph(data: handovers, layout: force, caption: "Force layout pulls neighbours together.") {
+            @edge(from: "From", to: "To")
+        }
+    }
+}
+
+@row {
+    @box {
+        @graph(data: handovers, direction: right, layout: layered, routing: curved, caption: "Layered layout with a curved return edge.") {
+            @edge(from: "From", to: "To")
+        }
+    }
+    @box {
+        @graph(data: handovers, direction: right, layout: layout-rs, routing: orthogonal, caption: "Orthogonal routing through layout-rs.") {
+            @edge(from: "From", to: "To")
+        }
+    }
+}
+
+@row {
+    @box {
+        @graph(data: handovers, layout: grid, columns: 3, routing: curved, caption: "A fixed grid aligns two rows.") {
+            @edge(from: "From", to: "To")
+        }
+    }
+    @box {
+        @graph(direction: right, caption: "An expression in each node.") {
+            @node(sum) { $\sum_{i=1}^{n} t_i$ }
+            @node(avg) { $\frac{1}{n}\sum_{i=1}^{n} t_i$ }
+            @node(test) { $\bar{t} \le 3$ }
+            sum -> avg [label: "divide"]
+            avg -> test [label: "check"]
+        }
+    }
+}
+
+@row {
+    @box {
+        @graph(id: fig:square, layout: grid, columns: 2, caption: "Single letters on the nodes and arrows.") {
+            @node(a) { $A$ }
+            @node(b) { $B$ }
+            @node(c) { $C$ }
+            @node(d) { $D$ }
+            a -> b [label: $f$]
+            a -> c [label: $g$]
+            b -> d [label: $h$]
+            c -> d [label: $k$]
+        }
+    }
+    @box {
+        @graph(layout: manual, caption: "A radical labels the hypotenuse.") {
+            @node(a, x: 0mm, y: 21mm) { $P$ }
+            @node(b, x: 65mm, y: 21mm) { $Q$ }
+            @node(c, x: 65mm, y: 0mm) { $R$ }
+            a -- b [label: $x$]
+            b -- c [label: $y$]
+            a -- c [label: $\sqrt{x^2+y^2}$]
+        }
+    }
+}
+
+@row {
+    @box {
+        @graph(direction: right, routing: curved, caption: "Complementary probabilities on a fork.") {
+            @node(wait) { $S_0$ }
+            @node(done) { $S_1$ }
+            @node(retry) { $S_2$ }
+            wait -> done [label: $p$]
+            wait -> retry [label: $1-p$]
+        }
+    }
+    @box {
+        @graph(direction: right, caption: "A matrix fits inside a node.") {
+            @node(a) { $\begin{pmatrix} 3 & 5 \end{pmatrix}$ }
+            @node(b) { $\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}$ }
+            @node(c) { $\begin{pmatrix} 3 & 5 \end{pmatrix}$ }
+            a -> b [label: "apply"]
+            b -> c [label: "result"]
+        }
+    }
+}
+
+// 19–21    Drawing
+@pagebreak
+@band("DRAWING", "01 / 03")
+@section(id: sec:drawing, style: display) { Points, paths & curves }
+@paragraph(style: lead) {
+    Start at the top left of `@canvas`. Move right for larger x values and down for larger y values. Name a point once to reuse it across several shapes.
+}
+@style(guide) { color: "#789991", dash: dashed, stroke: 0.7pt }
+@style(cut) { color: "#B53C1B", stroke: 1.4pt }
+@style(glaze) { fill: "#BDEDDC" }
+
+@row {
+    @box(width: 33%) {
+        @name("Portions")
+        Draw two circles around the same point. Each line through the centre adds two slices.
+
+        @paragraph(style: key) { `@circle(C0, 23.8, style: glaze)` }
+    }
+    @box {
+        @draw(id: fig:portions, caption: "Radial cuts.") {
+            @canvas(width: 315, height: 72.1)
+            @point(C0, 52.5, 28.7)
+            @circle(C0, 23.8, style: glaze)
+            @circle(C0, 20.3)
+            @line((76.3, 28.7), (28.7, 28.7))
+            @line((52.5, 52.5), (52.5, 4.9))
+            @dot(C0)
+            @label((52.5, 63.7), $\frac{1}{4}$)
+            @point(C1, 157.5, 28.7)
+            @circle(C1, 23.8, style: glaze)
+            @circle(C1, 20.3)
+            @line((181.3, 28.7), (133.7, 28.7))
+            @line((169.4, 49.31), (145.6, 8.09))
+            @line((145.6, 49.31), (169.4, 8.09))
+            @dot(C1)
+            @label((157.5, 63.7), $\frac{1}{6}$)
+            @point(C2, 262.5, 28.7)
+            @circle(C2, 23.8, style: glaze)
+            @circle(C2, 20.3)
+            @line((286.3, 28.7), (238.7, 28.7))
+            @line((279.33, 45.53), (245.67, 11.87))
+            @line((262.5, 52.5), (262.5, 4.9))
+            @line((245.67, 45.53), (279.33, 11.87))
+            @dot(C2)
+            @label((262.5, 63.7), $\frac{1}{8}$)
+        }
+    }
+}
+
+@row {
+    @box(width: 33%) {
+        @name("Cutters")
+        Draw the outside disc first. A white circle leaves a ring. Arrows show the two pieces.
+
+        @paragraph(style: key) { `@arrow(A, B)` }
+    }
+    @box {
+        @draw(caption: "Ring and disc.") {
+            @canvas(width: 315, height: 73.5)
+            @point(O, 52.5, 36.4)
+            @circle(O, 28.7, style: glaze)
+            @circle(O, 14, fill: white)
+            @arrow((94.5, 36.4), (129.5, 36.4))
+            @circle((170.8, 36.4), 28.7, style: glaze)
+            @circle((170.8, 36.4), 14, fill: white)
+            @arrow((170.8, 36.4), (199.5, 36.4))
+            @label((191.8, 29.4), $R$)
+            @label((226.1, 36.4), $+$)
+            @circle((264.6, 36.4), 14, fill: "#FFCFB8")
+            @arrow((264.6, 36.4), (278.6, 36.4))
+            @label((270.2, 30.1), $r$)
+        }
+    }
+}
+
+@row {
+    @box(width: 33%) {
+        @name("Bézier handles")
+        One control point bends a quadratic curve. Two shape a cubic. The dashed lines show the handles.
+
+        @paragraph(style: key) { `@bezier(D, E, F, G, style: cut)` }
+    }
+    @box {
+        @draw(id: fig:profiles, caption: "Quadratic and cubic arcs.") {
+            @canvas(width: 315, height: 102.2)
+            @point(A, 14, 70)
+            @point(B, 74.2, 9.8)
+            @point(C, 134.4, 70)
+            @polyline(A, B, C, style: guide)
+            @quadratic(A, B, C, style: cut)
+            @dot(A)
+            @dot(B)
+            @dot(C)
+            @label((74.2, 88.2), "Quadratic")
+            @point(D, 176.4, 62.3)
+            @point(E, 189, 7)
+            @point(F, 282.8, 91)
+            @point(G, 298.9, 29.4)
+            @polyline(D, E, F, G, style: guide)
+            @bezier(D, E, F, G, style: cut)
+            @dot(D)
+            @dot(E)
+            @dot(F)
+            @dot(G)
+            @label((236.6, 88.2), "Cubic")
+        }
+    }
+}
+
+@row {
+    @box(width: 33%) {
+        @name("Vessel profiles")
+        Use an ellipse for each rim. Join its ends to the base with a pair of curves or straight lines.
+
+        @paragraph(style: key) { `@ellipse(P, 39.9, 7.7, fill: "#BDEDDC")` }
+    }
+    @box {
+        @draw(caption: "Three silhouettes.") {
+            @canvas(width: 315, height: 109.2)
+            @line((5.6, 88.2), (309.4, 88.2))
+            @ellipse((52.5, 44.1), 39.9, 7.7, fill: "#BDEDDC")
+            @bezier((12.6, 44.1), (13.3, 100.8), (91.7, 100.8), (92.4, 44.1))
+            @line((40.6, 86.8), (64.4, 86.8))
+            @label((52.5, 100.1), "Bowl")
+            @ellipse((150.5, 20.3), 25.9, 5.6, fill: "#BDEDDC")
+            @line((124.6, 20.3), (130.2, 83.3))
+            @line((176.4, 20.3), (170.8, 83.3))
+            @quadratic((130.2, 83.3), (150.5, 92.4), (170.8, 83.3))
+            @bezier((175.7, 32.2), (207.9, 22.4), (201.6, 67.2), (172.2, 68.6))
+            @quadratic((127.4, 53.9), (150.5, 63), (173.6, 53.9))
+            @label((150.5, 100.1), "Mug")
+            @ellipse((259.7, 9.8), 12.6, 3.5, fill: "#BDEDDC")
+            @bezier((247.1, 9.8), (253.4, 44.8), (220.5, 38.5), (233.1, 81.2))
+            @bezier((272.3, 9.8), (266, 44.8), (298.9, 38.5), (286.3, 81.2))
+            @quadratic((233.1, 81.2), (259.7, 94.5), (286.3, 81.2))
+            @quadratic((231.7, 54.6), (259.7, 63), (287.7, 54.6))
+            @label((259.7, 100.1), "Carafe")
+        }
+    }
+}
+
+@row {
+    @box(width: 33%) {
+        @name("Rotation")
+        Two mirrored cubic curves make one petal. Repeat the pair at 90 degrees and then at 45 degrees.
+
+        @paragraph(style: key) { `@circle(O1, 34.3, fill: white)` }
+    }
+    @box {
+        @draw(caption: "A repeated petal.") {
+            @canvas(width: 315, height: 106.4)
+            @point(O0, 52.5, 46.2)
+            @circle(O0, 39.9, style: glaze)
+            @circle(O0, 34.3, fill: white)
+            @bezier(O0, (42.7, 32.2), (44.8, 21), (52.5, 15.4))
+            @bezier(O0, (62.3, 32.2), (60.2, 21), (52.5, 15.4))
+            @circle(O0, 3.5, fill: "#FF754B", color: none)
+            @label((52.5, 96.6), "One petal")
+            @point(O1, 157.5, 46.2)
+            @circle(O1, 39.9, style: glaze)
+            @circle(O1, 34.3, fill: white)
+            @bezier(O1, (147.7, 32.2), (149.8, 21), (157.5, 15.4))
+            @bezier(O1, (167.3, 32.2), (165.2, 21), (157.5, 15.4))
+            @bezier(O1, (171.5, 36.4), (182.7, 38.5), (188.3, 46.2))
+            @bezier(O1, (171.5, 56), (182.7, 53.9), (188.3, 46.2))
+            @bezier(O1, (167.3, 60.2), (165.2, 71.4), (157.5, 77))
+            @bezier(O1, (147.7, 60.2), (149.8, 71.4), (157.5, 77))
+            @bezier(O1, (143.5, 56), (132.3, 53.9), (126.7, 46.2))
+            @bezier(O1, (143.5, 36.4), (132.3, 38.5), (126.7, 46.2))
+            @circle(O1, 3.5, fill: "#FF754B", color: none)
+            @label((157.5, 96.6), "Quarter turns")
+            @point(O2, 262.5, 46.2)
+            @circle(O2, 39.9, style: glaze)
+            @circle(O2, 34.3, fill: white)
+            @bezier(O2, (252.7, 32.2), (254.8, 21), (262.5, 15.4))
+            @bezier(O2, (272.3, 32.2), (270.2, 21), (262.5, 15.4))
+            @bezier(O2, (265.44, 29.4), (274.89, 22.96), (284.27, 24.43))
+            @bezier(O2, (279.3, 43.26), (285.74, 33.81), (284.27, 24.43))
+            @bezier(O2, (276.5, 36.4), (287.7, 38.5), (293.3, 46.2))
+            @bezier(O2, (276.5, 56), (287.7, 53.9), (293.3, 46.2))
+            @bezier(O2, (279.3, 49.14), (285.74, 58.59), (284.27, 67.97))
+            @bezier(O2, (265.44, 63), (274.89, 69.44), (284.27, 67.97))
+            @bezier(O2, (272.3, 60.2), (270.2, 71.4), (262.5, 77))
+            @bezier(O2, (252.7, 60.2), (254.8, 71.4), (262.5, 77))
+            @bezier(O2, (259.56, 63), (250.11, 69.44), (240.73, 67.97))
+            @bezier(O2, (245.7, 49.14), (239.26, 58.59), (240.73, 67.97))
+            @bezier(O2, (248.5, 56), (237.3, 53.9), (231.7, 46.2))
+            @bezier(O2, (248.5, 36.4), (237.3, 38.5), (231.7, 46.2))
+            @bezier(O2, (245.7, 43.26), (239.26, 33.81), (240.73, 24.43))
+            @bezier(O2, (259.56, 29.4), (250.11, 22.96), (240.73, 24.43))
+            @circle(O2, 3.5, fill: "#FF754B", color: none)
+            @label((262.5, 96.6), "Eighth turns")
+        }
+    }
+}
+
+@pagebreak
+@band("DRAWING", "02 / 03")
+@section(id: sec:plans, style: display) { Plans & dimensions }
+@paragraph(style: lead) {
+    A plan shows the footprint. An elevation shows the height. Share the same horizontal coordinates between the two views so the cupboards line up.
+}
+
+@row {
+    @box(width: 34%) {
+        @name("A measured grid")
+        Mark opposite corners, then lay out 15 columns and six rows. Each square represents two centimetres on a side.
+
+        @paragraph(style: key) { `@grid(A, B, step: 8.4, color: "#789991", stroke: 0.45pt)` }
+    }
+    @box {
+        @draw(caption: "Tray capacity.") {
+            @canvas(width: 315, height: 76.3)
+            @point(A, 49, 6.3)
+            @point(B, 175, 56.7)
+            @point(C, 49, 56.7)
+            @grid(A, B, step: 8.4, color: "#789991", stroke: 0.45pt)
+            @rect(A, B)
+            @rect((49, 6.3), (57.4, 14.7), fill: "#FF754B")
+            @dimension(C, B, offset: 7, label: "30 cm")
+            @dimension(A, C, offset: 8.4, label: "12 cm")
+            @label((248.5, 19.6), $15 \times 6 = 90$)
+            @label((248.5, 33.6), "squares per tray")
+            @label((248.5, 49), $A = 4\mathrm{cm}^2$)
+        }
+    }
+}
+
+@row {
+    @box(width: 34%) {
+        @name("Diagonal cuts")
+        Split a rectangle along its diagonal. Move the resulting triangles apart with the same three vertices.
+
+        @paragraph(style: key) { `@line(A, C, style: cut)` }
+    }
+    @box {
+        @draw(caption: "Equal areas.") {
+            @canvas(width: 315, height: 72.8)
+            @point(A, 28, 10.5)
+            @point(C, 122.5, 60.9)
+            @rect(A, C)
+            @line(A, C, style: cut)
+            @arrow((133, 35.7), (167.3, 35.7))
+            @polygon((186.9, 4.9), (281.4, 4.9), (281.4, 55.3), fill: "#FFCFB8")
+            @polygon((176.4, 16.1), (270.9, 66.5), (176.4, 66.5), style: glaze)
+            @label((250.6, 21.7), $\frac{bh}{2}$)
+            @label((207.9, 49.7), $\frac{bh}{2}$)
+        }
+    }
+}
+
+@row {
+    @box(width: 34%) {
+        @name("Plan view")
+        Add dimensions outside the object. The inner line measures the space between sink and hob.
+
+        @paragraph(style: key) { `@dimension(C, B)` }
+    }
+    @box {
+        @draw(id: fig:bench, caption: "Three work zones.") {
+            @canvas(width: 315, height: 101.5)
+            @point(A, 31.5, 15.4)
+            @point(B, 283.5, 65.8)
+            @point(C, 31.5, 65.8)
+            @rect(A, B, style: glaze)
+            @rect((35.7, 19.6), (94.5, 61.6), radius: 4.9)
+            @rect((39.9, 23.8), (90.3, 57.4), radius: 3.5, fill: white)
+            @circle((65.1, 40.6), 3.5)
+            @dot((65.1, 40.6))
+            @line((98.7, 15.4), (98.7, 65.8))
+            @line((216.3, 15.4), (216.3, 65.8))
+            @rect((220.5, 19.6), (279.3, 61.6), radius: 2.1, fill: white)
+            @circle((236.6, 30.8), 7)
+            @circle((263.2, 30.8), 8.4)
+            @circle((236.6, 50.4), 8.4)
+            @circle((263.2, 50.4), 7)
+            @label((65.1, 7.7), "Wash")
+            @label((157.5, 7.7), "Prepare")
+            @label((249.9, 7.7), "Cook")
+            @dimension((98.7, 40.6), (216.3, 40.6), offset: 0.7, label: "140 cm")
+            @dimension(C, B, offset: 14, label: "300 cm")
+            @dimension(A, C, offset: 9.8, label: "60 cm")
+        }
+    }
+}
+
+@row {
+    @box(width: 34%) {
+        @name("Front elevation")
+        Stack the drawer fronts between two vertical guides. Keep the base and worktop continuous.
+
+        @paragraph(style: key) { `@rect(A, B)` }
+    }
+    @box {
+        @draw(caption: "Cabinet layout.") {
+            @canvas(width: 315, height: 105.7)
+            @line((14, 95.2), (301, 95.2))
+            @rect((36.4, 86.8), (278.6, 95.2))
+            @rect((31.5, 19.6), (283.5, 86.8))
+            @rect((29.4, 15.4), (285.6, 19.6), fill: "#006964")
+            @line((65.1, 19.6), (65.1, 86.8))
+            @polyline((65.1, 21.7), (31.5, 53.2), (65.1, 84.7))
+            @polyline((65.1, 21.7), (98.7, 53.2), (65.1, 84.7))
+            @dot((60.2, 37.8))
+            @dot((70, 37.8))
+            @line((98.7, 19.6), (98.7, 86.8))
+            @line((216.3, 19.6), (216.3, 86.8))
+            @line((98.7, 42), (216.3, 42))
+            @line((98.7, 64.4), (216.3, 64.4))
+            @line((144.2, 28), (170.8, 28))
+            @line((144.2, 50.4), (170.8, 50.4))
+            @line((144.2, 72.8), (170.8, 72.8))
+            @rect((220.5, 34.3), (279.3, 81.9), radius: 2.8)
+            @rect((226.1, 43.4), (273.7, 74.9), radius: 1.4)
+            @circle((229.6, 27.3), 3.5)
+            @circle((270.2, 27.3), 3.5)
+            @line((234.5, 38.5), (265.3, 38.5))
+            @arc((65.1, 15.4), 10.5, 180, 360, style: cut, dash: dashed)
+            @dimension((31.5, 19.6), (31.5, 95.2), offset: 8.4, label: "90 cm")
+        }
+    }
+}
+
+@row {
+    @box(width: 34%) {
+        @name("Door clearance")
+        A quarter circle shows the swing of a cupboard door. Straight arrows show drawer travel.
+
+        @paragraph(style: key) { `@arc(P, 33.6, 0, 90, style: cut, dash: dashed)` }
+    }
+    @box {
+        @draw(caption: "Moving parts.") {
+            @canvas(width: 315, height: 106.4)
+            @rect((31.5, 7.7), (283.5, 58.1))
+            @line((98.7, 7.7), (98.7, 58.1))
+            @line((216.3, 7.7), (216.3, 58.1))
+            @line((31.5, 58.1), (31.5, 91.7))
+            @line((98.7, 58.1), (98.7, 91.7))
+            @arc((31.5, 58.1), 33.6, 0, 90, style: cut, dash: dashed)
+            @arc((98.7, 58.1), 33.6, 90, 180, style: cut, dash: dashed)
+            @dot((31.5, 58.1))
+            @dot((98.7, 58.1))
+            @rect((102.2, 58.1), (212.8, 97.3), style: glaze)
+            @arrow((127.4, 62.3), (127.4, 93.1))
+            @arrow((187.6, 62.3), (187.6, 93.1))
+            @rect((217.7, 58.1), (282.1, 97.3), fill: "#FFCFB8")
+            @label((65.1, 32.9), "Cupboard")
+            @label((157.5, 32.9), "Drawers")
+            @label((249.9, 32.9), "Oven")
+            @label((249.9, 77.7), "Door open")
+        }
+    }
+}
+
+@pagebreak(columns: 2)
+@band("DRAWING", "03 / 03")
+@section(id: sec:art, style: display) { Embedded SVG & PNG }
+@paragraph(style: lead, span: all) {
+    Use `@figure` for finished artwork. The source contains all four images in this guide as data URIs, including the [column plans](#fig:plans). They travel with the manuscript.
+}
+
+@figure(
+    id: fig:plates, span: all,
+    caption: "Two plates drawn with circles, rectangles and curved paths. Zoom in on the grains of rice.",
+    alt: "A golden risotto with peas and a green tomato salad sit side by side on a dark counter.",
+    source: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4MDAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgODAwIDM2MCI+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9IjgwMCIgaGVpZ2h0PSIzNjAiIGZpbGw9IiMxNTMyNDEiLz48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iMjAiIGhlaWdodD0iMTIwIiBmaWxsPSIjQzhFN0RDIi8+PHJlY3QgeD0iMCIgeT0iMTIwIiB3aWR0aD0iMjAiIGhlaWdodD0iMTIwIiBmaWxsPSIjRjhDMzRFIi8+PHJlY3QgeD0iMCIgeT0iMjQwIiB3aWR0aD0iMjAiIGhlaWdodD0iMTIwIiBmaWxsPSIjREU2MzJFIi8+PGNpcmNsZSBjeD0iMjIyIiBjeT0iMTgzIiByPSIxNTYiIGZpbGw9IiMwQjIzMkQiLz48Y2lyY2xlIGN4PSIyMjIiIGN5PSIxNzgiIHI9IjE1NCIgZmlsbD0iI0Y3RjNERiIvPjxjaXJjbGUgY3g9IjIyMiIgY3k9IjE3OCIgcj0iMTM0IiBmaWxsPSIjRDZERkNGIi8+PGNpcmNsZSBjeD0iMjIyIiBjeT0iMTc4IiByPSIxMzEiIGZpbGw9IiNGN0YzREYiLz48Y2lyY2xlIGN4PSI1OTAiIGN5PSIxODMiIHI9IjE1NiIgZmlsbD0iIzBCMjMyRCIvPjxjaXJjbGUgY3g9IjU5MCIgY3k9IjE3OCIgcj0iMTU0IiBmaWxsPSIjRjdGM0RGIi8+PGNpcmNsZSBjeD0iNTkwIiBjeT0iMTc4IiByPSIxMzQiIGZpbGw9IiNENkRGQ0YiLz48Y2lyY2xlIGN4PSI1OTAiIGN5PSIxNzgiIHI9IjEzMSIgZmlsbD0iI0Y3RjNERiIvPjxjaXJjbGUgY3g9IjIyMiIgY3k9IjE3OCIgcj0iMTA2IiBmaWxsPSIjRjRCNzREIi8+PHBhdGggZD0iTTIxNSAxODEgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMjA2IDE5MCBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0yMTcgMTYzIHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTIyOCAxOTggcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMTkwIDE3NyBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0yMzkgMTY2IHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTIwNyAyMTEgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMjAwIDE1MSBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0yNDggMTkzIHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTE4MCAxOTUgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMjMyIDE0NSBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0yMjcgMjIxIHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTE3NyAxNTkgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMjU5IDE3MSBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0xODggMjIwIHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTIwOSAxMzMgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMjU0IDIxNCBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0xNjMgMTgzIHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTI1MyAxNDMgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMjEyIDIzNiBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0xNzkgMTM4IHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTI3MiAxODkgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMTY2IDIxNSBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0yMjggMTIyIHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTI0NiAyMzUgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMTU1IDE2MiBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0yNzMgMTU0IHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTE5MCAyNDEgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMTkyIDExOCBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0yNzUgMjEzIHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTE0OCAxOTkgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMjUzIDEyMiBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0yMjcgMjUxIHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTE1OCAxMzcgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMjg4IDE3NSBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0xNjQgMjM2IHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTIxNSAxMDUgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMjY2IDIzOCBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0xMzggMTc0IHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTI3OCAxMzMgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMjAxIDI1OSBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0xNzIgMTEzIHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTI5NCAyMDMgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMTQxIDIxOSBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0yNDQgMTAzIHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTI0NyAyNTkgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMTM4IDE0NCBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0ZGRjBCQiIvPjxwYXRoIGQ9Ik0yOTggMTU2IHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTE3MSAyNTYgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNEODg5MzQiLz48cGF0aCBkPSJNMTk3IDk1IHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTI4OCAyMzMgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNGRkYwQkIiLz48cGF0aCBkPSJNMTI2IDE5MiBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0Q4ODkzNCIvPjxwYXRoIGQ9Ik0yNzQgMTEyIHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTIxOCAyNzMgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNGRkYwQkIiLz48cGF0aCBkPSJNMTUwIDExNSBxNCAtMTIgMTUgLTcgcS00IDEyIC0xNSA3WiIgZmlsbD0iI0Q4ODkzNCIvPjxwYXRoIGQ9Ik0zMDggMTg2IHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRkZGMEJCIi8+PHBhdGggZD0iTTE0MiAyNDEgcTQgLTEyIDE1IC03IHEtNCAxMiAtMTUgN1oiIGZpbGw9IiNGRkYwQkIiLz48cGF0aCBkPSJNMjI4IDg3IHE0IC0xMiAxNSAtNyBxLTQgMTIgLTE1IDdaIiBmaWxsPSIjRDg4OTM0Ii8+PGNpcmNsZSBjeD0iMjA3IiBjeT0iMTM1IiByPSIxMSIgZmlsbD0iIzAwNzY2RCIvPjxjaXJjbGUgY3g9IjIwNSIgY3k9IjEzMyIgcj0iNSIgZmlsbD0iIzYzQTg4MSIvPjxjaXJjbGUgY3g9IjI2NiIgY3k9IjIxMSIgcj0iMTEiIGZpbGw9IiMwMDc2NkQiLz48Y2lyY2xlIGN4PSIyNjQiIGN5PSIyMDkiIHI9IjUiIGZpbGw9IiM2M0E4ODEiLz48Y2lyY2xlIGN4PSIxNzQiIGN5PSIxODciIHI9IjExIiBmaWxsPSIjMDA3NjZEIi8+PGNpcmNsZSBjeD0iMTcyIiBjeT0iMTg1IiByPSI1IiBmaWxsPSIjNjNBODgxIi8+PGNpcmNsZSBjeD0iMjEyIiBjeT0iMjE0IiByPSIxMSIgZmlsbD0iIzAwNzY2RCIvPjxjaXJjbGUgY3g9IjIxMCIgY3k9IjIxMiIgcj0iNSIgZmlsbD0iIzYzQTg4MSIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjE2NCIgcj0iMTEiIGZpbGw9IiMwMDc2NkQiLz48Y2lyY2xlIGN4PSIyMzgiIGN5PSIxNjIiIHI9IjUiIGZpbGw9IiM2M0E4ODEiLz48Y2lyY2xlIGN4PSIxODYiIGN5PSIyMzIiIHI9IjExIiBmaWxsPSIjMDA3NjZEIi8+PGNpcmNsZSBjeD0iMTg0IiBjeT0iMjMwIiByPSI1IiBmaWxsPSIjNjNBODgxIi8+PHBhdGggZD0iTTU5MCAxNzggUTY2MiAyMzAgNzA0IDE3OCBRNjU1IDEyNyA1OTAgMTc4WiIgZmlsbD0iIzAwNzY2RCIvPjxwYXRoIGQ9Ik01OTAgMTc4IFE2MjYgMjU5IDY4OSAyMzUgUTY3MiAxNjYgNTkwIDE3OFoiIGZpbGw9IiM3OUI1OEQiLz48cGF0aCBkPSJNNTkwIDE3OCBRNTgxIDI2NiA2NDcgMjc3IFE2NjcgMjA5IDU5MCAxNzhaIiBmaWxsPSIjMTY1RDU0Ii8+PHBhdGggZD0iTTU5MCAxNzggUTUzOCAyNTAgNTkwIDI5MiBRNjQxIDI0MyA1OTAgMTc4WiIgZmlsbD0iIzAwNzY2RCIvPjxwYXRoIGQ9Ik01OTAgMTc4IFE1MDkgMjE0IDUzMyAyNzcgUTYwMiAyNjAgNTkwIDE3OFoiIGZpbGw9IiM3OUI1OEQiLz48cGF0aCBkPSJNNTkwIDE3OCBRNTAyIDE2OSA0OTEgMjM1IFE1NTkgMjU1IDU5MCAxNzhaIiBmaWxsPSIjMTY1RDU0Ii8+PHBhdGggZD0iTTU5MCAxNzggUTUxOCAxMjYgNDc2IDE3OCBRNTI1IDIyOSA1OTAgMTc4WiIgZmlsbD0iIzAwNzY2RCIvPjxwYXRoIGQ9Ik01OTAgMTc4IFE1NTQgOTcgNDkxIDEyMSBRNTA4IDE5MCA1OTAgMTc4WiIgZmlsbD0iIzc5QjU4RCIvPjxwYXRoIGQ9Ik01OTAgMTc4IFE1OTkgOTAgNTMzIDc5IFE1MTMgMTQ3IDU5MCAxNzhaIiBmaWxsPSIjMTY1RDU0Ii8+PHBhdGggZD0iTTU5MCAxNzggUTY0MiAxMDYgNTkwIDY0IFE1MzkgMTEzIDU5MCAxNzhaIiBmaWxsPSIjMDA3NjZEIi8+PHBhdGggZD0iTTU5MCAxNzggUTY3MSAxNDIgNjQ3IDc5IFE1NzggOTYgNTkwIDE3OFoiIGZpbGw9IiM3OUI1OEQiLz48cGF0aCBkPSJNNTkwIDE3OCBRNjc4IDE4NyA2ODkgMTIxIFE2MjEgMTAxIDU5MCAxNzhaIiBmaWxsPSIjMTY1RDU0Ii8+PGNpcmNsZSBjeD0iNTQ5IiBjeT0iMTI4IiByPSIyMiIgZmlsbD0iI0RFNjMyRSIvPjxjaXJjbGUgY3g9IjU0OSIgY3k9IjEyOCIgcj0iMTUiIGZpbGw9IiNGRDlFNTkiLz48Y2lyY2xlIGN4PSI1NDkiIGN5PSIxMjgiIHI9IjYiIGZpbGw9IiNGQkU2QTIiLz48Y2lyY2xlIGN4PSI2NTIiIGN5PSIxOTMiIHI9IjIyIiBmaWxsPSIjREU2MzJFIi8+PGNpcmNsZSBjeD0iNjUyIiBjeT0iMTkzIiByPSIxNSIgZmlsbD0iI0ZEOUU1OSIvPjxjaXJjbGUgY3g9IjY1MiIgY3k9IjE5MyIgcj0iNiIgZmlsbD0iI0ZCRTZBMiIvPjxjaXJjbGUgY3g9IjU3NSIgY3k9IjIzMSIgcj0iMjIiIGZpbGw9IiNERTYzMkUiLz48Y2lyY2xlIGN4PSI1NzUiIGN5PSIyMzEiIHI9IjE1IiBmaWxsPSIjRkQ5RTU5Ii8+PGNpcmNsZSBjeD0iNTc1IiBjeT0iMjMxIiByPSI2IiBmaWxsPSIjRkJFNkEyIi8+PGNpcmNsZSBjeD0iNjEyIiBjeT0iMTUwIiByPSIyMiIgZmlsbD0iI0RFNjMyRSIvPjxjaXJjbGUgY3g9IjYxMiIgY3k9IjE1MCIgcj0iMTUiIGZpbGw9IiNGRDlFNTkiLz48Y2lyY2xlIGN4PSI2MTIiIGN5PSIxNTAiIHI9IjYiIGZpbGw9IiNGQkU2QTIiLz48Y2lyY2xlIGN4PSI1MzgiIGN5PSIxOTMiIHI9IjIyIiBmaWxsPSIjREU2MzJFIi8+PGNpcmNsZSBjeD0iNTM4IiBjeT0iMTkzIiByPSIxNSIgZmlsbD0iI0ZEOUU1OSIvPjxjaXJjbGUgY3g9IjUzOCIgY3k9IjE5MyIgcj0iNiIgZmlsbD0iI0ZCRTZBMiIvPjxjaXJjbGUgY3g9IjU5MCIgY3k9IjE3OCIgcj0iMjIiIGZpbGw9IiNGNERBOUIiLz48Y2lyY2xlIGN4PSIzOTUiIGN5PSIxNzgiIHI9IjMiIGZpbGw9IiNGOEMzNEUiLz48Y2lyY2xlIGN4PSI0MDUiIGN5PSIxNzgiIHI9IjMiIGZpbGw9IiNGOEMzNEUiLz48Y2lyY2xlIGN4PSI0MTUiIGN5PSIxNzgiIHI9IjMiIGZpbGw9IiNGOEMzNEUiLz48L3N2Zz4="
+)
+
+@eyebrow("SVG    /    PATHS AND TEXT")
+@name("Compare durations")
+The width of each bar is a cooking time. The gap at the end is the wait. Read the upper pair first, then the lower pair.
+
+@figure(
+    id: fig:clock,
+    caption: "Minutes after the order arrives. The upper pair starts together. In the lower pair, the salad (orange) starts four minutes after the risotto (teal). Both orders leave at minute twelve.",
+    alt: "Starting the salad at minute four reduces its wait from six minutes to two.",
+    source: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMjAiIGhlaWdodD0iMTEyIiB2aWV3Qm94PSIwIDAgMzIwIDExMiI+PHRpdGxlPk1pbnV0ZXMgZnJvbSB0aWNrZXQgdG8gZmluaXNoPC90aXRsZT48cmVjdCB3aWR0aD0iMzIwIiBoZWlnaHQ9IjExMiIgZmlsbD0iI2YyZjhmNyIvPjxsaW5lIHgxPSI1NSIgeTE9IjQiIHgyPSI1NSIgeTI9Ijg0IiBzdHJva2U9IiNjNWRiZDkiLz48dGV4dCB4PSI1MSIgeT0iMTAyIiBmb250LXNpemU9IjEyIiBmaWxsPSIjMTIyYjM2Ij4wPC90ZXh0PjxsaW5lIHgxPSI5NyIgeTE9IjQiIHgyPSI5NyIgeTI9Ijg0IiBzdHJva2U9IiNjNWRiZDkiLz48dGV4dCB4PSI5MyIgeT0iMTAyIiBmb250LXNpemU9IjEyIiBmaWxsPSIjMTIyYjM2Ij4yPC90ZXh0PjxsaW5lIHgxPSIxMzkiIHkxPSI0IiB4Mj0iMTM5IiB5Mj0iODQiIHN0cm9rZT0iI2M1ZGJkOSIvPjx0ZXh0IHg9IjEzNSIgeT0iMTAyIiBmb250LXNpemU9IjEyIiBmaWxsPSIjMTIyYjM2Ij40PC90ZXh0PjxsaW5lIHgxPSIxODEiIHkxPSI0IiB4Mj0iMTgxIiB5Mj0iODQiIHN0cm9rZT0iI2M1ZGJkOSIvPjx0ZXh0IHg9IjE3NyIgeT0iMTAyIiBmb250LXNpemU9IjEyIiBmaWxsPSIjMTIyYjM2Ij42PC90ZXh0PjxsaW5lIHgxPSIyMjMiIHkxPSI0IiB4Mj0iMjIzIiB5Mj0iODQiIHN0cm9rZT0iI2M1ZGJkOSIvPjx0ZXh0IHg9IjIxOSIgeT0iMTAyIiBmb250LXNpemU9IjEyIiBmaWxsPSIjMTIyYjM2Ij44PC90ZXh0PjxsaW5lIHgxPSIyNjUiIHkxPSI0IiB4Mj0iMjY1IiB5Mj0iODQiIHN0cm9rZT0iI2M1ZGJkOSIvPjx0ZXh0IHg9IjI2MSIgeT0iMTAyIiBmb250LXNpemU9IjEyIiBmaWxsPSIjMTIyYjM2Ij4xMDwvdGV4dD48bGluZSB4MT0iMzA3IiB5MT0iNCIgeDI9IjMwNyIgeTI9Ijg0IiBzdHJva2U9IiNjNWRiZDkiLz48dGV4dCB4PSIzMDMiIHk9IjEwMiIgZm9udC1zaXplPSIxMiIgZmlsbD0iIzEyMmIzNiI+MTI8L3RleHQ+PHRleHQgeD0iOCIgeT0iMTgiIGZvbnQtc2l6ZT0iMTIiIGZpbGw9IiMxMjJiMzYiPlJpc290dG88L3RleHQ+PHJlY3QgeD0iNTUiIHk9IjciIHdpZHRoPSIyNTIiIGhlaWdodD0iMTMiIGZpbGw9IiMwMDc1NmUiLz48dGV4dCB4PSI4IiB5PSIzNiIgZm9udC1zaXplPSIxMiIgZmlsbD0iIzEyMmIzNiI+U2FsYWQ8L3RleHQ+PHJlY3QgeD0iNTUiIHk9IjI1IiB3aWR0aD0iMTI2IiBoZWlnaHQ9IjEzIiBmaWxsPSIjYmY1NDI3Ii8+PHRleHQgeD0iOCIgeT0iNjEiIGZvbnQtc2l6ZT0iMTIiIGZpbGw9IiMxMjJiMzYiPlJpc290dG88L3RleHQ+PHJlY3QgeD0iNTUiIHk9IjUwIiB3aWR0aD0iMjUyIiBoZWlnaHQ9IjEzIiBmaWxsPSIjMDA3NTZlIi8+PHRleHQgeD0iOCIgeT0iNzkiIGZvbnQtc2l6ZT0iMTIiIGZpbGw9IiMxMjJiMzYiPlNhbGFkPC90ZXh0PjxyZWN0IHg9IjEzOSIgeT0iNjgiIHdpZHRoPSIxMjYiIGhlaWdodD0iMTMiIGZpbGw9IiNiZjU0MjciLz48L3N2Zz4="
+)
+
+@paragraph(style: small) {
+    Zoom in on the numbers. The curves and letter shapes stay sharp. Include the main finding in `alt` so the comparison also works without the picture.
+}
+
+@columnbreak
+@eyebrow("PNG    /    PIXELS")
+@name("Compare heights")
+These bars show the same waits as the [native chart](#fig:grouped). Compare the original and staggered starts for ticket 5.
+
+@figure(
+    id: fig:pairs,
+    caption: "Waiting time in minutes for tickets 1 through 8. Orange bars show simultaneous starts. Teal bars show staggered starts.",
+    alt: "All eight waits fell. Ticket 5 still exceeds three minutes.",
+    source: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAEmCAMAAADFvtF/AAAAD1BMVEX1+PcWKTYAdm3DUyvR4d+wA3OZAAAEdUlEQVR42u3dwW6jQBBFUTvx/39zFpElIhMJm6J5RZ+7GGXVaqrPyIjMmNtNkiRJkiRJkiRJkiRJkiRJkiRJkiRJUt/uz4xCAApAaaS+1Z8lAAWgBKAAlADUVQ16DKNQgI/Yvl97KGG6AKoPwL73gCsj8mnWb7oACkAAAQRQAAIIoBFp9HSbPogGEEAAAQQQQNM1ItM1IiMyXSMyXSOS6RqR6RqRTNeITNeIZLpGZLpGJNM1ItM1IpmuEZmuEcl0jch0jchxAQig6RqR4wIQQNM1IscFIICma0QAAgigKzIiAAEE0BUZEYAC0BUZEYAC0BUZEYAAAniJK/L9gAACCCCAAAI4/or6viQTQAABBBBAAAEEEEAAAQQQQAA/fgbjMQyAiQDrXuSe9FJ5ezlyFQDtpRXAN+4HfezNspfQ9wU7dAABtBcAHTqAANoLgA4dwMJHgQ7dXgAEEECHbi+hv1x06AACaC8AOnQADdpeAHToABq0vQBoLwAatL0AaC8AGrS9AGgvABq0vQBoLwAatL0AaC8AGvQkxwUggOYCIIAAAggggAACCCCAAAIIIIAAAggggAACCCCAAAIIoEEDCCCAABo0gAACODXASb8fEEAAAQQQQABPvaJ5v6IXQAABBBBAAM+7ol96AAIIIIAAGjSAp7wrDkAAEwGmvQ6+1Spfr80wFwABbAVw2XQfe4eusgLQTQWAAAIIIID/3gyiAyCAAAIIIIAAAggggAACCODlAaIDIIAAAogOgAACCCCAAAIIIIAAAggggAACCCCAAAIIIIAAAggggAACCCCAVgEQwNBDBxBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBDAcQC3fkU+gAACCCCAAAJYqm/1ZwABBBBAAAEEcNhjGAABBBBAAAEEcDxAj2EATAQ48NX0SavUvOD+ele0KQAB7AZw0+fv0R81SaskfQQ3/iAHEEAAAQSwRh+ArghAAAEEEMBSfcsABBBAAAEEEMBG/ysOQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQACtctwqAFoFQKsACKBVALQKgABaBUCrAAigVQC0CoAAWgVAqwAIoFUAtAqAAFoFQKsAaNBWGQhw/xvTHZdVALQKgI7LKh/oW/3ZoK0CoFUANGirjAHoW/KtAqBVAATQKuMBLv80aKsEAXxIbwagWgFc3gbepKEBKAA1NcA3fhMiASgAperbQPoEoACUJEmSttxCBtyF3hedfVH3v8XM5ey9AAgggAACWKxv757qfxdTsKO9Z5XxF7tsxdzflwEIIIAAzguweEMZN3A1S4QBLLsiAAEEEEAArwew5tatZtABj4QqHyxlPCoDEEAAAQQwEmDGnWTZ7w2SHn0UA77oPSCAAAII4KQAk544xNzYAggggAACCODxjz4K7rtS/z1gwKOPsonk/ntAAAEEEMAZAUqSJEmSJEmSJEmSJEmSJGmafgBE1KFqn2yuvAAAAABJRU5ErkJggg=="
+)
+
+@paragraph(style: small) {
+    Zoom in on a bar edge to see the pixels. The PNG stays fixed when you change the numbers in [#tab:times]. The chart on the [charts page](#sec:charts) reads the data again.
+}
+
+@row(span: all, gap: 6mm) {
+    @box(width: 52%) {
+        @eyebrow("SOURCE    /    A LOCAL FILE")
+```notum
+@figure("plates.svg", width: 100%,
+        alt: "Risotto beside a salad") {
+    Two plates ready to leave the kitchen.
+}
+```
+    }
+    @box {
+        @name("Choose a source")
+        For a local file, put the artwork beside your manuscript. For a single portable file, use a base64 data URI in the same position.
+    }
+}
+
+// 22–24    Composed pages
+@pagebreak(columns: 1)
+@band("COMPOSITION", "01 / 03")
+@section(id: sec:scale, style: display) { A recipe that scales }
+@let portions: int = 12
+@let base: int = 4
+@fn scale(grams: number) = grams * portions / base
+@let ingredients = [{name: "Peas", g: 160}, {name: "Rice", g: 320}, {name: "Butter", g: 40}, {name: "Cheese", g: 60}]
+@paragraph(style: lead) {
+    Change the first `portions` value to 4, 8 or 12. One number controls the shopping list, the number of pans and every place in the drawing.
+}
+
+@row(gap: 6mm) {
+    @box(width: 59%) {
+        @eyebrow("SOURCE    /    FUNCTION")
+```notum
+@let portions: int = 12
+@let base: int = 4
+@fn scale(grams: number) = grams * portions / base
+@paragraph { ${scale(320)} g of rice }
+```
+    }
+    @box {
+        @eyebrow("RESULT    /    CURRENT BATCH")
+        @paragraph(size: 25pt, leading: 31pt, face: bold) { ${scale(320)} g of rice }
+        Garden pea risotto for ${portions}
+    }
+}
+
+@draw(id: fig:batch, caption: "One circle per guest. A loop adds a pan for each group of four.",
+      alt: "${portions} places divided between ${ceil(portions / base)} pans.") {
+    @canvas(width: 510, height: 103)
+    @for pan in 0..ceil(portions / base) {
+        @let left = pan * 172
+        @rect((${left},1),(${left+166},100), radius: 6, color: none, fill: "#102E38")
+        @label((${left+83},78), "Pan ${pan+1}", size: 13pt, color: white)
+    }
+    @for i in 0..portions {
+        @let x = 23 + 40*i + 12*floor(i / base)
+        @circle((${x},36), 17, color: none, fill: "#BDEDDC")
+        @circle((${x},36), 13, color: "#006964", stroke: 0.6)
+        @label((${x},36), "${i+1}", size: 11pt, color: "#102E38")
+    }
+}
+
+@row(gap: 6mm) {
+    @box {
+        @eyebrow("LIST    /    INGREDIENTS")
+        @name("One pan")
+        @for item in ingredients {
+            ${item.name}   /   ${item.g} g
+        }
+    }
+    @box {
+        @eyebrow("LOOP    /    SCALE EACH ROW")
+        @name("Full service")
+        @for item in ingredients {
+            ${item.name}   /   ${scale(item.g)} g
+        }
+    }
+    @box {
+        @eyebrow("CONDITION    /    PAN COUNT")
+        @name("Before service")
+        @if portions > base {
+            @paragraph {
+                Set out ${ceil(portions / base)} pans. Weigh the rice into separate bowls before heating the stock. Season the first batch, then taste the rest.
+            }
+        } @else {
+            One pan is enough. Keep a little stock back for the finish.
+        }
+    }
+}
+
+@row(gap: 6mm) {
+    @box(width: 59%) {
+        @eyebrow("SOURCE    /    REPEAT AND BRANCH")
+```notum
+@for item in ingredients {
+    ${item.name}   /   ${scale(item.g)} g
+}
+@if portions > base {
+    Set out ${ceil(portions / base)} pans.
+} @else {
+    One pan is enough.
+}
+```
+    }
+    @box {
+        @name("Test the small batch")
+        Set `portions` to 4. The two lists now agree. The conditional selects the one-pan instructions and the drawing leaves room for two more groups.
+    }
+}
+
+@row(gap: 6mm) {
+    @box {
+        @eyebrow("NESTED LIST")
+        @name("Final checks")
+        1. Check each pan
+            1. Taste the rice
+            2. Adjust the seasoning
+        2. Call the pass
+    }
+    @box {
+        @eyebrow("GENERATED OUTLINE")
+        @name("Tables in this guide")
+        Use `@outline(sections)` for a table of contents. Here, `@outline(tables)` lists labelled tables.
+        @outline(tables)
+    }
+}
+
+@pagebreak
+@band("COMPOSITION", "02 / 03")
+@section(id: sec:book, style: display) { A service board & index }
+@paragraph(style: lead) {
+    A chapter starts a new sequence of section numbers. An appendix uses a letter. Follow the page numbers in the index to find the examples behind this board.
+}
+
+@row(gap: 6mm) {
+    @box {
+        @eyebrow("SOURCE    /    CHAPTER")
+```notum
+@chapter(id: ch:close) { Ticket log }
+# Timing a pair {#sec:ledger}
+```
+    }
+    @box {
+        @eyebrow("SOURCE    /    APPENDIX")
+```notum
+@appendix(id: app:record) {
+    Finding a component
+}
+```
+    }
+}
+
+@chapter(id: ch:supper) { Service board }
+@paragraph {
+    Follow the arrows from dispatch to the table. The hot and cold stations work in parallel. The check can send a plate back to the pass. Compare the times in [the worked calculation](#sec:dispatch).
+}
+@graph(direction: right, caption: "The two stations feed the same pass. A failed check sends a plate back.") {
+    @node(dispatch, label: "Dispatch")
+    @node(grill, label: "Hot station")
+    @node(cold, label: "Cold station")
+    @node(pass, label: "Pass")
+    @node(review, label: "Final check", fill: "#FFCFB8")
+    @node(table, label: "Table service")
+    dispatch -> grill -> pass -> review -> pass
+    dispatch -> cold -> pass
+    review -> table
+}
+
+@chapter(id: ch:close) { Ticket log }
+# Timing a pair {#sec:ledger}
+A risotto takes twelve minutes. A salad takes six. Start both at once and the salad
+waits six minutes at the *pass* [@pass, p. 12]. Each station records its finish time [@clock].
+
+“Ready” means both dishes can leave. Can we cut the wait without delaying dinner?
+Compare [#fig:clock] with the exception in [#sec:exception].
+
+# Replaying an order {#sec:trial}
+Start together, then repeat with the quicker dish starting later. Keep the portions the same [@pairing; @handoff]. Allow time for garnish [@delay].
+
+@appendix(id: app:record) { Finding a component }
+@paragraph(style: small) {
+    Add `@entry("Cards", target: sec:cards)` and place `@index` after the entries. Repeating a term with a second target groups both links on one line.
+}
+@entry("Alignment", target: sec:routes)
+@entry("Arrays", target: sec:arrivals)
+@entry("Cards", target: sec:cards)
+@entry("Cards", target: sec:pass)
+@entry("Charts", target: sec:charts)
+@entry("Charts", target: sec:axes)
+@entry("Columns", target: sec:layout)
+@entry("Curves", target: sec:curves)
+@entry("Curves", target: fig:profiles)
+@entry("Drawing", target: sec:drawing)
+@entry("Drawing", target: sec:plans)
+@entry("Equations", target: sec:math)
+@entry("Equations", target: sec:notation)
+@entry("Equations", target: sec:routes)
+@entry("Graphs", target: sec:graphs)
+@entry("Graphs", target: sec:trees)
+@entry("Graphs", target: sec:networks)
+@entry("Grids", target: sec:seats)
+@entry("Images", target: sec:art)
+@entry("Margins", target: sec:pass)
+@entry("Matrices", target: sec:audit)
+@entry("Palette", target: sec:system)
+@entry("Plots", target: sec:plots)
+@entry("Programs", target: sec:scale)
+@entry("Spacing", target: sec:system)
+@entry("Tables", target: pass)
+@entry("Tags", target: sec:dispatch)
+@entry("Typography", target: sec:type)
+@entry("Unicode", target: sec:type)
+@entry("Notation", target: sec:notation)
+@entry("Citations", target: sec:ledger)
+@columns(3) {
+    @index
+}
+
+@pagebreak(columns: 2)
+@band("COMPOSITION", "03 / 03")
+@section(id: sec:key, style: display) { Links, citations & glossary }
+@paragraph(span: all, style: lead) {
+    Link to a section, name a figure in your own words or cite a publication. The kitchen, timings and five publications here are fictional examples.
+}
+
+@row(span: all, gap: 6mm) {
+    @box {
+        @paragraph(style: key) { SECTION }
+        `[#pass]`
+
+        [#pass]
+    }
+    @box {
+        @paragraph(style: key) { CUSTOM TEXT }
+        `[Two plates](#fig:plates)`
+
+        [Two plates](#fig:plates)
+    }
+    @box {
+        @paragraph(style: key) { PAGE LOCATOR }
+        `[@pass, p. 12]`
+
+        [@pass, p. 12]
+    }
+}
+
+@eyebrow("01    /    INTERNAL LINKS")
+@name("Pick the link text")
+```notum
+See [#eq:gap].
+Return to [the menu](#sec:seats).
+```
+See [#eq:gap]. Return to [the menu](#sec:seats).
+
+The first link uses the equation number. The second keeps the words you type, even if the menu moves.
+
+@eyebrow("02    /    CROSS-REFERENCES")
+## Link a calculation {#sec:cost}
+Let $w_i$ be the wait for a plate and $l_i$ the delay for the whole order. Give each minute a weight.
+
+@equation(id: eq:score) { C_i = \alpha \cdot w_i + \beta \cdot l_i }
+
+Refer to [#eq:score] by its ID. The earlier examples show a [custom tag](#eq:interval) and an [automatic number](#eq:party).
+
+@eyebrow("03    /    SOURCES")
+@name("Cite a page")
+Use a locator to point to one page in a book. Separate two keys with a semicolon for a group.
+
+```notum
+The pass [@pass, p. 12]
+Two views [@clock; @delay]
+```
+Compare the two views [@clock; @delay] with the book at the top of this page.
+
+@columnbreak
+@eyebrow("04    /    NAMESPACES")
+@name("Reuse a key")
+The heading in [#pass] and the book [@pass] share the name `pass`. Use `#` for the label and `@` for the citation.
+
+```notum
+[#pass]     [@pass]
+```
+Use `@sources` for the records and `@bibliography` to list the works you cite. Change the bibliography style to `apa` to switch to author and date.
+
+@eyebrow("05    /    MIXED EMPHASIS")
+## Bilingual glossary {#sec:terms}
+Use bold for the word and italics for its translation. Set `orphans: 4` to keep short entries together.
+
+```notum
+@paragraph(orphans: 4) {
+    **Terme** *Term.* A word or phrase.
+}
+```
+
+@paragraph(orphans: 4) { **Attente** *Wait.* Time at the pass. [#eq:area] adds the waits for all plates. }
+
+@paragraph(orphans: 4) { **Départ** *Start.* The signal to begin a dish, marked by the left edge of each bar in [#fig:clock]. }
+
+@paragraph(orphans: 4) { **Écart** *Gap.* Difference in finish times. The sign tells you which station finished last. }
+
+@paragraph(orphans: 4) { **Envoi** *Dispatch.* The moment the plates leave the pass together for the table. }
+
+@bibliography

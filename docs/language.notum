@@ -1,0 +1,1689 @@
+@theme(article-v1) {
+    title { text_align: center, size: 33pt, leading: 46pt, face: bold, color: "#132F42", space_after: 12pt }
+    section { size: 21pt, leading: 29pt, face: bold, color: "#132F42", space_after: 10pt }
+    subsection { face: bold, color: "#132F42", size: 12pt, leading: 18pt, space_after: 3pt }
+    paragraph { size: 10.5pt, leading: 14pt, color: "#1D3443", space_after: 6pt }
+    table {
+        header { fill: "#183B4F", color: white, face: bold }
+        rules: none, stripe: true, padding: 4pt
+    }
+}
+@page(margin_x: 19mm, margin_y: 16mm, language: en, header: off, footer_center: off)
+@style(marker) { face: bold, color: "#006861", size: 9pt, leading: 16pt, space_after: 3pt }
+@style(frontHeading) { face: bold, color: "#132F42", size: 28pt, leading: 36pt, space_after: 32pt }
+@style(intro) { size: 12pt, leading: 18pt, space_after: 18pt }
+@style(aside) { size: 9.5pt, leading: 12.5pt, color: "#324D59", space_after: 5pt }
+@style(warning) { face: bold, color: "#9A4223", size: 9pt, leading: 16pt, space_after: 3pt }
+@style tokens for table { widths: [74pt, auto, 69pt], padding: 4pt }
+@style grammar for table { widths: [103pt, auto], escaped: true }
+@style signatures for table { widths: [123pt, 135pt, 47%], padding: 2.5pt, escaped: true, header_fill: "#DDEEEB", header_color: "#124E4D" }
+@style lookup for table { widths: [109pt, auto], header_fill: "#DDEEEB", header_color: "#124E4D" }
+@style reserved for table { widths: [49pt, auto], padding: 3pt }
+@style libraries for table { widths: [96pt, auto], padding: 3pt }
+
+@define source(label: string) { @paragraph(style: marker) { SOURCE     /     ${label} } }
+@define result() { @paragraph(style: marker) { RESULT } }
+@define note(label: string) { @paragraph(style: marker) { ${label} } }
+@define invalid(label: string) { @paragraph(style: warning) { INVALID     /     ${label} } }
+
+@abstract(text_align: center, style: marker, leading: 72pt, space_after: 144pt) { VERSION 0.1     /     FINAL }
+@title { Notum Language Specification }
+
+@draw(alt: "A fan of pages opening from a single spine.") {
+    @canvas(width: 220, height: 174)
+    @polygon((10, 104), (76, 143), (211, 102), (142, 65), fill: "#15394E", color: none)
+    @for i in 0..8 {
+        @polygon((10, 104), (76, 143), (211, ${98 - i*9}), (142, ${61 - i*6}), fill: "#F1F9F8", color: "#14726B", stroke: 1.35)
+    }
+    @line((112, 44), (160, 61), color: "#15394E", stroke: 3.6)
+    @line((100, 52), (148, 70), color: "#14726B", stroke: 2)
+    @line((90, 59), (120, 71), color: "#14726B", stroke: 2)
+}
+
+@paragraph(text_align: center, size: 14pt, leading: 21pt, color: "#324D59", space_after: 48pt) {
+    How to write a Notum manuscript and how compilers interpret it.
+}
+
+@pagebreak(footer_left: "Notum Language Specification", footer_center: "v0.1",
+           footer_right: "{page} / {pages}")
+@paragraph(size: 21pt, leading: 29pt, face: bold, color: "#132F42", space_after: 10pt) { Contents }
+
+@columns(2, gap: 6mm) {
+    @outline(sections, pages: on, depth: 2)
+}
+
+@pagebreak
+@paragraph(style: frontHeading) { Reading this specification }
+
+@paragraph(style: intro) {
+    The grammar, signatures and accompanying rules are normative. Examples illustrate those
+    rules. Applications choose the output format and user interface.
+}
+
+@paragraph(style: intro) {
+    The terms MUST, MUST NOT and MAY have the meanings given in RFC 2119.
+    A compiler MUST recognise a valid manuscript and preserve its logical order and references. It
+    MUST report a violation and MUST NOT treat a recovered document as valid. Editors MAY
+    recover partial documents. Implementations choose diagnostic wording and exact line breaks.
+}
+
+@paragraph(style: intro) {
+    In the examples, **Source** gives a complete manuscript. **Result** shows its effect within this
+    document’s theme and numbering. **Invalid** marks input that a compiler MUST reject.
+}
+
+@table(style: lookup, padding: 10pt) {
+    Processing stage | Required behaviour
+    **1. Read** | Resolve literal includes at block boundaries. Recognise shortcuts in their original context.
+    **2. Expand** | Apply declarations, selected branches, calls, substitutions and styles. Substitution cannot introduce a shortcut or file include.
+    **3. Resolve** | Collect outlines over the expanded content. Check structure, number elements and resolve references in logical order.
+    **4. Prepare output** | Resolve data, citations and illustrations before use. Font coverage and fit on the selected paper are separate from syntax.
+}
+
+@pagebreak(header: "NOTUM     /     Foundations")
+# Source and notation {#source}
+
+**Input.** A Notum document has one UTF-8 root with the extension **`.notum`**. Line boundaries are LF and
+CRLF. A final line can end at EOF. Names and literals are case-sensitive. Source ranges are
+half-open byte intervals in the original file. A line or column number starts at one and counts
+Unicode scalar values within a line. Output format is a caller choice.
+
+**Standalone Markdown.** A root named with the **`.md`** or **`.markdown`** extension uses a
+separate Markdown grammar for the entire file. Notum commands remain literal text. Markdown
+shortcuts within a Notum document still follow the rules below.
+
+**Grammar.** Start at **`document`** in [Document structure](#document). Read rules left to right.
+Quoted tokens match literally. Italics give lexical conditions. Match the longest active marker.
+
+@table(style: lookup) {
+    Grammar notation | How to read it
+    **a b** | Match a followed by b. Sequence binds more tightly than choice.
+    **a or b** | Choose one alternative.
+    **( a b )** | Treat the sequence as a group.
+    **[ a ]** | Match a once or omit it.
+    **{ a }** | Repeat a zero or more times.
+}
+
+@table(style: tokens) {
+    Token | Rule | Example
+    **newline** | LF or CRLF | Line break
+    **space** | One or more spaces or horizontal tabs | Tab
+    **letter** | ASCII A to Z or a to z | K
+    **digit** | ASCII 0 to 9 | 7
+    **digits** | digit { digit } | 2048
+    **name** | ( letter or "_" ) { letter or digit or "_" } | batch_2
+    **key** | keyChar { keyChar } | sec:tea
+    **keyChar** | letter or digit or "_" or "-" or "." or ":" | :
+    **number** | ( digits [ "." [ digits ] ] or "." digits ) [ exponent ] | 2.75e-3
+    **exponent** | ( "e" or "E" ) [ "+" or "-" ] digits | e-3
+    **signed** | [ "+" or "-" ] number | -2.75
+    **quote** | Double quote, U+0022 | "
+    **string** | Nonempty text between double quotes, with no inner quotes | "Green tea"
+    **comment** | "//" *rest of the line* | // check cost
+    **bar** | Vertical bar, U+007C | Cell break
+}
+
+**Spacing.** Keep each token, delimiter, unit and command name together. Separate adjacent
+word tokens. Other structural spaces are optional unless explicitly required. Blocks start at
+the first nonspace on a line, at the start of a body or after a complete block. Ignore whitespace
+between blocks. Preserve literal bodies and list indentation.
+
+**Comments.** At block boundaries, between graph statements and at the start of a list item
+or drawing line, **`//`** consumes the rest of the line. In prose it prints. A literal, URL, quoted
+string or formula keeps its own rules.
+
+@row(gap: 7mm) {
+    @box(width: 52%) {
+        @source("Names and numbers")
+~~~notum
+@let batch_2 = 2048
+Batch size **${batch_2}**.
+~~~
+    }
+    @box {
+        @result()
+        @let batch_2 = 2048
+        Batch size **${batch_2}**.
+    }
+}
+
+@pagebreak
+# Arguments and values {#arguments}
+
+@table(style: grammar) {
+    Rule | Production
+    **args** | "(" argument { "," argument } ")"
+    **argument** | [ name ":" ] value
+    **value** | signed [ "pt" or "mm" or "%" or "fr" ] or string or key or interpolation or "[" value { "," value } "]" or "{" field { "," field } "}" or inlineMath or pair or interval or plotExpr
+    **field** | name ":" value
+}
+
+**Signatures.** A qualified name such as **`@draw.line`** means **`@line`** inside **`@draw`**.
+Commands listed together share a signature. Each capitalised field group expands to the fields
+listed in its row. A dash means no fields. A command without a signature has no argument
+list unless a special production supplies one.
+
+@table(style: lookup) {
+    Signature | Meaning
+    **name!: Type** | Required field. For example, count!: Integer[1..8] requires a count from 1 to 8.
+    **name: Type** | Optional field. An omitted field can inherit a value.
+    **name...!: Type** | One or more positional operands, all of the given type.
+    **name: Type = value** | Default when omitted. For example, gap: mm[0..] = 6mm sets a 6 mm gap.
+    **left / center / right** | Choose one of the listed words.
+}
+
+Write positional arguments first in the order shown, then named fields in any order. Supply
+each field once after expanding aliases. A fixed position can instead use its field name.
+Use positional syntax for repeated operands. Omit unused parentheses. Unknown fields
+and values outside the stated domain are errors.
+Enumerated words and language tags also accept double quotes. A quoted choice in a signature
+requires quotes. Switch means *`true`* or *`on`* to enable and *`false`* or *`off`* to disable.
+
+**Value domains.** Numeric bounds include both endpoints. One inch equals 72 pt or 25.4 mm.
+Specialised types are defined with their commands.
+
+@table(style: lookup) {
+    Type | Accepted value
+    **Number, Integer** | A finite number or, for Integer, unsigned decimal digits.
+    **Length, pt, mm** | Length accepts pt or mm and uses bounds in points. A type named for a unit requires that unit.
+    **Percentage** | A number greater than zero and at most 100 followed by a percent sign.
+    **String, StringOrOff** | A double-quoted string. StringOrOff also accepts the bare word off.
+    **AssetPath** | A quoted path or an allowed image URI.
+    **Identifier, Dataset** | A key of at most 512 bytes.
+    **Label, Reference** | A key of at most 512 bytes, optionally quoted.
+    **DatasetColumn** | A quoted column heading.
+    **MathLabel** | A string or one complete inline formula.
+}
+
+Labels must be unique, including generated destinations. Prefixes *`bib-`*, *`math-`*, *`f0-`*, *`f1-`* and *`f2-`*
+are reserved.
+
+@row(gap: 7mm) {
+    @box(width: 53%) {
+        @source("Paper and columns")
+~~~notum
+@page(paper: A4, margin: 22mm)
+@columns(2, gap: 5mm) { First column. }
+~~~
+    }
+    @box {
+        @invalid("Paper given twice")
+~~~invalid
+@page(A4, paper: A3)
+Text.
+~~~
+    }
+}
+
+@pagebreak
+# Document structure {#document}
+
+@table(style: grammar) {
+    Rule | Production
+    **document** | { opening or flow } [ bibliography ]
+    **opening** | "@theme" args [ themeBody ] or "@page" [ args ] or "@sources" ( args or bibtex ) or ( "@title" or "@author" or "@abstract" ) [ args ] prose
+    **flow** | comment or declaration or invocation or shortcut or basic or heading or columns or row or panel or grid or "@with" args "{" { flow } "}" or "@outline" args or "\@content" or "@columnbreak" or "@pagebreak" [ args ] or ( "@footnote" or "@margin" ) prose or "@entry" args or "@index"
+    **basic** | paragraph or "@paragraph" [ args ] prose or list or code or table or graphic or "@equation" [ args ] formula
+    **declaration** | program or "@include" args or notation or dataset
+    **heading** | ( "@chapter" or "@appendix" or "@section" or "@subsection" or "@subsubsection" or "@theorem" or "@proof" ) [ args ] prose
+    **bibliography** | "@bibliography" [ args ]
+    **bibtex** | "{" *balanced BibTeX entries* "}"
+}
+
+At least one block must remain after expansion. Opening commands precede body content and
+column regions. The theme precedes the page and all displayed content. Theme, page, sources,
+title, index and bibliography each occur at most once. A bibliography requires sources and ends the document, either
+at top level or inside the last column region. A title is independent of section numbering.
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **Text** | — | text_align: left / center / right, style: StyleList, size: pt[6..64], leading: pt[6..72], color: Color, face: regular / italic / bold, space_after: pt[0..144]
+    **@title, @author** | — | Text
+    **@abstract** | — | Text, inset: pt[0..144]
+    **@chapter, @appendix, @subsection, @subsubsection** | — | Text, id: Label
+    **@section** | — | Text, id: Label, level: 1 / 2 / 3 = 1
+    **@theorem** | — | Text, id: Label, name: String, counter: Identifier, numbering: document / section / division / off, title: String, tag: String
+    **@proof** | — | id: Label
+    **@outline** | kind!: sections / figures / tables | pages: Switch = off, depth: 1 / 2 / 3 = 3
+    **@entry** | term!: String | target!: Reference
+    **@sources** | path: AssetPath | —
+    **@bibliography** | — | style: ieee / apa = ieee
+    **@include** | path!: AssetPath | —
+}
+
+@pagebreak
+## Division and statement numbering {#sequences}
+
+Chapters count from 1 and appendices from A through Z, AA and beyond. Both restart the three
+section counters. A level requires its parent in the current division. A new parent resets its
+descendants. Theorems and proofs count independently throughout the document.
+A theorem defaults to the name Theorem and a counter for that name. Use the same counter
+identifier on different names to share a sequence. Section and division numbering require
+a preceding level-one heading and a chapter or appendix respectively. Each restarts at one
+under a new parent. A tag replaces the printed number and still consumes a step. With
+numbering off the name alone forms the reference and tags are invalid. The optional
+parenthetical title appears only on the statement. Each string is a nonempty single line
+of at most 256 bytes. Use text alignment to override the normal paragraph justification
+or heading placement. An abstract inset reduces the measure on both sides.
+
+@source("A lemma and a proposition sharing one counter")
+~~~notum
+@section { Estimates }
+@theorem(name: "Lemma", counter: results, numbering: section, id: lower) {
+    Every square is nonnegative.
+}
+@theorem(name: "Proposition", counter: results, numbering: section) {
+    By @ref(lower), $1+x^2$ is positive for real $x$.
+}
+~~~
+
+@paragraph(style: aside) { The headings read **Lemma 1.1.** and **Proposition 1.2.** A new section restarts the sequence. The reference follows the lemma if its printed number changes. }
+
+## Outlines and destinations {#outlines}
+
+**`@outline(sections)`** lists chapters, appendices and section headings in document order.
+**`depth`** sets the deepest section level. Use 1 for sections, 2 to include subsections or 3 to
+include subsubsections. Divisions appear at every depth. Each entry links to its heading.
+
+With **`pages: on`**, fixed pages show the heading’s first page number at the right margin of
+the entry, with dotted leaders and a link to the heading. HTML keeps the logical links and
+omits page numbers. **`@outline(figures)`** and **`@outline(tables)`** list labelled figures and
+tables respectively. Neither accepts **`pages`** or **`depth`**.
+
+References can precede their targets. An index requires at least one preceding entry. Entries require a following index
+and a resolved target there. Terms occupy one line of at most 256 bytes. Group by Unicode lowercase spelling,
+sort by that key and retain the first spelling. List distinct targets in document order.
+
+@row(gap: 7mm) {
+    @box(width: 52%) {
+        @source("Contents and a forward reference")
+~~~notum
+@outline(sections, pages: on, depth: 2)
+@pagebreak
+See [the survey](#survey).
+# Methods
+## Survey {#survey}
+We counted nests.
+~~~
+    }
+    @box {
+        @note("CONTENTS")
+        @paragraph(style: aside) { Both **Methods** and **Survey** start on page 2. Set **`depth: 1`** to omit **Survey** from the contents while keeping the link in the text. }
+        @note("DESTINATION")
+        @paragraph(style: aside) { **`the survey`** links to subsection 1.1. The ID stays *`survey`* even if the heading changes. }
+    }
+}
+
+@pagebreak(header: "NOTUM     /     Writing")
+# Prose and literal text {#prose}
+
+@table(style: grammar) {
+    Rule | Production
+    **paragraph** | inline { newline inline }
+    **prose** | "{" inline "}"
+    **inline** | run { run }
+    **run** | plain or escape or emphasis or literal or inlineMath or interpolation or citation or reference or link or "@footnote" prose
+    **plain** | *text up to the next active inline marker or block boundary*
+    **backslash** | *Reverse solidus, U+005C*
+    **escape** | backslash ( "@" or "~" or "{" or "}" or "\*" or "\\$" or "[" or "]" or backslash or "/" )
+    **emphasis** | "\*" inline "\*" or "\*\*" inline "\*\*"
+    **literal** | "`" *nonempty text without a backtick or line break* "`" or "\@literal" "{" *nonempty single line with balanced braces* "}"
+    **inlineMath** | "\\$" mathBody "\\$"
+}
+
+**Paragraphs.** A blank line, comment line, closing scope or new block ends a bare paragraph. Fold
+runs of whitespace to one space. Delimiters must touch their contents. One italic and one
+bold span may overlap by nesting. Close the inner one first. Three opening stars start bold
+then italic. A literal span suppresses inline interpretation. An escape yields its second character.
+An unrecognised backslash sequence in prose retains the backslash.
+
+**Commands.** A tilde prints as written. An unknown handle with ordinary words, as in
+**`@ada please check`**, is text. At a command boundary a known name, call or body selects
+command syntax. Escape the at sign to force text.
+
+**Notes.** An ordinary paragraph outside a box accepts inline notes such as **`Tea@footnote{Green}`**.
+One separate footnote or margin note can follow immediately after such a paragraph.
+
+**Dollar signs.** One pair encloses a formula. Two consecutive dollars cannot open a display.
+
+@table(style: lookup) {
+    Meaning | Source
+    **Two prices** | \$5 to \$10
+    **Inline formula** | \$2x + 1\$
+    **Grouped base** | \${x}_{i}\$
+    **Substitution** | \${count} people
+}
+
+For a dollar immediately followed by a digit, look for the next dollar on that line.
+Treat the first as currency when there is no next dollar, when a backslash precedes the next,
+or when a digit follows the next. Also treat it as currency if whitespace or a pipe precedes
+the next and a nonspace character other than *`.,;:!?)}]|`* follows it.
+
+For **`${…}`**, match the closing brace first. The next dollar on the line ends grouped maths if
+it is unescaped, has no whitespace immediately before it and does not open another **`${`**.
+Otherwise the braces enclose an expression. Use **`\$`** for an unconditional literal dollar.
+
+@row(gap: 7mm) {
+    @box(width: 56%) {
+        @source("Money and maths")
+~~~notum
+@let count = 4
+**Tea** for ${count} people costs $5 to $10.
+Compare $2x+1$ with ${x}_{i}$.
+~~~
+    }
+    @box {
+        @result()
+        @let count = 4
+        **Tea** for ${count} people costs $5 to $10.
+        Compare $2x+1$ with ${x}_{i}$.
+    }
+}
+
+@pagebreak
+# Headings, lists and code {#shortcuts}
+
+@table(style: grammar) {
+    Rule | Production
+    **shortcut** | ( "#" or "##" or "###" ) space inline [ space "{#" key "}" ] or markedLine { newline ( markedLine or continuation ) } or pipeTable or fence
+    **markedLine** | [ space ] ( "-" or "+" or "\*" or digits "." ) space inline
+    **continuation** | *non-block prose indented beyond the current marker*
+    **list** | "@list" [ args ] "{" item { newline item } "}"
+    **item** | [ space ] [ comment or inline ]
+    **code** | "@code" [ args ] "{" *literal text with balanced braces* "}"
+    **fence** | *line of at least three backticks or tildes, optional hint, literal lines and closing line*
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **@list** | kind: unordered / ordered = unordered | markers: Switch
+    **@code** | — | escaped: Switch
+}
+
+Shortcuts start on a fresh line in block context. A heading consumes one line. The number
+of hashes gives its section level. A separated final **`{#key}`** becomes the heading ID.
+For example, **`## Tea {#tea}`** means **`@subsection(id: tea) { Tea }`**. A single hash
+starts a section even at the beginning of a manuscript.
+
+**Lists.** A bullet selects an unordered item. One to nine digits and a dot select an
+ordered item. Its first number starts the sequence. Later items count up. Children may use
+a different kind. A continuation joins its parent with a space. A blank line ends the shortcut.
+In a native list, each nonblank, noncomment line is one item. **`type`** aliases **`kind`**. With
+**`markers: true`**, each item supplies its marker.
+
+**Indentation.** Allow up to eight levels. Count a tab as four spaces. Any increase opens
+one level. A decrease must return to an earlier level, or extend the outer margin to the left.
+Returning to a parent resumes its count.
+
+**Code.** The closing line repeats the opening character at least as many times, with only
+whitespace around it. Fenced code can contain unmatched braces. Both code forms preserve
+includes, substitutions and commands as text. The internal *`escaped`* option decodes protected
+braces and backslashes from shortcut expansion.
+
+@table(style: lookup) {
+    Form | When to use it
+    **Inline literal** | Surround a short piece of code with backticks to keep it in the sentence.
+    **Fenced block** | Put three or more backticks or tildes on a fresh line. A hint such as notum can follow the opening fence.
+    **Command** | Use @code with a braced body when the braces inside it balance.
+}
+
+@row(gap: 7mm) {
+    @box(width: 51%) {
+        @source("Nesting and literal text")
+~~~notum
+# Brewing
+- Prepare the pot.
+  3. Rinse it
+     with hot water.
+  4. Add tea.
+
+```text
+@ref(unfinished) {
+```
+~~~
+    }
+    @box {
+        @result()
+        @paragraph(face: bold, size: 13pt, leading: 18pt) { 1   Brewing }
+        - Prepare the pot.
+          3. Rinse it with hot water.
+          4. Add tea.
+
+~~~text
+@ref(unfinished) {
+~~~
+    }
+}
+
+@pagebreak
+# Links and citations {#links}
+
+@table(style: grammar) {
+    Rule | Production
+    **reference** | "\@ref" args or "[#" key "]" or "[" linkText "](#" key ")"
+    **link** | "\@link" args "{" linkText "}" or "[" linkText "](" url ")"
+    **linkText** | *plain nonempty label on one line*
+    **url** | *absolute HTTPS address as specified below*
+    **citation** | "[@" key ( { ";" "@" key } or "," "p." digits ) "]"
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **@inline.ref** | label!: Reference | text: String
+    **@inline.link** | url!: String | —
+}
+
+**Destinations.** A reference resolves to one numbered destination. Its default wording includes
+the kind and number. A matching preceding kind such as *`Section`* suppresses the repeated
+word. A custom label replaces the complete wording. The shortcut **`[results](#r)`** means
+**`@ref(r, text: "results")`**. Both custom and external labels contain 1 to 64 words.
+Use plain text for shortcut labels, with no nested link or command.
+
+For an unlabelled heading, take the visible title, using link text in place of the address.
+Join maximal runs of ASCII letters and digits with hyphens and lowercase them. A nonempty
+result of at most 512 bytes is a convenience key. Explicit destinations take priority. Two
+matching headings make that key ambiguous. Assign distinct explicit labels for stable links.
+
+**External links.** Use *`https://`* followed by a host and optional decimal port from 1 to 65535.
+The host has at most 253 bytes. Each dot-separated label contains 1 to 63 ASCII letters, digits
+or hyphens, with no boundary hyphen. A numeric or hexadecimal final component requires
+canonical dotted IPv4. Credentials are forbidden. A suffix starts with a slash, question mark
+or hash. It allows ASCII letters, digits, *`-._~:/?#@!$&'()*+,;=`* and percent-encoded bytes. The
+complete address may occupy at most 2048 bytes. A link never loads its target.
+
+@table(style: lookup) {
+    Source | Destination
+    **[#results]** | The numbered object with the label results.
+    **[data](#results)** | The same object, with data as the link text.
+    **[@results]** | The bibliography entry with the key results.
+    **[@results, p. 12]** | Page 12 of that entry.
+}
+
+**Citations.** Use one source, either a local BibTeX file or an inline BibTeX body. Citations
+require a final bibliography and resolve in a separate key space. Separate up to 256 keys with
+semicolons. A single key can instead take a page number from 0 to 4294967295. IEEE uses
+numeric labels. APA uses author and date.
+
+@row(gap: 7mm) {
+    @box(width: 57%) {
+        @source("A source and a heading")
+~~~notum
+@sources {
+  @book{reed,
+    author={Reed, May}, title={Tides},
+    year={2020}, publisher={West}}
+}
+# Tides
+See [the study](#tides) and [@reed, p. 12].
+@bibliography
+~~~
+    }
+    @box {
+        @invalid("Ambiguous reference")
+~~~invalid
+# Tea
+# Tea
+See [#tea].
+~~~
+@paragraph(style: aside) { Give each heading its own ID. Use **`{#green}`** and **`{#black}`**, then link to **`[#green]`**. }
+    }
+}
+
+@pagebreak(header: "NOTUM     /     Layout and programs")
+# Pages and paragraphs {#pages}
+
+@table(style: grammar) {
+    Rule | Production
+    **columns** | "@columns" args "{" { flow } [ bibliography ] "}"
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **Flow** | — | style: StyleList, master: Identifier, widths: TrackWidths, balance: Switch
+    **Heads** | — | header: StringOrOff, header_left: StringOrOff, header_center: StringOrOff, header_right: StringOrOff
+    **Running** | — | Heads, footer: StringOrOff, footer_left: StringOrOff, footer_center: StringOrOff, footer_right: StringOrOff
+    **Furniture** | — | running_size: pt[6..64], running_face: regular / italic / bold, running_gap: pt[0..144]
+    **Families** | — | font: Identifier, math_font: Identifier, link_color: Color
+    **Paper** | — | width: mm[25..500], height: mm[25..500], margin: mm[0..], margin_x: mm[0..], margin_y: mm[0..]
+    **Margins** | — | side_note: String, tab: String, headwords: auto / off = off
+    **Type** | — | optical: Switch = off, face: regular / italic / bold = regular, byline_face: regular / italic / bold = regular, dropcap: 2 / 3, grid: pt[1..842]
+    **Language** | — | language: LanguageTag, features: FeatureMap, hyphenate: en-us / off = off
+    **@page** | paper: A4 / A3 / custom = A4 | master: Identifier, style: StyleList, template: article / article-v1, Paper, Margins, Running, Type, Language, Furniture, Families
+    **@columns** | count!: 1 / 2 / 3 / 4 / 5 / 6 | Flow, gap: mm[0..] = 6mm
+    **@pagebreak** | — | Flow, columns: 1 / 2 / 3 / 4 / 5 / 6, gap: mm[0..], Running
+    **Paragraph** | — | Text, keep_next: Switch, widows: Integer[1..16], orphans: Integer[1..16], lang: LanguageTag, span: column / all = column
+    **@paragraph** | — | Paragraph
+}
+
+**Paper.** A4 is 210 by 297 mm and A3 is 297 by 420 mm. Only **`custom`** accepts width and
+height and requires both. Margins must leave positive space. The default theme on A4 uses
+a measure of 345 TeX points at 72.27 per inch. Other pages default to 20 mm margins.
+A side note or single uppercase A–Z tab needs margins of at least 12 mm.
+
+**Columns.** Start with one column. A region must have content, cannot nest and restores
+prior settings at its end. Widths, a style or a master can supply the count. Gaps must leave
+positive widths. Balance the last page unless tracks differ or a float is deferred.
+
+@pagebreak
+## Running text and page typography {#running}
+
+**Breaks.** Require content on both sides and multiple columns for a column break. Page breaks
+inherit settings. A new column count resets incompatible widths to equal shares. Headers
+and footers accept **`${page}`** and **`${pages}`** with or without the dollar sign. Use **`off`** to clear a
+header or restore default page numbering. The short forms header and footer occupy the
+left header and centre footer. Do not set both spellings together. Set footer_center to off
+to suppress the page number. Each slot inherits independently, including through masters. Leave
+12 pt between adjacent texts and reserve the right header for automatic headwords.
+The running gap measures from the body edge to the baseline in the margin.
+
+**Page typography.** Horizontal and vertical margins override the uniform margin on
+their respective axes. Text and maths independently accept *`latin-modern`*, *`pagella`* or
+a family registered under the local font directory. Family, counter and saved path names
+start with an ASCII letter or underscore, followed by ASCII letters, digits, underscores or
+hyphens, up to 64 bytes. The link colour applies to both internal and external links.
+
+@source("An article with a centred running title and an outer page number")
+~~~notum
+@theme(default) {
+    equation { size: 11pt, tag_size: 9pt, space_before: 4pt, space_after: 5pt }
+}
+@page(A4, margin_x: 30mm, margin_y: 22mm, font: pagella, math_font: pagella,
+      link_color: "#000073", running_size: 8pt, running_face: regular,
+      running_gap: 12pt, header_center: "Bounds", header_right: "{page}",
+      footer_center: off)
+@equation(id: square) { x^2 \ge 0 }
+@pagebreak(header_left: "{page}", header_right: off)
+See @ref(square).
+~~~
+
+@paragraph(style: aside) { The title stays centred on both pages. The second page inherits the type settings and prints the number on the left. }
+
+## Language and paragraph flow {#flow}
+
+LanguageTag starts with 2 to 8 ASCII letters and continues with hyphen-separated groups of
+1 to 8 ASCII letters or digits, at most 63 bytes overall. FeatureMap takes up to 32 distinct
+four-character ASCII alphanumeric keys with switch or unsigned 16-bit values. Both
+**`{liga: true, kern: 1}`** and *`"liga=1,kern=1"`* are valid.
+
+**Paragraphs.** Span one column unless set to **`all`**. Orphans count lines before a split,
+widows after. Explicit breaks override keep requests.
+
+@row(gap: 7mm) {
+    @box(width: 52%) {
+        @source("Changing the column count")
+~~~notum
+@page(A4, margin: 20mm)
+Opening.
+@pagebreak(columns: 2, gap: 6mm)
+Left.
+@columnbreak
+Right.
+~~~
+    }
+    @box {
+        @note("SECOND PAGE")
+        @paragraph(style: aside) { Each column on page two is 82 mm wide. The gap is 6 mm. }
+
+        $(210 - 2 \times 20 - 6) / 2 = 82$
+    }
+}
+
+@pagebreak
+# Rows, panels and grids {#containers}
+
+@table(style: grammar) {
+    Rule | Production
+    **row** | "@row" [ args ] "{" box { box } "}"
+    **box** | "@box" [ args ] boxed
+    **boxed** | "{" { basic or notation or program or invocation or comment or "@with" args boxed } "}"
+    **panel** | "@panel" args "{" part { part } "}"
+    **part** | graphic or box or "@subfigure" [ args ] boxed
+    **grid** | "@grid" args "{" { gridCell or program or comment } "}"
+    **gridCell** | ( "@cell" [ args ] or "@region" args ) boxed
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **Row** | — | style: StyleList, gap: mm[0..] = 4mm, span: column / all = column
+    **@row** | — | Row
+    **@row.box** | — | width: BoxWidth, tracks: Integer[1..8]
+    **@panel** | — | Row, id: Label, caption!: String
+    **@panel.box, @panel.subfigure** | — | width: BoxWidth, id: Label, caption: String
+    **@grid** | — | Row, master: Identifier, widths: TrackWidths, columns: Integer[1..8], regions: RegionList
+    **@grid.cell** | — | span: Integer[1..8]
+    **@grid.region** | name!: Identifier | —
+}
+
+A row has one to eight boxes and at most eight tracks. A panel has two to eight parts. Each
+group fits on one page. A box excludes breaks, notes and nested containers. A panel part holds
+one graphic or a stack of nongraphic blocks. An unwrapped graphic uses automatic width.
+Set its ID and caption at most once each across the wrapper and graphic. The panel takes one
+figure number. Parts receive letters in order.
+
+**Widths.** BoxWidth is a Percentage, a positive number followed by **`fr`**, **`auto`** or **`fill`**. TrackWidths
+is a bracketed comma list of these values or a quoted list of percentages. Reserve gutters first,
+then percentages. The remaining width is proportional to fractional shares. Automatic and fill
+tracks each take one share. Percentages alone must total 100%. A spanning box includes the
+intervening gutters.
+
+**Grids.** A grid has one to eight tracks. Cells fill whole rows in reading order. A RegionList instead
+specifies rows of names, as in **`[[a,a],[b,c]]`** or *`"a a / b c"`*. Each name occupies one
+contiguous horizontal run. Supply one region per name in any order. The pattern determines
+reading order. Rows can break apart only at row boundaries. A grid accepts at most 4096 cells.
+
+@row(gap: 7mm) {
+    @box(width: 61%) {
+        @source("Named regions")
+~~~notum
+@grid(widths: [1fr, 2fr],
+      regions: [[top, top], [time, event]]) {
+    @region(top) { **Programme** }
+    @region(event) { Doors open }
+    @region(time) { 18.00 }
+}
+~~~
+    }
+    @box {
+        @note("READING ORDER")
+        @table(widths: [32%, 68%]) {
+            @span(2) { Programme }
+            18.00 | Doors open
+        }
+        @paragraph(style: aside) { The pattern places **`time`** first, even though **`event`** was written first. }
+    }
+}
+
+@pagebreak
+# Programs and components {#programs}
+
+@table(style: grammar) {
+    Rule | Production
+    **program** | binding or function or component or loop or conditional or style or template
+    **binding** | "@let" name [ ":" type ] "=" expr endLine
+    **function** | "@fn" name parameters "=" expr endLine
+    **endLine** | newline or *end of input*
+    **component** | "@define" name parameters body
+    **parameters** | "(" [ parameter { "," parameter } ] ")"
+    **parameter** | name [ ":" type ]
+    **type** | "number" or "int" or "length" or "percent" or "bool" or "string" or "list" or "record" or "any"
+    **body** | "{" { flow } "}"
+    **invocation** | "@" name "(" [ expr { "," expr } ] ")" [ body ]
+    **loop** | "@for" name "in" expr body
+    **conditional** | "@if" expr body [ "@else" body ]
+    **interpolation** | "\\$" "{" expr "}"
+}
+
+**Scope.** A binding or function declaration occupies one line. Names contain at most 64 ASCII letters,
+digits or underscores and cannot begin with a digit. *`true`* and *`false`* are reserved. A name
+is visible after its declaration. A scope may shadow outer declarations. Duplicate local names,
+recursion, forward calls and incorrect arities are errors. Component names cannot reuse
+block commands, *`cell`*, *`region`*, *`ref`*, *`link`* or *`literal`*.
+
+**Calls.** Bindings are immutable. Functions return expression values. Components emit content. Both
+capture their declaration environment and take positional arguments. Annotations constrain
+the bound value or parameter. Omission permits any value. *`int`* requires an exact integer.
+A component may insert a supplied body using **`@content`** with the caller's bindings.
+
+**Control flow.** A loop visits list elements in order. Each iteration has a fresh binding. A condition must be
+Boolean and only the selected branch expands. Expansion inside a container or graphic must
+produce children valid there. In a grid, local bindings, loops and conditionals can generate
+cells and regions.
+
+**Substitution.** Interpolate a scalar in prose, a quoted value, a cell or an operand. Select
+a field or item before interpolating a collection. Structured settings can take compatible bound
+values directly. Literal text, code, comments, BibTeX and notation bodies retain their own
+syntax. Include paths cannot be computed.
+
+@row(gap: 7mm) {
+    @box(width: 58%) {
+        @source("A portion calculator")
+~~~notum
+@let guests: int = 4
+@fn rice(n: int) = n * 75
+@define recipe(title: string) {
+    **${title}**
+    @content
+}
+@recipe("Rice") {
+    @if guests > 0 { Weigh ${rice(guests)} g. }
+    @else { No portions. }
+}
+~~~
+    }
+    @box {
+        @result()
+        **Rice**
+
+        Weigh 300 g.
+        @paragraph(style: aside) { **`@content`** inserts the caller’s body. The function multiplies four portions by 75 grams. }
+    }
+}
+
+@pagebreak
+# Expressions {#expressions}
+
+@table(style: grammar) {
+    Rule | Production
+    **expr** | conjunction { bar bar conjunction }
+    **conjunction** | equality { "&&" equality }
+    **equality** | comparison { ( "==" or "!=" ) comparison }
+    **comparison** | range { ( "<" or "<=" or ">" or ">=" ) range }
+    **range** | sum { ( ".." or "..=" ) sum }
+    **sum** | product { ( "+" or "-" ) product }
+    **product** | unary { ( "\*" or "/" or "%" ) unary }
+    **unary** | ( "+" or "-" or "!" ) unary or power
+    **power** | access [ "^" unary ]
+    **access** | atom { "." name or "[" expr "]" }
+    **atom** | number [ "pt" or "mm" or "%" ] or "true" or "false" or exprString or name [ "(" [ sequence ] ")" ] or "(" expr ")" or "[" [ sequence ] "]" or "{" [ member { "," member } [ "," ] ] "}"
+    **sequence** | expr { "," expr } [ "," ]
+    **member** | ( name or exprString ) ":" expr
+    **exprString** | quote *zero or more ordinary characters or string escapes* quote
+}
+
+In an expression string, escape newline, tab, carriage return, backslash and double quote
+with **`\n`**, **`\t`**, **`\r`**, **`\\`** and **`\"`** respectively. Record keys are unique. Access lists by
+zero-based integer and records by field name or string key. An absent entry is an error.
+
+**Order.** Repeated binary operators associate left, except power which associates right. Boolean
+operators short-circuit. Equality compares values. Ordering compares two strings or compatible
+quantities. Ranges produce increasing integer lists, excluding the upper endpoint for **`..`** and
+including it for **`..=`**. A descending range is empty.
+
+**Arithmetic.** Use finite binary64 numbers. Addition and subtraction preserve the left unit and convert
+compatible lengths. Addition also concatenates two strings or two lists. Multiplication scales
+by a number or percentage. Division by a number preserves the unit. Dividing like units gives
+a number. Power and remainder require numbers. An attached percent sign forms a percentage.
+Separate the remainder sign from a preceding numeric literal. Zero divisors and nonfinite
+results are errors.
+
+**Built-ins.** Constants are *`pi`* and *`e`*. *`min`* and *`max`* take two comparable values. Unary
+functions are *`abs`*, *`round`*, *`ceil`*, *`floor`*, *`sqrt`*, *`sin`*, *`cos`*, *`tan`*, *`pt`*, *`mm`*, *`len`*, *`str`*, *`upper`*
+and *`lower`*. Trigonometry uses radians. Length constructors accept numbers or lengths.
+String length counts Unicode scalars. Collection length counts entries.
+
+@row(gap: 7mm) {
+    @box(width: 59%) {
+        @source("A loop over records")
+~~~notum
+@let menu = [{item: "Tea", n: 2}, {item: "Rice", n: 3}]
+@for dish in menu {
+    ${upper(dish.item)} costs ${dish.n} credits.
+}
+~~~
+    }
+    @box {
+        @result()
+        @let menu = [{item: "Tea", n: 2}, {item: "Rice", n: 3}]
+        @for dish in menu {
+            ${upper(dish.item)} costs ${dish.n} credits.
+        }
+    }
+}
+
+@pagebreak
+# Themes and styles {#styles}
+
+@table(style: grammar) {
+    Rule | Production
+    **style** | "@style" ( args or styleName [ "for" name ] [ inherit ] ) properties
+    **template** | ( "@template" or "@master" ) styleName [ inherit ] properties
+    **inherit** | "extends" styleName
+    **styleName** | *name allowing hyphens after its initial character*
+    **themeBody** | "{" { comment or name "{" { comment or property or name properties } "}" } "}"
+    **properties** | "{" { comment or property } "}"
+    **property** | name ":" value ( "," or ";" or newline or *immediately before closing brace* )
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **@theme** | name!: default / article-v1 | —
+    **@style** | name!: Identifier | —
+    **Paint** | — | fill: Ink, stroke: Stroke, dash: solid / dashed / dotted, opacity: Opacity, arrows: none / start / end / both
+    **Nodes** | — | node_shape: rect / pill / circle / diamond / rounded / ellipse, node_color: Color, node_fill: Color, node_stroke: Stroke, edge_color: Color, edge_stroke: Stroke
+    **Cells** | — | padding: Length[0..72], header_face: regular / italic / bold, cell_face: regular / italic / bold, header_fill: Color, header_color: Color, cell_color: Color
+    **@with** | — | Paragraph, Paint, Nodes, Cells, thickness: Thickness, shape: rect / pill / circle / diamond / rounded / ellipse
+}
+
+**Roles.** Omitting the theme selects **`default`**. The page templates **`article`** and **`article-v1`**
+select the earlier theme. Neither may be combined with an explicit default theme. A theme groups visual properties by role. The roles are page, title,
+author (also byline), abstract, chapter, appendix, section, subsection, subsubsection, paragraph, theorem, equation,
+table, figure, chart, plot, graph, draw, columns, row, grid and panel. One nested level selects
+table header or cell, graph node or edge, or a style-bearing drawing, chart or plot mark.
+Content, IDs, sources and captions belong on elements.
+
+**Cascade.** Resolve each property in increasing priority from theme, page paragraph defaults,
+enclosing **`@with`** scopes, named styles left to right and explicit fields. StyleList takes one
+style name or a bracketed comma list of 1 to 32. Each property must be valid on its target.
+A parenthesised style supplies visual fields. A targeted style defaults to paragraph or inherits
+its parent's target. Inheritance requires an earlier compatible rule.
+
+**Templates.** A template supplies page properties and an optional paragraph style for explicit paragraphs.
+A page style also affects bare prose. A master supplies *`columns`*, *`widths`*, *`gap`*, *`balance`*,
+*`regions`*, *`header`* and *`footer`* to the commands that accept them. Named templates extend
+the choices for **`@page(template: …)`**. A master overrides a template. Local settings win.
+
+@row(gap: 7mm) {
+    @box(width: 56%) {
+        @source("A local override")
+~~~notum
+@theme(default) { section { color: teal } }
+@style(alert) { face: bold, color: red }
+# Weather
+@paragraph(style: alert, color: blue) {
+    Strong winds.
+}
+~~~
+    }
+    @box {
+        @result()
+        @paragraph(face: bold, size: 13pt, leading: 18pt, color: teal) { 1   Weather }
+        @paragraph(face: bold, color: blue) { Strong winds. }
+        @paragraph(style: aside) { The alert keeps its bold face. The local **`color: blue`** overrides red. }
+    }
+}
+
+@pagebreak(header: "NOTUM     /     Data and diagrams")
+# Tables and datasets {#tables}
+
+@table(style: grammar) {
+    Rule | Production
+    **dataset** | "@data" args [ rows ]
+    **table** | "@table" [ args ] [ rows or "{" pipeTable "}" ]
+    **rows** | "{" record newline record { newline record } "}"
+    **pipeTable** | pipeRow newline [ alignment newline ] pipeRow { newline pipeRow }
+    **pipeRow** | bar record bar
+    **alignment** | bar rule { bar rule } bar
+    **rule** | [ ":" ] "-" { "-" } [ ":" ]
+    **record** | cell { bar cell }
+    **cell** | cellText or ( "@span" or "@rows" ) args "{" cellText "}"
+    **cellText** | *cell text within one physical row, including any allowed formatting*
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **@data** | — | id!: Identifier, source: AssetPath
+    **@table** | — | style: StyleList, float: here / next / top, id: Label, span: column / all = column, caption: String, data: Dataset, align: AlignmentList, widths: TableWidths, Cells, rules: rows / grid / none / header = rows, stripe: Switch = off, rich: Switch, escaped: Switch = off, header: plain / shaded = plain
+    **@table.span, @table.rows** | count!: Integer[2..256] | —
+}
+
+**Data.** Declare a unique dataset before use with an inline header and records or a local UTF-8
+CSV source. A table takes either an inline dataset by name or its own rows. The first row
+names every column. At least one data row follows. Use both outer bars on every row or
+neither. A bare pipe table requires both. Blank physical lines do not create cells.
+
+**Spans.** The **`@span`** command joins columns and **`@rows`** joins body rows. Omit occupied slots.
+Every logical row fills the same number of columns. Spans cannot nest, overlap, cross the
+header boundary or run past the end. Bare pipe shortcuts protect command text. Scalar
+substitutions must preserve the column boundaries.
+
+Authored cells recognise individual italic, bold and math runs. **`rich: true`** requires closed
+markers and enables formatting in dataset cells. **`rich: false`** keeps literal text, the dataset
+default. The internal escaped mode decodes protected shortcut characters.
+In formatted cells, **`\*`** and **`\$`** escape individual markers. Bars inside formulas are literal.
+
+AlignmentList accepts left, center, right or decimal, one per column. Explicit settings precede
+second-row rules. A trailing colon selects right, both colons select centre, otherwise left.
+Without either, use decimal for complete numeric columns and left elsewhere. TableWidths
+adds positive physical lengths to track sizes. Both lists allow brackets or quoted comma lists.
+A record must fit with its repeated header.
+
+@row(gap: 7mm) {
+    @box(width: 51%) {
+        @source("A right-aligned column")
+~~~notum
+@let guests = 4
+| Item | Amount |
+| --- | ---: |
+| Guests | ${guests} |
+| **Per guest** | $5 |
+~~~
+    }
+    @box {
+        @result()
+        @let guests = 4
+        | Item | Amount |
+        | --- | ---: |
+        | Guests | ${guests} |
+        | **Per guest** | $5 |
+    }
+}
+
+@pagebreak
+# Images and charts {#charts}
+
+@table(style: grammar) {
+    Rule | Production
+    **graphic** | "@figure" args [ prose ] or chart or graph or drawing or plot
+    **chart** | "@chart" args [ "{" mark { mark } "}" ]
+    **mark** | ( "@x" or "@reference" or "@series" or "@line" or "@bar" or "@scatter" or "@area" or "@step" or "@lollipop" or "@stacked" ) args or "@with" args "{" mark { mark } "}"
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **Graphic** | — | style: StyleList, float: here / next / top, id: Label, alt: String, width: Percentage = 100%, span: column / all = column
+    **Left** | — | Graphic, align: left / center / right = left
+    **Centre** | — | Graphic, align: left / center / right = center, caption: String
+    **@figure** | source!: AssetPath | Left, caption: String, height: Length[1..2000]
+    **@chart** | — | Left, data!: Dataset, caption!: String, type: line / bar / scatter / area / step / lollipop / stacked = line, height: mm[25..250] = 52mm, grid: Switch = on, legend: Switch = on
+    **@chart.x** | field!: DatasetColumn | scale: category / linear = category
+    **@chart.reference** | — | y!: Number, label!: String
+    **@chart.series, @chart.line, @chart.bar, @chart.scatter, @chart.area, @chart.step, @chart.lollipop, @chart.stacked** | field!: DatasetColumn | color: Color, style: StyleList
+}
+
+**Image shortcut.** Put **`![Description](plot.png "Caption")`** on its own line for a local
+PNG or SVG. Omit the title to use the description as the caption. Inline and remote images
+show their description. Missing files leave readable text in place of the image.
+
+Images, charts, graphs, drawings, plots and panels share figure numbering. Images require
+one caption, as prose or a field. A height on an image, drawing or graph limits its size while
+preserving aspect ratio. A plot or chart sets a viewport height.
+
+**Placement.** A table or graphic normally stays here. **`next`** reserves the following column,
+wrapping to a new page. **`top`** uses an empty current column or defers. A deferred full-width
+item starts a page. A box cannot release a float. Logical order is unchanged.
+
+**Series.** A chart has one horizontal field, one to six numeric series and at most one horizontal
+reference line. An inline dataset can supply a missing horizontal field from its first column and missing
+series from all numeric fields except the horizontal field. CSV requires explicit fields. The generic series uses the chart type. A named
+mark selects its own type. Lines follow input order. Bars and stacks require categories. Stacks
+are nonnegative and cannot mix with other marks. The vertical axis includes zero.
+Chart values, including a reference ordinate, must be zero or have magnitude from 1e-9
+to 1e12. Header names must be unique and cells nonempty.
+
+@data(id: visits) {
+    Day | Count
+    Monday | 18
+    Tuesday | 25
+}
+@row(gap: 7mm) {
+    @box(width: 53%) {
+        @source("A bar chart")
+~~~notum
+@data(id: visits) {
+    Day | Count
+    Monday | 18
+    Tuesday | 25
+}
+@chart(data: visits, type: bar,
+       height: 25mm, caption: "Visitors")
+~~~
+    }
+    @box {
+        @result()
+        @chart(data: visits, type: bar, height: 25mm, caption: "Visitors")
+    }
+}
+
+@pagebreak
+# Network diagrams {#graphs}
+
+@table(style: grammar) {
+    Rule | Production
+    **graph** | "@graph" [ args ] "{" ( "@edge" args or network ) "}"
+    **network** | statement { statement }
+    **statement** | comment or chain or "@group" args "{" network "}" or "@with" args "{" network "}" or "@node" args [ "{" *plain text or a complete inline formula* "}" ]
+    **chain** | nodeName { ( "->" or "--" ) nodeName [ "[" "label" ":" mathLabel "]" ] }
+    **nodeName** | *key ending before the next edge marker or statement boundary*
+    **mathLabel** | string or inlineMath
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **Layout** | — | layout: layered / layout-rs / tree / circular / grid / force / manual = layered, columns: Integer[1..128], spacing: Length[1..512] = 24pt
+    **Edges** | — | direction: down / right / up / left = down, routing: straight / curved / orthogonal = straight
+    **@graph** | — | Centre, Nodes, Layout, Edges, height: Length[1..2000], data: Dataset
+    **@graph.group** | label!: MathLabel | —
+    **@graph.node** | id!: Node | label: MathLabel, shape: rect / pill / circle / diamond / rounded / ellipse = rect, style: StyleList, color: Color, fill: Color, stroke: Stroke, x: Length[0..4096], y: Length[0..4096]
+    **@graph.edge** | — | from!: DatasetColumn, to!: DatasetColumn
+}
+
+**Identity.** Node is a local key. A chain introduces missing nodes and connects adjacent pairs
+in order. An arrow is directed, a double hyphen undirected. A bracketed label belongs to the
+preceding edge. Each node can have one explicit declaration and at most one immediate group.
+Groups may nest. Connect nodes in different groups outside those groups. Labels occupy one
+line of at most 512 bytes, or 128 bytes for a group.
+
+**Geometry.** A tree is acyclic with at most one parent per node. Only a manual graph accepts
+coordinates and it requires both on every node. Centres are measured right and down.
+Only grid layout takes a column count. Every graph requires at least one node.
+
+**From data.** With a dataset, use automatic placement and exactly one edge mapping.
+Each record creates a directed edge. Equal field values identify the same node.
+
+@row(gap: 7mm) {
+    @box(width: 54%) {
+        @source("A directed graph")
+~~~notum
+@graph(direction: right, routing: curved) {
+    @node(raw, label: "Source", fill: light-teal)
+    @group("Compiler") {
+        parse -> layout
+    }
+    raw -> parse
+    layout -> pdf [label: "print"]
+}
+~~~
+    }
+    @box {
+        @result()
+        @graph(direction: right, routing: curved, alt: "Source connects to parse and layout in the Compiler group, then to PDF.") {
+            @node(raw, label: "Source", fill: light-teal)
+            @group("Compiler") {
+                parse -> layout
+            }
+            raw -> parse
+            layout -> pdf [label: "print"]
+        }
+    }
+}
+
+@pagebreak(header: "NOTUM     /     Drawings and plots")
+# Technical drawings {#drawings}
+
+@table(style: grammar) {
+    Rule | Production
+    **drawing** | "@draw" [ args ] "{" instructions "}"
+    **instructions** | instruction { newline instruction }
+    **instruction** | comment or "@with" args "{" instructions "}" or ( "@canvas" or "@point" or "@label" or "@dimension" or "@line" or "@path" or "@usepath" or "@mesh" or "@arrow" or "@polyline" or "@polygon" or "@rect" or "@dot" or "@circle" or "@ellipse" or "@arc" or "@quadratic" or "@bezier" or "@grid" ) args
+    **pair** | "(" coordinate "," coordinate ")"
+    **coordinate** | signed [ "pt" or "mm" ]
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **@draw** | — | detail: normal / high, Centre, Paint, color: Ink, height: Length[1..2000], bleed: page / spread / left / right
+    **Pen** | — | style: StyleList, color: Ink, fill: Ink, stroke: Stroke, opacity: Opacity = 1, dash: solid / dashed / dotted = solid
+    **Shape** | — | Pen, arrows: none / start / end / both = none
+    **Ends** | start!: Point, second!: Point | —
+    **@draw.canvas** | — | width!: Coordinate, height!: Coordinate
+    **@draw.point** | name!: Identifier, x!: Coordinate, y!: Coordinate | —
+    **@draw.label** | start!: Point, text!: MathLabel | size: pt[6..64], color: Color, rotate: Number = 0, gap: Coordinate = 10, position: center / above / below / left / right = center
+    **@draw.dimension** | Ends | Pen, label: MathLabel, offset: Coordinate = 14, arrows: none / start / end / both = both
+    **@draw.line** | Ends | Shape
+    **@draw.arrow** | Ends | Pen, arrows: none / start / end / both = end
+    **@draw.rect** | Ends | radius: Coordinate = 0, Shape
+    **@draw.dot** | start!: Point | radius: Coordinate = 2, Shape
+    **@draw.circle** | start!: Point, radius!: Coordinate | Shape
+    **@draw.ellipse** | start!: Point, rx!: Coordinate, ry!: Coordinate | rotate: Number = 0, Shape
+    **@draw.arc** | start!: Point, radius!: Coordinate, from!: Number, to!: Number | Shape
+}
+
+Use one instruction per nonblank line. Coordinate accepts bare points, pt or mm, with magnitude
+at most 16384 pt. Point is a pair or a previously named point. The origin is top left.
+Positive axes run right and down. Angles increase clockwise in degrees from the positive
+horizontal. Canvas sizes, circle and ellipse radii and grid steps are positive. A rectangle
+takes opposite corners. An arc spans at most one turn. Curve controls lie between endpoint
+arguments. A dimension requires different endpoints.
+
+@row(gap: 7mm) {
+    @box(width: 57%) {
+        @source("A measured line")
+~~~notum
+@draw(alt: "Two points 120 pt apart") {
+    @canvas(width: 156, height: 54)
+    @point(A, 18, 12)
+    @point(B, 138, 12)
+    @line(A, B, color: teal, stroke: 2)
+    @dimension(A, B, label: "120 pt", offset: 22)
+}
+~~~
+    }
+    @box {
+        @result()
+        @draw(alt: "Two points 120 pt apart") {
+            @canvas(width: 156, height: 54)
+            @point(A, 18, 12)
+            @point(B, 138, 12)
+            @line(A, B, color: teal, stroke: 2)
+            @dimension(A, B, label: "120 pt", offset: 22)
+        }
+    }
+}
+
+@pagebreak
+# Paths, paint and full-page art {#paint}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **@draw.path** | segments!: String | Shape, name: Identifier
+    **@draw.usepath** | name!: Identifier | Shape, dx: Coordinate, dy: Coordinate
+    **@draw.mesh** | vertices!: String, colors!: String | stroke: Stroke, opacity: Opacity = 1
+    **@draw.polyline** | start!: Point, second...!: Point | Shape
+    **@draw.polygon** | Ends, third...!: Point | Shape
+    **@draw.quadratic** | Ends, third!: Point | Shape
+    **@draw.bezier** | Ends, third!: Point, end!: Point | Shape
+    **@draw.grid** | Ends | step: Coordinate = 10, Shape
+}
+
+**Paths.** A quoted *`pathData`* string contains whitespace-separated uppercase operations
+and coordinates in points. Each subpath starts with a move. A quadratic takes one control pair and a cubic
+takes two. The last pair gives the endpoint. A closing operation returns to the last move.
+A path can save its geometry under a unique name of up to 64 bytes. Each subsequent
+use in that drawing paints the geometry with its own pen and optional translation.
+Offsets default to zero. Every use counts towards the path budget.
+
+@table(style: grammar) {
+    Rule | Production
+    **pathData** | subpath { space subpath }
+    **subpath** | "M" space xy { space segment } [ space "Z" ]
+    **segment** | "L" space xy or "Q" space xy space xy or "C" space xy space xy space xy
+    **xy** | signed space signed
+    **vertices** | meshRow ";" meshRow { ";" meshRow }
+    **meshRow** | vertex space vertex { space vertex }
+    **vertex** | signed "," signed
+}
+
+A mesh takes two quoted strings. The first follows *`vertices`* with equal row lengths. The second lists
+one colour per quadrilateral, separated by whitespace, left to right then top to bottom.
+An RGB code inside that string needs no further quoting.
+
+**Colour.** Color accepts a quoted hash and six hexadecimal digits, or one palette name.
+The base names are ink, gray, teal, blue, orange, gold, purple, red, white and black. Each
+also has a lighter form prefixed by **`light-`**. Ink adds **`none`**. Opacity is a number from 0 to 1.
+Stroke is a positive drawing length up to 64 pt. The default theme uses black 0.4 pt paths.
+For a mark, a local setting takes precedence over the enclosing drawing.
+
+@row(gap: 7mm) {
+    @box(width: 63%) {
+        @source("A closed path")
+~~~notum
+@draw(alt: "A triangular roof") {
+    @canvas(width: 160, height: 80)
+    @path("M 10 75 L 80 15 L 150 75 Z", fill: light-teal, color: teal)
+    @label((80, 56), "A")
+}
+~~~
+    }
+    @box {
+        @result()
+        @draw(alt: "A triangular roof", width: 76%) {
+            @canvas(width: 160, height: 80)
+            @path("M 10 75 L 80 15 L 150 75 Z", fill: light-teal, color: teal)
+            @label((80, 56), "A")
+        }
+    }
+}
+
+**Bleed.** A bleed drawing must open the body at top level or immediately follow a page
+break. Supply alternative text and omit caption, float, span, alignment, width and height.
+Scale uniformly to cover and crop excess. The drawing replaces the running header and footer.
+Subsequent content flows inside the ordinary margins.
+
+**`page`** uses one sheet. **`spread`** doubles its width up to 500 mm until the next explicit page
+break. **`left`** and **`right`** show the corresponding halves of a double-width canvas on ordinary
+sheets. A reflowable article preserves the graphic before its accompanying text.
+
+@pagebreak
+# Mathematical plots {#plots}
+
+@table(style: grammar) {
+    Rule | Production
+    **plot** | "@plot" [ args ] "{" trace { newline trace } "}"
+    **trace** | ( "@area" or "@guide" or "@function" or "@parametric" or "@polar" or "@point" or "@label" ) args or "@with" args "{" trace { newline trace } "}"
+    **interval** | plotExpr ".." plotExpr
+    **plotExpr** | factor { ( "+" or "-" ) factor }
+    **factor** | operand { ( "\*" or "/" ) operand }
+    **operand** | ( "+" or "-" ) operand or primary [ "^" operand ]
+    **primary** | number or "pi" or "e" or "x" or "t" or "(" plotExpr ")" or plotFn "(" plotExpr ")"
+    **plotFn** | "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "sinh" or "cosh" or "tanh" or "exp" or "ln" or "log10" or "sqrt" or "abs" or "floor" or "ceil" or "round" or "sign"
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **Line** | — | color: Color, thickness: Thickness, dash: solid / dashed = solid
+    **Curve** | — | Line, style: StyleList
+    **@plot** | — | Centre, Line, grid: Switch = on, domain: Interval = -10..10, range: Interval = -2..2, height: Length[60..900] = 50mm
+    **@plot.area** | y!: Expression | baseline: Expression = 0, domain: Interval, color: Color, style: StyleList
+    **@plot.guide** | — | x: Expression, y: Expression, Curve
+    **@plot.function** | y!: Expression | domain: Interval, Curve
+    **@plot.polar** | radius!: Expression | domain: Interval = 0..2\*pi, Curve
+    **@plot.parametric** | x!: Expression, y!: Expression | domain: Interval = 0..2\*pi, Curve
+    **@plot.point** | x!: Expression, y!: Expression | style: StyleList, color: Color
+    **@plot.label** | x!: Expression, y!: Expression, text!: MathLabel | —
+}
+
+Expression here means *`plotExpr`*. Multiplication is explicit. Powers associate right and bind
+more tightly than a unary sign. Cartesian functions and fills use *`x`*. Parametric and polar
+curves use *`t`*. Trigonometry uses radians. All other expressions are constant. Thickness is
+0.1 to 10 points. Interval endpoints have magnitude at most one billion. An interval
+increases by at least one billionth.
+
+Cartesian curves default to the horizontal domain. An area fills to a constant baseline.
+A guide supplies exactly one in-range coordinate. Plot coordinates increase to the right
+and upwards. Clip marks to the viewport. Nonfinite samples interrupt a curve.
+
+@row(gap: 7mm) {
+    @box(width: 54%) {
+        @source("A curve and its area")
+~~~notum
+@plot(domain: -pi..pi, range: -1.5..1.5,
+      height: 31mm) {
+    @area(sin(x), domain: 0..pi,
+          color: light-teal)
+    @function(sin(x), color: teal)
+    @guide(y: 1, dash: dashed)
+}
+~~~
+    }
+    @box {
+        @result()
+        @plot(domain: -pi..pi, range: -1.5..1.5, height: 31mm, alt: "The positive lobe of the sine curve is shaded.") {
+            @area(sin(x), domain: 0..pi, color: light-teal)
+            @function(sin(x), color: teal)
+            @guide(y: 1, dash: dashed)
+        }
+    }
+}
+
+@pagebreak(header: "NOTUM     /     Mathematics")
+# Mathematical expressions {#maths}
+
+@table(style: grammar) {
+    Rule | Production
+    **formula** | "{" mathBody "}"
+    **mathBody** | mathAtom { mathAtom }
+    **mathAtom** | nucleus { ( "_" or "^" ) script or "'" }
+    **nucleus** | mathGroup or control or environment or *a mathematical character or number*
+    **mathGroup** | "{" [ mathBody ] "}"
+    **script** | mathGroup or *a single mathematical token with its operands*
+    **control** | backslash ( letters or *one supported punctuation or spacing character* ) *operands determined by the control word*
+    **letters** | letter { letter }
+    **environment** | "\begin{" env "}" *environment-specific contents* "\end{" env "}"
+    **env** | "matrix" or "pmatrix" or "bmatrix" or "Bmatrix" or "vmatrix" or "Vmatrix" or "smallmatrix" or "aligned" or "alignedat" or "align" or "align\*" or "alignat" or "alignat\*" or "split" or "array" or "cases" or "dcases" or "gather" or "gather\*" or "gathered" or "eqnarray" or "eqnarray\*" or "scriptsize" or "tikzcd"
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **@equation** | — | id: Label, tag: String, style: StyleList, size: pt[6..64], tag_size: pt[6..64], space_before: pt[0..144], space_after: pt[0..144]
+}
+
+**Scripts and groups.** Group multi-token scripts. A base accepts a subscript and a superscript, with primes marking
+superscript content. Control words consume consecutive ASCII letters. A fraction or binomial
+takes two arguments, each a group or single token. A root takes an optional bracketed degree
+and a radicand. A scalable delimiter pair uses **`\left`** and **`\right`** with optional **`\middle`**.
+Use a dot for an invisible side. A text command takes a braced text run with optional nested
+styles and inline maths. Formulae cannot execute TeX or load packages.
+
+**Displays.** The default formula size is 11 pt with a 9 pt tag, 6 pt above and 7 pt below.
+A wide formula may use the full measure, move the tag below or shrink by up to 2 pt
+to a minimum of 6 pt. Set these values on a display, named style or equation theme role.
+
+**Numbering.** Display equations count in order. Supply at most one top-level tag, either the native option,
+**`\tag{M}`** for (M) or **`\tag*{M}`** for M. References reuse that tag. A tagged display still
+advances the sequence. **`\notag`** or **`\nonumber`** suppresses the whole label and conflicts with
+a tag or an ID. Inline and per-row tags are invalid.
+
+@row(gap: 7mm) {
+    @box(width: 60%) {
+        @source("An equation with a custom tag")
+~~~notum
+@math {
+    @define("E") { \mathbb{E} }
+    @define("R") { \mathbb{R} }
+    @define("bx") { \mathbf{x} }
+    @define("norm", args: 1) { \left\lVert #1 \right\rVert }
+    \newcommand{\inner}[2]{
+        \left\langle #1,#2 \right\rangle
+    }
+}
+Let $\bx \in \R^n$ be a random vector.
+@equation(id: moment) {
+    \E[\norm{\bx}^2] = \E[\inner{\bx}{\bx}] \tag{M}
+}
+See @ref(moment).
+~~~
+    }
+    @box {
+        @result()
+        Let $\mathbf{x} \in \mathbb{R}^n$ be a random vector.
+        @equation(tag: "M", id: moment) {
+            \mathbb{E}[\lVert\mathbf{x}\rVert^2] =
+            \mathbb{E}[\langle\mathbf{x},\mathbf{x}\rangle]
+        }
+        See @ref(moment).
+    }
+}
+
+@pagebreak
+# Mathematical groups and arrays {#arrays}
+
+**Matrices.** The names after **`\begin`** and **`\end`** must agree. Separate cells with *`&`* and
+rows with **`\\`** or **`\cr`**. Matrices have equal row widths. Cases take a value and an optional
+condition. **`dcases`** uses display style, **`smallmatrix`** script style. Centred displays and
+gathered rows use line breaks without an alignment point.
+
+@row(gap: 7mm) {
+    @box(width: 53%) {
+        @source("A matrix product")
+~~~notum
+@equation {
+    \begin{pmatrix}
+        a & b \\
+        c & d
+    \end{pmatrix}
+    \begin{pmatrix} x \\ y \end{pmatrix}
+    = \begin{pmatrix}
+        ax+by \\ cx+dy
+    \end{pmatrix}
+}
+~~~
+    }
+    @box {
+        @result()
+        @equation {
+            \begin{pmatrix}
+                a & b \\
+                c & d
+            \end{pmatrix}
+            \begin{pmatrix} x \\ y \end{pmatrix}
+            = \begin{pmatrix}
+                ax+by \\ cx+dy
+            \end{pmatrix}
+        }
+    }
+}
+
+**Alignment.** Use successive right and left column pairs in aligned equations. A split has
+two columns and an equation array three. The alignat family requires a braced count of
+1 to 64 pairs. The array environment takes a braced preamble of *`l`*, *`c`* and *`r`* with optional
+single interior rules. A single-level repetition such as *`*{3}{lr}`* repeats 1 to 1024 times.
+Expanded preambles occupy at most 2048 bytes. Arrays pad up to 1024 omitted trailing cells.
+A horizontal rule follows a row separator at an interior boundary.
+
+@row(gap: 7mm) {
+    @box(width: 52%) {
+        @source("A piecewise function")
+~~~notum
+@equation {
+    f(x) = \begin{cases}
+        x^2 & x \ge 0 \\
+        0   & x < 0
+    \end{cases}
+}
+~~~
+    }
+    @box {
+        @result()
+        @equation {
+            f(x) = \begin{cases}
+                x^2 & x \ge 0 \\
+                0   & x < 0
+            \end{cases}
+        }
+    }
+}
+
+**Spacing.** Explicit horizontal space and bracketed row gaps accept em, mu, pt, bp, in, cm
+or mm. One mu is one eighteenth of an em. Both pt and bp denote one seventy-second of
+an inch. Magnitude is at most 20 em or 200 pt. A gap cannot force overlap.
+
+**Diagrams.** A **`tikzcd`** grid has at most 32 rows and 32 columns. An arrow connects two
+nonempty adjacent cells through an unoccupied intervening position. Use **`\arrow`** or **`\ar`**
+with a bracketed direction and optional quoted label. Directions use r, l, u and d, including
+one horizontal and one vertical step together. The short commands are **`\rar`**, **`\lar`**, **`\uar`**
+and **`\dar`**. An apostrophe or *`swap`* flips the label side. Horizontal arrows allow hook,
+two heads or mapsto. Horizontal and vertical connections allow equal.
+
+@row(gap: 7mm) {
+    @box(width: 62%) {
+        @source("A commuting square")
+~~~notum
+@equation {
+    \begin{tikzcd}
+        A \arrow[r, "f"] \arrow[d, "g"'] & B \arrow[d, "h"] \\
+        C \arrow{r}[swap]{k} & D
+    \end{tikzcd}
+}
+~~~
+    }
+    @box {
+        @result()
+        @equation {
+            \begin{tikzcd}
+                A \arrow[r, "f"] \arrow[d, "g"'] & B \arrow[d, "h"] \\
+                C \arrow{r}[swap]{k} & D
+            \end{tikzcd}
+        }
+    }
+}
+
+A command that changes style affects the rest of its group or cell. A grouped accent,
+alphabet, box or brace takes one operand. Put limits immediately after an operator.
+**`\overset`** and **`\underset`** take the annotation then the base. **`\prescript`** takes upper
+and lower scripts then the base. Extensible arrows take an optional lower label in brackets
+and an upper label in braces.
+
+@pagebreak
+# Reserved mathematical names {#builtins}
+
+These case-sensitive words follow a backslash. They cannot be redefined. Each requires its
+own operands and context. Punctuation controls and diagram-local commands are separate.
+
+@table(style: reserved) {
+    Initial | Reserved control words
+    **A** | acute, aleph, Alpha, alpha, amalg, angle, approx, arccos, arcsin, arctan, arg, ast, asymp, atop
+    **B** | backsimeq, backslash, bar, because, begin, Beta, beta, beth, bf, Big, big, bigcap, bigcirc, bigcup, Bigg, bigg, Biggl, biggl, Biggr, biggr, Bigl, bigl, bigodot, bigoplus, bigotimes, Bigr, bigr, bigsqcup, bigtriangledown, bigtriangleup, biguplus, bigvee, bigwedge, binom, bm, bmod, boldsymbol, bot, bowtie, Box, boxed, boxminus, boxplus, boxtimes, bra, braket, breve, bullet
+    **C** | cal, cap, cdot, cdotp, cdots, cfrac, check, checkmark, Chi, chi, choose, circ, colon, coloneq, coloneqq, cong, coprod, cos, cosh, cot, coth, cr, csc, cup, curvearrowleft, curvearrowright
+    **D** | dag, dagger, daleth, dashv, dbinom, ddag, ddagger, dddot, ddot, ddots, deg, Delta, delta, det, dfrac, diamond, digamma, dim, displaylimits, displaystyle, div, dot, Doteq, doteq, doteqdot, dots, dotsb, dotsc, dotsm, dotso, downarrow
+    **E–F** | ell, emptyset, end, Epsilon, epsilon, eqcolon, eqqcolon, equiv, Eta, eta, exists, exp, flat, forall, frac
+    **G–K** | Gamma, gamma, gcd, ge, geq, geqslant, gets, gg, gimel, grave, gtrsim, hat, hbar, hdots, hline, hom, hookleftarrow, hookrightarrow, hspace, iff, iiiint, iiint, iint, Im, imath, impliedby, implies, in, inf, infty, int, Iota, iota, it, jmath, Kappa, kappa, ker, ket
+    **L** | Lambda, lambda, land, langle, lbrace, lbrack, lceil, ldotp, ldots, le, leadsto, left, Leftarrow, leftarrow, Leftrightarrow, leftrightarrow, leftrightharpoons, leq, leqslant, lesssim, lfloor, lg, lim, liminf, limits, limsup, ll, llangle, llbracket, ln, lnot, log, Longleftarrow, longleftarrow, Longleftrightarrow, longleftrightarrow, longmapsto, Longrightarrow, longrightarrow, lor, lVert, lvert
+    **M** | makebox, mapsto, mathbb, mathbf, mathbfcal, mathbfscr, mathcal, mathfrak, mathit, mathop, mathrm, mathscr, mathsf, mathtt, max, mbox, medspace, mid, middle, min, mod, models, mp, Mu, mu, multimap
+    **N** | nabla, natural, ncong, ne, nearrow, neg, negthinspace, neq, nequiv, nexists, ngeq, ngtr, ni, nLeftarrow, nleftarrow, nLeftrightarrow, nleftrightarrow, nleq, nless, nmid, nolimits, nonumber, normalfont, not, notag, notin, nparallel, nprec, nRightarrow, nrightarrow, nsim, nsimeq, nsubseteq, nsucc, nsupseteq, Nu, nu, nvdash, nwarrow
+    **O–P** | odot, oiiint, oint, Omega, omega, Omicron, omicron, ominus, ooint, operatorname, oplus, oslash, otimes, over, overbrace, overleftarrow, overleftrightarrow, overline, overrightarrow, overset, owns, P, parallel, partial, perp, Phi, phi, Pi, pi, pm, pmb, pmod, Pr, prec, preccurlyeq, preceq, prescript, prime, prod, propto, Psi, psi
+    **Q–R** | qquad, quad, rangle, rbrace, rbrack, rceil, Re, rfloor, Rho, rho, right, Rightarrow, rightarrow, rightleftharpoons, rightsquigarrow, rm, rrangle, rrbracket, rVert, rvert
+    **S** | S, scriptscriptstyle, scriptsize, scriptstyle, searrow, sec, setminus, sf, sharp, sideset, Sigma, sigma, sim, simeq, sin, sinh, slash, smallsetminus, sqcap, sqcup, sqrt, sqsubset, sqsubseteq, sqsupset, sqsupseteq, square, stackrel, star, subset, subseteq, subsetneq, substack, succ, succcurlyeq, succeq, sum, sup, supset, supseteq, supsetneq, surd, swarrow
+    **T** | tag, tan, tanh, Tau, tau, tbinom, text, textbf, textit, textnormal, textrm, textsf, textstyle, texttt, textup, tfrac, therefore, Theta, theta, thickspace, thinspace, tilde, times, tiny, to, top, triangle, triangleleft, triangleq, triangleright, tt
+    **U** | underbrace, underline, underset, upAlpha, upalpha, uparrow, upBeta, upbeta, upChi, upchi, upDelta, updelta, updownarrow, upEpsilon, upepsilon, upEta, upeta, upGamma, upgamma, upIota, upiota, upKappa, upkappa, upLambda, uplambda, uplus, upMu, upmu, upNu, upnu, upOmega, upomega, upOmicron, upomicron, upPhi, upphi, upPi, uppi, upPsi, uppsi, upRho, uprho, upSigma, upsigma, Upsilon, upsilon, upTau, uptau, upTheta, uptheta, upUpsilon, upupsilon, upvarepsilon, upvarkappa, upvarphi, upvarpi, upvarrho, upvarsigma, upvartheta, upXi, upxi, upZeta, upzeta
+    **V–Z** | varepsilon, varkappa, varnothing, varphi, varpi, varrho, varsigma, vartheta, vdash, vdots, vec, vee, Vert, vert, vline, wedge, widehat, widetilde, wp, wr, Xi, xi, xleftarrow, xrightarrow, Zeta, zeta
+}
+
+@row(gap: 7mm) {
+    @box(width: 52%) {
+        @source("Case matters")
+~~~notum
+$\Delta t$ and $\delta t$
+~~~
+    }
+    @box {
+        @result()
+        $\Delta t$ and $\delta t$
+    }
+}
+
+@pagebreak
+# Local mathematical notation {#notation}
+
+@table(style: grammar) {
+    Rule | Production
+    **notation** | "@math" ( args or "{" definition { definition } "}" )
+    **definition** | "@use" args or "@define" args replacement or "@define" letters "(" [ name { "," name } ] ")" replacement or "\newcommand" "{" backslash letters "}" [ "[" digit "]" ] replacement
+    **replacement** | "{" *nonempty balanced mathematical replacement* "}"
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **@math** | — | shorthand: Switch
+    **@math.define** | name!: String | args: Integer[0..9] = 0
+    **@math.use** | library!: "probability" / "statistics" / "algebra" / "calculus" / "vectors" / "sets" / "optimization" | —
+}
+
+Names contain 1 to 64 ASCII letters. Each call takes the declared number of braced arguments.
+Use **`#1`** through **`#9`** for positional operands or **`${x}`** for a named operand. A replacement
+can use only declared parameters. Expand arguments before substituting. No defaults,
+recursive expansion or literal dollar signs are allowed in a replacement.
+
+Definitions apply forward to the end of the enclosing scope. Columns and boxes can shadow
+outer names. Importing a library has the same effect as declaring its members. A duplicate
+in the same scope or an attempt to redefine a reserved name rejects the declaration block.
+
+**Library exports.** A suffix gives the argument count. An unsuffixed name takes no arguments.
+
+@table(style: libraries) {
+    Library | Control words
+    **probability** | E, Prob, given
+    **statistics** | Var, Cov, Corr, mean/1
+    **algebra** | R, C, N, Z, Q, norm/1, abs/1, Tr, inner/2
+    **calculus** | dd, deriv/2, pderiv/2
+    **vectors** | bu, bv, bw, bx, by, bz, vect/1, matr/1, transpose/1
+    **sets** | powerset/1, card/1, setof/2
+    **optimization** | prox, dom, epi, conv, aff
+}
+
+@row(gap: 7mm) {
+    @box(width: 58%) {
+        @source("Import and define")
+~~~notum
+@math {
+    @use("probability")
+    @use("statistics")
+    @define ratio(x, y) { \frac{${x}}{${y}} }
+}
+@equation { \Var(X) = \E[X^2] - \E[X]^2 }
+@equation { \ratio{3}{4} = 0.75 }
+~~~
+    }
+    @box {
+        @result()
+        @math {
+            @use("probability")
+            @use("statistics")
+            @define ratio(x, y) { \frac{${x}}{${y}} }
+        }
+        @equation { \Var(X) = \E[X^2] - \E[X]^2 }
+        @equation { \ratio{3}{4} = 0.75 }
+    }
+}
+
+A manuscript starts with no user definitions and shorthand enabled. **`@math(shorthand: off)`**
+disables shorthand in the current scope until re-enabled. Explicit definitions, imports,
+reserved commands and conventional operators remain available.
+
+@pagebreak
+# Mathematical shorthand and operators {#shorthand}
+
+**Shorthand.** A matching explicit definition or import takes precedence. Omit the initial
+backslash when reading the following name patterns. Exclude any reserved control word.
+
+@table(style: lookup) {
+    Pattern | Meaning
+    **C, E, N, P, Q, R, Z** | Corresponding blackboard capital
+    **c or cal + capital** | Calligraphic capital
+    **bb or mb + capital** | Blackboard capital
+    **b + capital** | Bold upright capital
+    **bf + letter** | Bold upright letter
+    **bu, bv, bw, bx, by, bz** | Bold italic coordinate
+    **frak + capital** | Fraktur capital
+}
+
+**Aliases.** The additional names *`real`*, *`Real`* and *`Reals`* denote blackboard R. Naturals, Integers,
+Complex, Prob and IE denote blackboard N, Z, C, P and E respectively. The commands wt and
+wh denote wide tilde and wide hat. The arrows ra, la and lra point right, left and both ways.
+Ra, La and Lra are their double forms. The name iso denotes congruence.
+
+**Conventional operators.** These names may be overridden. The two extrema take movable
+limits. The following operator names require no arguments.
+
+@table(style: lookup) {
+    Group | Operator names
+    **Extrema** | argmin, argmax
+    **Linear algebra** | diag, rank, rk, Tr, tr, trace, span, nullity
+    **Geometry and analysis** | sgn, sign, dist, diam, supp, codim, grad, curl, divergence
+    **Algebra** | id, Id, Ker, Hom, Aut, End, Ext, Tor, Pic, Spec, Gal, Der, lcm
+    **Groups** | GL, SL, SO, SU, PGL
+    **Statistics** | Var, Cov, Corr, KL
+    **Functions** | sech, csch, arccot, arcsec, arccsc
+}
+
+**Operands.** A single braced operand follows abs, norm, paren, pqty, set, brace, Bqty, bracks, bqty, floor
+or ceil. The two names qty and quantity accept a matched pair of parentheses, brackets,
+braces or vertical bars. Inner products use **`\inner{u}{v}`** or **`\inprod{u}{v}`**. The commands
+deriv and dv take the differentiated expression and variable. The corresponding partial forms
+are pderiv and pdv. The differential aliases are diff, dd and ud.
+
+The names tsum, tprod, dsum and dprod select text or display sums and products. The aliases
+eps and veps select epsilon variants. The names eqdef and defeq denote definition by equality.
+The style names mrm, bold, matr and vect take one group.
+
+@row(gap: 7mm) {
+    @box(width: 59%) {
+        @source("With and without shorthand")
+~~~notum
+@equation {
+  \argmin_{\bx \in \R^n} \norm{A\bx - \bbB}^2
+}
+@math(shorthand: off)
+@equation {
+  \argmin_{x \in \mathbb{R}} \abs{x}
+}
+~~~
+    }
+    @box {
+        @result()
+        @equation { \argmin_{\bx \in \R^n} \norm{A\bx - \bbB}^2 }
+        @math(shorthand: off)
+        @equation { \argmin_{x \in \mathbb{R}} \abs{x} }
+    }
+}
+
+@pagebreak(header: "NOTUM     /     Conformance")
+# Files, bounds and rejection {#limits}
+
+**Files.** Resolve every path relative to the root manuscript directory, including paths written
+inside fragments. Reject absolute paths, parent traversal, symlinks in referenced paths and
+include cycles. A literal **`@include("part.notum")`** occupies a line at a block boundary outside
+generated content. Its contents share the surrounding numbering, declarations and references.
+
+Use local **`.bib`**, **`.csv`** and **`.notum`** files. A figure accepts PNG or restricted SVG with the
+corresponding lowercase extension or no extension, or a base64 data URI for either type.
+SVG requires the SVG namespace and numeric dimensions. External references, scripting,
+CSS and transforms are excluded. Reading a manuscript never initiates network access.
+
+**Limits.** KiB and MiB denote powers of 1024. Limits apply independently and also to
+expanded material. Counts are per manuscript unless the row names a smaller scope.
+
+@table(style: lookup) {
+    Resource | Maximum
+    **Source and includes** | 16 MiB source, 128 includes, depth 16, 256 MiB cumulative input
+    **Structure** | 32768 blocks, 262144 nodes, 256 nested braces
+    **Ordinary command** | 32 named fields, 64 bytes per name, 16 KiB per value
+    **Code block** | 256 KiB after decoding
+    **Expansion** | 262144 source pieces, 16 MiB output
+    **Program** | 65536 steps, 48 levels, 128 MiB work, 16 active component calls
+    **Declarations** | 256 visible components, 256 styles or templates or masters combined
+    **Expression** | 64 KiB, 1024 nodes, depth 32, 32768 steps, 32 call arguments
+    **Value** | 4096 entries per collection, 64 KiB per string
+    **Styles** | 16 KiB per rule, 64 KiB per theme or combined style list
+    **Tables and citations** | 256 columns per table, 65536 logical slots, 65536 citation keys
+    **Bibliography and data** | 4 MiB per bibliography file, 1 MiB per dataset
+    **Chart data** | 4096 records, 64 unique headers, 128 bytes per nonempty cell
+    **Images** | 12 MiB and 16777216 pixels per PNG, 1 MiB per SVG
+    **Graphics** | 64 graphs, 64 chart series, 64 drawings and plots together
+    **Graph** | 128 nodes, 256 edges, 16 groups
+    **Drawing or plot** | 64 KiB per body, 256 KiB for high detail drawings
+    **Drawing** | 1024 commands, 256 labels of 512 bytes, 32768 path elements, 1 MiB output
+    **High detail** | 4096 commands, 65536 path elements, same label and vector limits
+    **Plot** | 64 commands, 65536 samples and path segments
+    **Plot expression** | 1024 bytes, 128 operations, depth 32
+    **Formula** | 64 KiB, depth 64, 32 expansion levels, 4096 substitutions
+    **Notation** | 512 active definitions, 4096 bytes per replacement, 1 MiB of maths
+    **Notation expansion** | 1 MiB work per formula, 16 MiB across the manuscript
+}
+
+Exceeding any limit is an error. A warning alone does not invalidate a manuscript.
+
+@row(gap: 7mm) {
+    @box {
+        @invalid("Missing parent")
+~~~invalid
+## Results
+~~~
+    }
+    @box {
+        @note("CORRECTION")
+~~~notum
+# Study
+## Results
+~~~
+    }
+}

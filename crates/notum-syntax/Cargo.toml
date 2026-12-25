@@ -1,0 +1,9 @@
+[package]
+name = "notum-syntax"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+notum-diagnostics.workspace = true
+notum-schema.workspace = true

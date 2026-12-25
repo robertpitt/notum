@@ -1,0 +1,256 @@
+//! Analyse a revision without loading fonts, paginating or starting a renderer.
+#![forbid(unsafe_code)]
+use notum_diagnostics::{Diagnostic, FileId, SourceMap, Span};
+use notum_syntax::Tree;
+use std::ops::Range;
+mod context;
+mod lint;
+mod math;
+mod styles;
+mod symbols;
+mod validate;
+pub use context::context;
+mod program;
+mod project;
+pub use project::analyze_project;
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub enum SymbolKind {
+    Label,
+    Citation,
+    Dataset,
+    Column,
+    Math,
+    Node,
+    Point,
+    Group,
+    Style,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct Symbol {
+    pub name: String,
+    pub kind: SymbolKind,
+    pub span: Span,
+    pub scope: Option<Span>,
+    pub owner: Option<String>,
+}
+
+#[derive(Debug, Default)]
+pub struct Analysis {
+    pub files: SourceMap,
+    pub trees: Vec<Tree>,
+    pub symbols: Vec<Symbol>,
+    pub references: Vec<Reference>,
+    pub diagnostics: Vec<Diagnostic>,
+    /// Visual settings on the expanded commands, mapped to authored spans.
+    settings: Vec<(Span, String)>,
+    headings: Vec<(usize, String, String)>,
+}
+
+impl Analysis {
+    /// Authored Markdown headings in this file, excluding literal examples.
+    pub fn markdown_headings(&self, file: FileId) -> impl Iterator<Item = (usize, &str, &str)> {
+        let tree = self.trees.get(file.0);
+        let src = self.files.source(file).unwrap_or_default();
+        self.headings
+            .iter()
+            .filter(move |_| file == FileId(0))
+            .map(|(at, name, title)| (*at, name.as_str(), title.as_str()))
+            .chain(src.lines().filter_map(move |row| {
+                let line = row.trim_start_matches([' ', '\t']);
+                let (name, title) = notum_program::heading(line)?;
+                let at = line.as_ptr() as usize - src.as_ptr() as usize;
+                let token = tree?.token_at(at)?;
+                (token.mode == notum_syntax::Mode::Document
+                    && token.kind == notum_syntax::TokenKind::Text
+                    && token.span.start == at)
+                    .then_some((at, &name[1..], title))
+            }))
+    }
+
+    pub fn visible(&self, file: FileId, offset: usize) -> impl Iterator<Item = &Symbol> {
+        self.symbols.iter().filter(move |s| {
+            s.scope.as_ref().is_none_or(|scope| {
+                scope.file == file && scope.range.start <= offset && offset <= scope.range.end
+            })
+        })
+    }
+}
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct Reference {
+    pub kind: SymbolKind,
+    pub name: String,
+    pub span: Span,
+    pub target: Option<Span>,
+    scope: Option<Span>,
+    owner: Option<String>,
+}
+
+impl Reference {
+    fn new(
+        kind: SymbolKind,
+        src: &str,
+        file: FileId,
+        r: Range<usize>,
+        scope: Option<Span>,
+        owner: Option<String>,
+    ) -> Self {
+        Self {
+            kind,
+            name: src[r.clone()].into(),
+            span: file.span(r),
+            scope,
+            owner,
+            target: None,
+        }
+    }
+}
+
+impl Analysis {
+    pub fn definition_at(&self, file: FileId, offset: usize) -> Option<&Span> {
+        self.references
+            .iter()
+            .find(|r| r.span.file == file && r.span.range.contains(&offset))?
+            .target
+            .as_ref()
+    }
+    fn finish(&mut self) {
+        for file in self.files.ids() {
+            let tree = &self.trees[file.0];
+            let src = self.files.source(file).unwrap();
+            self.diagnostics.extend(
+                tree.diagnostics
+                    .iter()
+                    .take(128usize.saturating_sub(self.diagnostics.len()))
+                    .cloned(),
+            );
+            styles::collect_settings(file, src, tree, &mut self.settings);
+            symbols::collect(
+                tree,
+                src,
+                file,
+                &mut self.symbols,
+                &mut self.references,
+                &mut self.diagnostics,
+            );
+            validate::check(file, src, tree, &mut self.diagnostics, &mut self.references);
+        }
+        symbols::resolve(self);
+        self.diagnostics.truncate(128);
+        self.diagnostics
+            .sort_by_key(|d| (d.primary.file, d.primary.range.start));
+    }
+    fn strict_error(&mut self, file: FileId, range: Range<usize>, message: String) {
+        let tree = &self.trees[file.0];
+        let command = tree.command_at(range.start);
+        let duplicate = self.diagnostics.iter().any(|d| {
+            if d.primary.file != file {
+                return false;
+            }
+            let r = &d.primary.range;
+            (r.end >= range.start && r.start <= range.end)
+                || command.is_some_and(|c| {
+                    let end = c.body.as_ref().map_or(c.span.end, |b| b.start);
+                    range.start <= c.name.end
+                        && ((c.span.start..=end).contains(&r.start)
+                            || (matches!(d.code, "F0502" | "F0503") && c.span.contains(&r.start)))
+                })
+        });
+        if !duplicate && self.diagnostics.len() < 128 {
+            self.diagnostics
+                .push(Diagnostic::error("F0501", file, range, message));
+        }
+        self.diagnostics
+            .sort_by_key(|d| (d.primary.file, d.primary.range.start));
+    }
+}
+
+/// Use the file's grammar for diagnostics. Only Notum manuscripts can
+/// include other manuscripts or receive Notum-specific lint suggestions.
+pub fn inspect(
+    source: &str,
+    base: &std::path::Path,
+    kind: notum_assets::SourceKind,
+    lint: bool,
+) -> Analysis {
+    if kind == notum_assets::SourceKind::Markdown {
+        return analyze_markdown(source);
+    }
+    let mut result = analyze_project(source, base);
+    if lint {
+        let warnings = result.lint();
+        result.diagnostics.extend(warnings);
+        result
+            .diagnostics
+            .sort_by_key(|d| (d.primary.file, d.primary.range.start));
+    }
+    result
+}
+
+/// Inspect standalone Markdown without interpreting commands or reading files.
+pub fn analyze_markdown(source: &str) -> Analysis {
+    let mut result = Analysis::default();
+    let file = result.files.add("main.md", source);
+    result.trees.push(Tree::default());
+    match notum_parser::parse_markdown(source) {
+        Ok(doc) => {
+            for block in doc.paper.blocks {
+                if matches!(
+                    block.kind.as_str(),
+                    "title" | "section" | "subsection" | "subsubsection"
+                ) {
+                    result
+                        .headings
+                        .push((block.span.start, block.kind, block.text));
+                }
+            }
+        }
+        Err(e) => result
+            .diagnostics
+            .push(Diagnostic::error("F0501", file, e.span, e.message)),
+    }
+    result
+}
+
+/// Inspect unsaved text without reading any project dependencies.
+pub fn analyze(source: &str) -> Analysis {
+    let mut result = Analysis::default();
+    let id = result.files.add("main.notum", source);
+    if source.len() > notum_assets::MAX_SOURCE {
+        result.trees.push(Tree::default());
+        result.diagnostics.push(Diagnostic::error(
+            "F0603",
+            id,
+            0..0,
+            "manuscript exceeds 16 MiB",
+        ));
+        return result;
+    }
+    if notum_parser::uses_program(source) {
+        result.trees.push(notum_syntax::parse(id, source));
+        result.program(source, |range| id.span(range));
+        return result;
+    }
+    let (tree, parsed) = notum_parser::parse_with_syntax(id, source);
+    result.trees.push(tree);
+    result.finish();
+    symbols::link_math(&mut result);
+    if let Err(err) = parsed {
+        math::recover(id, source, &result.trees[id.0], &mut result.diagnostics);
+        result.strict_error(id, err.span, err.message);
+    }
+    result
+}
+
+/// Extract a root byte position from the compiler's one-based line prefix.
+/// A diagnostic without a known source location returns `None`.
+pub fn compiler_location<'a>(files: &SourceMap, message: &'a str) -> Option<(usize, &'a str)> {
+    use notum_diagnostics::{Encoding, Position};
+    let (number, reason) = message.strip_prefix("line ")?.split_once(": ")?;
+    let line = number.parse::<usize>().ok()?.checked_sub(1)?;
+    let text = files.line(FileId(0), line)?;
+    let column = text.len() - text.trim_start().len();
+    let at = files.offset(FileId(0), Position { line, column }, Encoding::Utf8)?;
+    Some((at, reason))
+}

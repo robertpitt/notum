@@ -1,0 +1,23 @@
+[package]
+name = "notum-math"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+notum-math-syntax.workspace = true
+notum-math-expand.workspace = true
+notum-fonts.workspace = true
+notum-page.workspace = true
+ttf-parser.workspace = true
+roxmltree.workspace = true
+
+[dev-dependencies]
+notum-plots = { path = "../notum-plots" }
+sha2.workspace = true
+notum-parser.workspace = true
+resvg.workspace = true
+
+[[bench]]
+name = "expressions"
+harness = false

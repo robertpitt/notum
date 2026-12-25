@@ -1,0 +1,17 @@
+[package]
+name = "notum-session"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+notum-layout.workspace = true
+notum-svg = { path = "../notum-svg" }
+
+[[bench]]
+name = "edit"
+harness = false
+
+[[bench]]
+name = "reflow"
+harness = false

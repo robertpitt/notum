@@ -1,0 +1,12 @@
+[package]
+name = "notum-assets"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.23"
+roxmltree.workspace = true
+tiny-skia = "0.12"
+ttf-parser.workspace = true
+notum-fonts.workspace = true

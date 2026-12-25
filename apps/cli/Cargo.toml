@@ -1,0 +1,30 @@
+[package]
+name = "notum-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "notum"
+path = "src/main.rs"
+
+[dependencies]
+notum-analysis.workspace = true
+notum-diagnostics.workspace = true
+unicode-width = "0.2"
+notum-svg.workspace = true
+notum-fonts.workspace = true
+notum-assets.workspace = true
+notum-math-expand.workspace = true
+notum-html.workspace = true
+notum-pdf.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+resvg.workspace = true
+roxmltree.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "0.38.44", features = ["fs"] }

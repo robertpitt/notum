@@ -1,0 +1,398 @@
+@title { Dinner for four }
+@author { Ada Vale }
+@outline(sections)
+
+# Preparation {#prep}
+
+- Prepare the vegetables.
+  1. Wash the carrots.
+  2. Slice them into rounds
+     about a centimetre thick.
+- Rinse the rice.
+
+## Timing
+
+Steam the rice@footnote{Use a tight lid.} for **12 minutes**.
+
+| Task | Minutes |
+| --- | ---: |
+| Rinse | 2 |
+| **Steam** | **12** |
+
+Allow $5 to $10 for ingredients. See [#prep], [timing](#timing) and the [kitchen notes](https://example.org/notes).
+
+// ---
+```rust
+if ready {
+    // The example deliberately stops here.
+```
+
+// ---
+@columns(1, gap: 6mm) {
+    @paragraph(size: 28pt, face: italic) { The first course }
+    One full-width description.
+
+    @pagebreak(columns: 2)
+    @paragraph(size: 20pt, face: bold, span: all) { Service notes }
+    Prepare the rice first.
+
+    Dress the salad last.
+}
+
+// ---
+@section(id: "protocol") { Protocol }
+See @ref("timing") and the @link("https://example.org/notes#clock") { clock notes }.
+
+@subsection(id: "timing") { Timing }
+@list(ordered) {
+    Record the **first** ticket.
+    // This instruction is still under review.
+    Compare the time with @ref("protocol").
+}
+
+@list {
+    A clock
+    A printout labelled \$5
+}
+
+Write @literal { @ref("timing") } to show the command itself.
+@code {
+if ready {
+    print("@ref * $ [@ticket] ~")
+}
+}
+
+// ---
+@page(A4, template: article-v1, margin: 20mm, grid: 12.6pt, header: "Lab notes", hyphenate: en-us)
+@columns(2, gap: 6mm) {
+    @section(id: "times") { Waiting times }
+    The delay $d_i$ is measured in minutes. See @ref("tickets").
+    @footnote { The clock starts when the ticket is printed. }
+    @table(id: "tickets", caption: "Minutes per order", align: "left,right") {
+        Ticket | Delay
+        A | 3
+        B | 5
+    }
+    @equation(id: "system", tag: "A") {
+        \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}
+    }
+}
+
+// ---
+@table(rich: true, caption: "Trials", align: "left,left,right") {
+    Trial | @span(2) { Measurement }
+    @rows(2) { *First* } | $\bar{x}$ | **42**
+    $y^2$ | 23
+}
+
+// ---
+@let guests = 4
+@table(caption: "Dinner budget") {
+    | Item | Amount |
+    | --- | ---: |
+    | Guests | ${guests} |
+    | **Per guest** | $5 |
+}
+
+// ---
+@table(caption: "Amounts", widths: "40%,auto,24mm", align: "left,decimal,right", padding: 4pt, rules: grid, stripe: on, header: shaded) {
+    Item | Price | Count
+    Bolt | 0.95 | 24
+    Bit set | 12 | 1
+    Clamp | 4.5 | 3
+}
+
+// ---
+@row(gap: 6mm) {
+    @box(width: 60%) { An explanation in the wider box. }
+    @box { A shorter note. }
+}
+
+// ---
+Compare @ref("shapes") with the detail in @ref("square").
+@panel(id: "shapes", caption: "Two shapes") {
+    @box(id: "circle", caption: "Circle") { @draw { @circle((50,50), 23) } }
+    @box(id: "square", caption: "Square") { @draw { @rect((0,0),(100,80)) } }
+}
+
+// ---
+@style menu for page {
+    paper: A4, widths: [1fr, 2fr, 1fr], gap: 5mm, header: "Evening service",
+    regions: [[banner, banner, banner], [time, dish, drink]]
+}
+@style late extends menu { header: "Late service" }
+@page(style: menu)
+@columns(1) {
+    @grid(style: menu) {
+        @region(banner) { **First course** }
+        @region(time) { 17.40 }
+        @region(dish) { Garden leaves with radish and dill }
+        @region(drink) { Cucumber water }
+    }
+    @grid(columns: 3, gap: 5mm) {
+        @cell(span: 2) { Dinner for two }
+        @cell { 18.00 }
+    }
+    @pagebreak(style: late, footer: "${page} / ${pages}")
+    This paragraph starts in the narrow first column.
+    @columnbreak
+    This one starts in the wide middle column.
+}
+
+// ---
+@page(A4, margin: 22mm)
+@columns(2, widths: "36%,64%", gap: 7mm) {
+    Check the ticket.
+    @table(float: next, caption: "Bowls per tray") {
+        Table | Bowls
+        Window | 4
+        Garden | 4
+    }
+    This text continues in the first column.
+    @columnbreak
+    Check each tray against the ticket.
+    @margin { **Count** twice. }
+}
+
+// ---
+@chapter(id: "prep") { Preparation }
+@section(id: "rice") { Rice }
+@entry("Rice", target: "rice")
+@pagebreak
+@appendix(id: "times") { Timings }
+@entry("Rice", target: "times")
+@entry("Timings", target: "times")
+@index
+
+// ---
+@data(id: service) {
+    Time  | Orders | Served
+    18:00 | 15     | 12
+    18:30 | 22     | 16
+    19:00 | 27     | 21
+    19:30 | 23     | 25
+}
+@table(data: service, caption: "Half-hour totals")
+@chart(id: "fig:orders", data: service, width: 100%, height: 48mm,
+       caption: "Demand and output", alt: "Output catches up at half past seven.") {
+    @x("Time")
+    @bar("Orders", color: teal)
+    @line("Served", color: orange)
+    @reference(y: 20, label: "Target")
+}
+See @ref("fig:orders").
+
+// ---
+@graph(id: "fig:handoff", direction: right, routing: orthogonal,
+       caption: "Orders at the pass", alt: "Only checked plates leave the kitchen.") {
+    @group("Kitchen") {
+        Ticket -> Cook -> Check
+        @node(Check, shape: diamond, label: "Ready?", color: gold)
+    }
+    Check -> Serve [label: "Yes"]
+    Check -> Cook [label: "No"]
+    @node(Serve, shape: pill, color: blue)
+}
+Follow the handoff in @ref("fig:handoff").
+
+// ---
+@graph(layout: manual, caption: "Applying a function twice") {
+    @node(a, x: 0mm, y: 0mm) { $x$ }
+    @node(b, x: 32mm, y: 0mm) { $f(x)$ }
+    @node(c, x: 64mm, y: 0mm) { $f(f(x))$ }
+    a -> b [label: $f$] -> c [label: $f$]
+}
+
+// ---
+@data(id: routes) {
+    Source | Target
+    Till   | Kitchen
+    Till   | Bar
+    Bar    | Table
+    Kitchen | Table
+}
+@graph(data: routes, layout: layered, caption: "Order routes") {
+    @edge(from: "Source", to: "Target")
+}
+
+// ---
+@draw(id: "fig:wedge", caption: "A right triangle with a measured base.") {
+    @canvas(width: 200, height: 110)
+    @point(A, 20, 75)
+    @point(B, 180, 75)
+    @point(C, 180, 15)
+    @polygon(A, B, C, color: teal, fill: light-teal)
+    @dimension(A, B, offset: 12)
+    @label((116, 29), $c$)
+}
+
+// ---
+@draw {
+    @mesh("0,10 20,5 40,0;0,35 20,30 40,25", "teal #A8DADC", stroke: 0.4pt)
+    @path("M 0 40 Q 20 35 40 30 L 40 42 Z", fill: light-teal)
+    @label((60, 20), $x_i$, rotate: -45, color: teal)
+}
+
+// ---
+@page(custom, width: 76.2mm, height: 101.6mm, margin: 4mm)
+@draw(bleed: spread, alt: "A red wave on a cream field") {
+    @canvas(width: 432, height: 288)
+    @rect((0,0),(432,288), fill: "#FFF1D5", color: none)
+    @bezier((-10,190),(144,50),(288,260),(442,60), color: red, stroke: 12)
+}
+@paragraph(size: 36pt) { Wave }
+@pagebreak
+Back to the original width.
+
+// ---
+@plot(domain: -2*pi..2*pi, range: -2..2, height: 46mm,
+      caption: "A sine wave and its derivative.") {
+    @function(sin(x), color: teal)
+    @function(cos(x), color: orange, dash: dashed)
+    @point(0, 1)
+    @label(0, 1.5, $y=\cos(x)$)
+}
+
+// ---
+@plot(domain: -3..3, range: 0..1.2, caption: "Right tail beyond one") {
+    @area(exp(-x^2), domain: 1..3, color: light-teal)
+    @function(exp(-x^2), color: teal)
+    @guide(x: 1, color: orange, dash: dashed)
+    @guide(y: 0.5, color: blue, thickness: 0.6pt)
+}
+
+// ---
+@page(custom, width: 200mm, height: 280mm, margin: 18mm, grid: 12.6pt,
+      language: en, byline_face: italic, features: "liga=0,kern=1",
+      optical: on, headwords: auto, tab: "K", side_note: "Trial 08")
+@title { Kitchen Sync }
+@author { Mira Sen }
+@columns(2) {
+    “Ready” means the dishes can leave together.
+
+    @paragraph(lang: ar) { ابدأ بتحضير السلطة بعد 4 دقائق. }
+    @paragraph(lang: zh-Hans) { 四分钟后再开始准备沙拉。 }
+
+    **Attente** *Wait.* Time spent at the pass.
+
+    **Envoi** *Dispatch.* The moment the dishes leave.
+}
+
+// ---
+@let guests: int = 12
+@fn scale(grams: number) = grams * guests / 4
+@let shopping = [{name: "Rice", grams: 320}, {name: "Peas", grams: 160}]
+
+@style note { size: 11pt, color: "#196B65", space_after: 4pt }
+@style lead extends note { face: bold, keep_next: on }
+@template lab extends article-v1 { margin: 18mm, paragraph: note }
+@template menu extends lab { footer: "Kitchen   /   {page} of {pages}" }
+@page(A4, template: menu)
+
+@define ingredient(name: string) {
+    @paragraph(style: lead) { ${name} }
+    @content
+}
+@for item in shopping {
+    @ingredient(item.name) {
+        @paragraph { ${scale(item.grams)} g for ${guests} guests }
+    }
+}
+@if guests > 4 {
+    @paragraph(face: italic) { Split the batch between pans. }
+} @else {
+    @paragraph { Use one pan. }
+}
+
+// ---
+@let accent = "#174A70"
+@theme(default) {
+    page { margin: 25mm }
+    paragraph {
+        size: 11pt
+        leading: 14pt
+    }
+    section { color: accent }
+    table {
+        header { face: bold, fill: light-gray }
+        cell { padding: 4pt }
+    }
+    graph {
+        node { shape: rounded, fill: white }
+        edge { color: gray, stroke: 0.6pt }
+    }
+    draw { stroke: 0.6pt }
+}
+
+# Findings
+
+The section heading uses the accent colour. This paragraph uses 11 pt type.
+
+// ---
+@style(highlight) { color: red }
+@style(construction) { color: gray, dash: dashed }
+@style(faint) { opacity: 0.4 }
+
+@paragraph(style: highlight) { Follow the red arrow. }
+
+@draw {
+    @point(A, 0, 0)
+    @point(B, 80, 0)
+    @point(C, 80, 50)
+    @with(style: construction) {
+        @line(A, B)
+        @line(B, C, style: faint)
+    }
+    @arrow(A, C, style: [construction, highlight], dash: solid)
+}
+
+// ---
+@style body { size: 11pt }
+@style report for page {
+    paper: A4, margin: 18mm, paragraph: body,
+    widths: [1fr, 2fr], gap: 6mm, footer: "${page} / ${pages}"
+}
+@page(style: report, features: {liga: true, kern: true})
+@with(size: 12pt, color: "#196B65") {
+    The dinner menu.
+
+    @paragraph(face: bold) { Served at six. }
+}
+@columns(style: report) {
+    First course.
+    @columnbreak
+    Main course.
+}
+A full-width conclusion.
+
+// ---
+@math {
+    @define("E") { \mathbb{E} }
+    @define("R") { \mathbb{R} }
+    @define("bx") { \mathbf{x} }
+    @define("norm", args: 1) { \left\lVert #1 \right\rVert }
+    \newcommand{\inner}[2]{\left\langle #1,#2 \right\rangle}
+}
+
+Let $\bx \in \R^n$ be a random vector.
+@equation(id: "moment") {
+    \E[\norm{\bx}^2] = \E[\inner{\bx}{\bx}] \tag{M}
+}
+See @ref("moment").
+
+// ---
+@math {
+    @define ratio(x, y) { \frac{${x}}{${y}} }
+}
+@equation { \ratio{3}{4} = 0.75 }
+
+// ---
+@math {
+    @use("probability")
+    @use("statistics")
+    @use("algebra")
+    @use("calculus")
+}
+@equation { \Var(X) = \E[X^2] - \E[X]^2 }
+@equation { \inner{v}{v} = \norm{v}^2 }
+@equation { \deriv{f}{x} = 2x }

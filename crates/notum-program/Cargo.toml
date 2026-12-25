@@ -1,0 +1,11 @@
+[package]
+name = "notum-program"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+notum-expr.workspace = true
+notum-schema.workspace = true
+notum-syntax.workspace = true
+notum-diagnostics.workspace = true

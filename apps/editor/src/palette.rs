@@ -1,0 +1,327 @@
+//! The input belongs to the overlay, independent of the manuscript selection.
+use super::*;
+use gpui_kit::component::input::{Input, InputState};
+use notum_analysis::SymbolKind;
+use notum_diagnostics::Span;
+use notum_ide::{Expansion, navigation};
+use review::ROOT;
+
+#[derive(Clone)]
+enum Choice {
+    Run(Cmd),
+    Go(Span),
+    Reference(String),
+    Issue(usize),
+    Fix(usize, usize),
+}
+pub(super) struct Palette {
+    pub(super) input: Entity<InputState>,
+    scroll: ScrollHandle,
+    panel: Panel,
+    items: Vec<(String, Choice)>,
+    current: usize,
+    _input: Subscription,
+}
+
+impl Workspace {
+    pub(super) fn show_palette(
+        &mut self,
+        panel: Panel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (hint, initial) = match panel {
+            Panel::All => (
+                "Search commands, headings or source    ·    > commands only",
+                "",
+            ),
+            Panel::Line => ("Line and column", ":"),
+            Panel::Outline => ("Find a heading, caption, label or :line:column", ""),
+            Panel::Insert => ("Insert a block, citation or reference", ""),
+            Panel::Problems => ("Search problems and quick fixes", ""),
+            Panel::Export => ("Choose an output format", ""),
+            Panel::Tools => ("Find, navigate or change text size", ""),
+        };
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(hint)
+                .default_value(initial)
+        });
+        if !initial.is_empty() {
+            input.update(cx, |i, cx| i.set_selected_range(1..1, cx));
+        }
+        let on_input = cx.subscribe(&input, |app, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                app.refresh_palette(cx);
+            }
+        });
+        cx.focus_view(&input, window);
+        self.palette = Some(Palette {
+            input,
+            panel,
+            items: vec![],
+            current: 0,
+            scroll: ScrollHandle::new(),
+            _input: on_input,
+        });
+        self.refresh_palette(cx);
+    }
+
+    pub(super) fn hide_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.palette = None;
+        if self.mode == Mode::Read {
+            self.focus.focus(window, cx);
+        } else {
+            cx.focus_view(&self.editor, window);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn refresh_palette(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = &mut self.palette else {
+            return;
+        };
+        let query = p.input.read(cx).value().trim().to_lowercase();
+        let q = query.trim_start_matches('>').trim_start();
+        p.items.clear();
+        p.current = 0;
+        p.scroll.scroll_to_item(0);
+        cx.notify();
+        if let Some(at) = q.strip_prefix(':') {
+            if let Some(r) = &self.review
+                && let Some((span, label)) = navigation::destination(&r.analysis, at)
+            {
+                p.items.push((label, Choice::Go(span)));
+            }
+            return;
+        }
+        for (label, cmd) in commands::list(p.panel) {
+            if label.to_lowercase().contains(q) {
+                p.items.push((label, Choice::Run(cmd)));
+            }
+        }
+        let Some(review) = &self.review else {
+            return;
+        };
+        let analysis = &review.analysis;
+        match p.panel {
+            Panel::Problems => {
+                let list = &analysis.diagnostics;
+                let first = self.problem_index.filter(|&i| i < list.len()).unwrap_or(0);
+                for i in (first..list.len()).chain(0..first) {
+                    let d = &list[i];
+                    let label = format!("{:?}    {}    {}", d.severity, d.code, d.message);
+                    if !label.to_lowercase().contains(q) {
+                        continue;
+                    }
+                    p.items.push((label, Choice::Issue(i)));
+                    for (j, fix) in d.fixes.iter().enumerate() {
+                        if fix.span.file == ROOT {
+                            let text = if fix.replacement.is_empty() {
+                                "Delete".to_owned()
+                            } else {
+                                navigation::excerpt(&fix.replacement)
+                            };
+                            p.items
+                                .push((format!("    Quick fix    {text}"), Choice::Fix(i, j)));
+                        }
+                    }
+                }
+            }
+            Panel::Insert => {
+                for symbol in &analysis.symbols {
+                    let name = &symbol.name;
+                    let (label, text) = match symbol.kind {
+                        SymbolKind::Label => ("Cross-reference", format!("@ref(\"{name}\")")),
+                        SymbolKind::Citation => ("Citation", format!("[@{name}]")),
+                        _ => continue,
+                    };
+                    let label = format!("{label}    {name}");
+                    if label.to_lowercase().contains(q) {
+                        p.items.push((label, Choice::Reference(text)));
+                    }
+                }
+            }
+            Panel::All | Panel::Outline if !query.starts_with('>') => {
+                for item in &review.outline {
+                    if (!q.is_empty() || item.heading) && item.search.contains(q) {
+                        p.items.push((
+                            format!("{}    {}", item.location, item.label),
+                            Choice::Go(item.target.clone()),
+                        ));
+                    }
+                }
+                if !q.is_empty() && p.panel == Panel::All {
+                    for (i, (start, _)) in review
+                        .lines
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, (_, line))| line.contains(q))
+                        .take(80)
+                    {
+                        let line =
+                            navigation::excerpt(analysis.files.line(ROOT, i).unwrap_or_default());
+                        p.items.push((
+                            format!("{}    {line}", i + 1),
+                            Choice::Go(ROOT.span(*start..*start)),
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn choose(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
+        let Some((_, choice)) = self
+            .palette
+            .as_ref()
+            .and_then(|p| p.items.get(index))
+            .cloned()
+        else {
+            return;
+        };
+        self.hide_palette(w, cx);
+        match choice {
+            Choice::Run(cmd) => self.run(&cmd, w, cx),
+            Choice::Go(span) => self.reveal(span, w, cx),
+            Choice::Issue(i) => self.inspect(i, w, cx),
+            Choice::Fix(i, j) => self.fix(i, j, w, cx),
+            Choice::Reference(text) => {
+                let range = self.editor.read(cx).selected_range();
+                let end = text.len();
+                self.apply_expansion(
+                    range,
+                    Expansion {
+                        text,
+                        stops: std::iter::once(end..end).collect(),
+                    },
+                    w,
+                    cx,
+                );
+            }
+        }
+    }
+
+    pub(super) fn handle_key(
+        &mut self,
+        e: &KeystrokeEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = e.keystroke.key.as_str();
+        if let Some(p) = &mut self.palette {
+            let n = p.items.len().max(1);
+            let i = p.current;
+            match key {
+                "escape" => self.hide_palette(w, cx),
+                "enter" => self.choose(i, w, cx),
+                "down" => {
+                    p.current = (i + 1) % n;
+                    p.scroll.scroll_to_item(p.current);
+                }
+                "up" => {
+                    p.current = (i + n - 1) % n;
+                    p.scroll.scroll_to_item(p.current);
+                }
+                _ => return,
+            }
+        } else if self.sidebar.settings_open() {
+            if key != "escape" {
+                return;
+            }
+            self.close_settings(w, cx);
+        } else if key == "escape" && self.sidebar.peeking() {
+            self.sidebar.dismiss_peek();
+        } else if !self.snippet_key(e, w, cx) {
+            return;
+        }
+        w.prevent_default();
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    pub(super) fn palette_view(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let p = self.palette.as_ref()?;
+
+        let block = div()
+            .id("command-surface")
+            .w(px(570.))
+            .max_w(relative(0.92))
+            .flex()
+            .flex_col()
+            .p_2()
+            .bg(rgb(0xffffff))
+            .border_1()
+            .border_color(rgb(0xd2d4e3))
+            .rounded_xl()
+            .shadow_lg()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(Input::new(&p.input))
+            .child(
+                div()
+                    .id("commands")
+                    .max_h(px(300.))
+                    .mt_1()
+                    .overflow_y_scroll()
+                    .track_scroll(&p.scroll)
+                    .when(p.items.is_empty(), |el| {
+                        el.child(div().p_3().text_sm().child(if p.panel == Panel::Problems {
+                            "No matching problems"
+                        } else {
+                            "No matches"
+                        }))
+                    })
+                    .children(p.items.iter().enumerate().map(|(i, (label, choice))| {
+                        div()
+                            .id(("choice", i))
+                            .text_sm()
+                            .truncate()
+                            .py_1p5()
+                            .px_2()
+                            .rounded_md()
+                            .cursor_pointer()
+                            .when(i == p.current, |el| {
+                                el.bg(rgb(0xeae7fc)).text_color(rgb(0x482aa6))
+                            })
+                            .hover(|el| el.bg(rgb(0xf1effb)))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().flex_1().min_w_0().truncate().child(label.clone()))
+                            .when_some(
+                                match choice {
+                                    Choice::Run(cmd) => shortcuts::hint(*cmd, cx),
+                                    _ => None,
+                                },
+                                |el, hint| {
+                                    el.child(div().text_xs().text_color(rgb(0x686985)).child(hint))
+                                },
+                            )
+                            .on_click(cx.listener(move |app, _, w, cx| app.choose(i, w, cx)))
+                    })),
+            );
+        Some(
+            div()
+                .id("palette")
+                .absolute()
+                .inset_0()
+                .pt(px(64.))
+                .flex()
+                .items_start()
+                .justify_center()
+                .occlude()
+                .bg(rgba(0x19173425))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|app, _, w, cx| {
+                        cx.stop_propagation();
+                        app.hide_palette(w, cx);
+                    }),
+                )
+                .child(block)
+                .into_any_element(),
+        )
+    }
+}

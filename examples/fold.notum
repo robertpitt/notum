@@ -1,0 +1,308 @@
+// FOLD   /   01     A pocket journal of paper mathematics
+// Trim 216 × 288 pt. Each foldout is a single 432 × 288 pt sheet.
+// Read 02 and 03 side by side. They share one uncut plate.
+@page(paper: custom, width: 76.2mm, height: 101.6mm, margin: 3.5mm)
+@style(tag) { size: 6.5pt, leading: 9pt, face: bold }
+@style(milk) { color: "#FFF1D5" }
+@style(inked) { color: "#091323" }
+@style(flame) { color: "#EE351A" }
+@style(blueprint) { color: "#1232BB" }
+@style(copy) { size: 9pt, leading: 11pt }
+@style(display) { face: bold, size: 31pt, leading: 32pt }
+
+// 01   Cover
+// The centre circle has radius 103. A ruling rotates through pi while
+// its foot goes through 2 pi. Tip the model, then rotate the camera.
+@fn q(x) = round(10*x)/10
+@fn radius(t,v) = 103 + v*cos(t/2 + 0.38)
+@fn u(t,v) = radius(t,v)*cos(t)
+@fn h(t,v) = 0.53*radius(t,v)*sin(t) - 0.848*v*sin(t/2 + 0.38)
+@fn mx(t,v) = q(110 + 0.866*u(t,v) + 0.5*h(t,v))
+@fn my(t,v) = q(194 - 0.5*u(t,v) + 0.866*h(t,v))
+@let step = pi/32
+@define mesh(start: int) {
+    @for i in start..start+32 {
+        @let t = i*step
+        @let s = t+step
+        @polygon((${mx(t,-44)},${my(t,-44)}),(${mx(t,44)},${my(t,44)}),(${mx(s,44)},${my(s,44)}),(${mx(s,-44)},${my(s,-44)}), fill: "#FFF1D5", color: "#FFF1D5", stroke: 0.8)
+    }
+    @for i in start..start+32 {
+        @let t = i*step
+        @line((${mx(t,-44)},${my(t,-44)}),(${mx(t,44)},${my(t,44)}), color: "#091323", stroke: 0.48)
+    }
+    @for j in -5..=5 {
+        @let v = j*44/5
+        @for k in 0..8 {
+            @let a = (start+4*k)*step
+            @let b = a+step
+            @let c = b+step
+            @let d = c+step
+            @let f = d+step
+            @polyline((${mx(a,v)},${my(a,v)}),(${mx(b,v)},${my(b,v)}),(${mx(c,v)},${my(c,v)}),(${mx(d,v)},${my(d,v)}),(${mx(f,v)},${my(f,v)}), color: "#091323", stroke: ${q(0.36+0.018*abs(v))})
+        }
+    }
+    @for k in 0..8 {
+        @let a = (start+4*k)*step
+        @let b = a+step
+        @let c = b+step
+        @let d = c+step
+        @let f = d+step
+        @polyline((${mx(a,0)},${my(a,0)}),(${mx(b,0)},${my(b,0)}),(${mx(c,0)},${my(c,0)}),(${mx(d,0)},${my(d,0)}),(${mx(f,0)},${my(f,0)}), color: "#1339DF", stroke: 4)
+    }
+}
+@draw(bleed: page, alt: "A blue centre line threads a projected Möbius strip. Its ivory wire grid folds over itself on a vermilion field.") {
+    @canvas(width: 216, height: 288)
+    @rect((0,0),(216,288), fill: "#FD3B1C", color: none)
+    @for i in 0..56 {
+        @line((0,${122+i*3}),(216,${63+i*3}), color: "#B22318", stroke: 0.36, dash: dotted)
+    }
+    @circle((109,196), 83, fill: "#091323", color: none)
+    @mesh(32)
+    @mesh(0)
+}
+@row {
+    @box {
+        @paragraph(style: [tag, inked]) { A JOURNAL OF PAPER MATHEMATICS }
+    }
+    @box(width: 19%) {
+        @paragraph(style: [tag, inked]) { NO. 01 }
+    }
+}
+@row {
+    @box {
+        @paragraph(style: milk, size: 56pt, leading: 58pt, face: bold) { FOLD }
+        @paragraph(style: inked, size: 12pt, face: italic) { The Möbius issue }
+    }
+}
+
+// 02–03   One panorama, two separate leaves
+@pagebreak
+// The same family of cubic curves is evaluated on both pages. Opposite
+// signs at the two ends make the outer strands trade places at the twist.
+@define panorama() {
+    @canvas(width: 432, height: 288)
+    @rect((0,0),(432,288), fill: "#091323", color: none)
+    @for i in 0..42 {
+        @circle((325,62), ${20+3.1*i}, color: "#344051", stroke: 0.3)
+    }
+    @for i in -60..=60 {
+        @let v = i/60
+        @bezier((-25,${203+70*v}),(167,${309+66*v}),(238,${-31-73*v}),(455,${69-65*v}), color: "#FFEBCD", stroke: ${q(0.48+0.32*cos(3*v))})
+    }
+    @bezier((-25,203),(167,309),(238,-31),(455,69), color: "#FF4222", stroke: 6)
+    @circle((325,62),19,fill: "#FF4222", color: "#091323", stroke: 0.8)
+    @for i in 1..27 {
+        @let t = i*pi/27
+        @line((${q(325-19*sin(t))},${q(62+19*cos(t))}),(${q(325+19*sin(t))},${q(62+19*cos(t))}), color: "#091323", stroke: ${q(0.12+0.44*(1+cos(t)))})
+    }
+}
+@draw(bleed: left, alt: "A ribbon of 121 curves follows a red path into a twist at the gutter.") {
+    @panorama()
+}
+@row {
+    @box {
+        @paragraph(style: [tag, milk], space_after: 4pt) { 02     /     PENCIL TEST }
+        @paragraph(style: [display, milk]) { Follow }
+        @paragraph(style: [display, milk], face: italic) { the line }
+        @paragraph(style: [copy, milk], space_after: 2pt) { Take a paper strip. Give one end }
+        @paragraph(style: [copy, milk]) { a half turn. Tape the ends together. }
+    }
+}
+@pagebreak
+@draw(bleed: right, alt: "The same ribbon fans out around a red sphere on the other side of the fold.") {
+    @panorama()
+}
+@row {
+    @box {
+        @paragraph(style: [tag, milk], leading: 42pt, space_after: 115pt) { 03   /   RETURN }
+    }
+}
+@row {
+    @box(width: 22%) {
+        @paragraph(style: [tag, flame]) { + }
+    }
+    @box {
+        @paragraph(style: [display, milk], face: italic, size: 29pt, leading: 34pt) { back. }
+        @paragraph(style: [copy, milk], space_after: 4pt) { Mark a dot at the centre. Draw along the strip. One lap puts your pencil under the dot, on the reverse of the paper. Keep going and you hit the ink. }
+        @paragraph(style: [tag, flame]) { ONE SIDE     /     ONE EDGE }
+    }
+}
+
+// 04   The gluing map
+@pagebreak
+@draw(bleed: page, alt: "Opposite arrows at the seam match a red dot above the centre to one below it.") {
+    @canvas(width: 216, height: 288)
+    @rect((0,0),(216,288), fill: "#FFF1D5", color: none)
+    @rect((0,81),(216,143), fill: "#1232BB", color: none)
+    @grid((-1,81),(217,143), step: 15.5, color: "#859AFE", stroke: 0.35)
+    @line((0,112),(216,112), color: "#FFF1D5", stroke: 1)
+    @for sign in [-1,1] {
+        @let x = 108+77.5*sign
+        @line((${x},81),(${x},143), color: "#FFF1D5", stroke: 1)
+        @polygon((${x-5},${112+23*sign}),(${x},${112+31*sign}),(${x+5},${112+23*sign}), fill: "#FFF1D5", color: none)
+        @circle((${x},${112+15.5*sign}),4.3,fill: "#FF4123", color: none)
+    }
+    @for y in [24,185] {
+        @line((10,${y}),(206,${y}), color: "#091323", stroke: 0.45)
+    }
+}
+@row {
+    @box {
+        @paragraph(style: [tag, blueprint], space_after: 3pt) { 04     /     CONSTRUCTION }
+        @paragraph(style: [display, inked], size: 28pt, leading: 33pt) { At the seam }
+        @paragraph(style: [copy, inked], space_after: 87pt) { A half turn, written as a minus sign. }
+        @paragraph(style: inked, size: 18pt, leading: 25pt, space_after: 11pt) { $(0,y) \sim (1,-y)$ }
+    }
+}
+@row(gap: 4mm) {
+    @box {
+        @paragraph(style: [tag, flame], space_after: 3pt) { 01     /     MATCH }
+        @paragraph(style: [copy, inked]) { Call the ends zero and one. Measure height from the centre. The two red dots become a single point when the arrows meet. }
+    }
+    @box {
+        @paragraph(style: [tag, flame], space_after: 3pt) { 02     /     REPEAT }
+        @paragraph(style: [copy, inked]) { Cross the join once and up becomes down. Cross it twice and $-(-y)=y$. Try tracing the edge with a fingertip. }
+    }
+}
+
+// 05   Foldout I
+@pagebreak
+// Foldout I. The ellipse centres orbit once while the long axes turn
+// through half a revolution. Cut across the whole family at once.
+@draw(bleed: spread, alt: "A pair of open scissors slices into a whorl of vermilion ellipses against ultramarine.") {
+    @canvas(width: 432, height: 288)
+    @rect((0,0),(432,288), fill: "#1232BB", color: none)
+    @for j in 0..34 {
+        @circle((274,132),${123+j*3}, color: "#5476E4", stroke: 0.3)
+    }
+    @for i in 0..216 {
+        @let t = pi*i/108
+        @ellipse((${q(225+77*cos(t))},${q(160+109*sin(t))}), 79, ${q(27+10*sin(3*t))}, rotate: ${q(22+i*180/216)}, fill: "#FF4222", color: "#681722", stroke: 0.55)
+    }
+    @for j in 1..17 {
+        @let t = j*pi/16
+        @circle((${q(156+102*cos(t))},${q(146+89*sin(t))}), 1.3, fill: "#FFF1D5", color: none)
+    }
+    // Handles, shanks, blade bevels and the pivot are all paths.
+    @polygon((258,142),(334,87),(341,109),(278,161),fill: "#091323", color: none)
+    @polygon((266,138),(348,173),(343,191),(268,160),fill: "#091323", color: none)
+    @ellipse((385,76),58,35,rotate: -26,stroke: 14,color: "#091323")
+    @ellipse((399,203),56,39,rotate: 18,stroke: 14,color: "#091323")
+    @for j in [-3,0,3] {
+        @ellipse((385,76),${58+j},${35+j},rotate: -26,stroke: 0.45,color: "#FFF1D5")
+        @ellipse((399,203),${56+j},${39+j},rotate: 18,stroke: 0.45,color: "#FFF1D5")
+    }
+    @polygon((78,251),(246,143),(289,135),(295,154),(110,243),fill: "#FFF1D5",color: "#091323",stroke: 1)
+    @polygon((78,251),(244,159),(290,143),(295,154),(110,243),fill: "#091323",color: none)
+    @polygon((53,114),(233,124),(288,144),(280,165),(79,125),fill: "#FFF1D5",color: "#091323",stroke: 1)
+    @polygon((53,114),(233,124),(288,144),(240,136),fill: "#091323",color: none)
+    @for j in 0..54 {
+        @line((${119+2.4*j},${q(221-1.53*j)}),(${122+2.4*j},${q(226-1.31*j)}), color: "#091323", stroke: 0.45)
+        @line((${95+2.7*j},${q(119+0.33*j)}),(${92+2.7*j},${q(125+0.53*j)}), color: "#091323", stroke: 0.45)
+    }
+    @circle((267,149),11,fill: "#091323",color: none)
+    @circle((267,149),7,fill: "#FFF1D5",color: none)
+    @line((261,152),(273,146),stroke: 2,color: "#091323")
+}
+@row {
+    @box {
+        @paragraph(style: [tag, milk], space_after: 2pt) { 05     /     EXPERIMENT I }
+        @paragraph(style: [display, milk], size: 49pt, leading: 54pt) { Cut }
+        @paragraph(style: milk, size: 14pt, face: italic) { down the middle. }
+    }
+}
+
+// 06   Count the pieces
+@pagebreak
+@draw(bleed: page, alt: "Two parallel tracks exchange places at the join. Their ends connect into one long path.") {
+    @canvas(width: 216, height: 288)
+    @rect((0,0),(216,288), fill: "#091323", color: none)
+    @line((0,140),(216,140), color: "#FFF1D5", dash: dashed, stroke: 0.7)
+    @bezier((-10,117),(129,101),(87,179),(226,163), color: "#FF4222", stroke: 18)
+    @bezier((-10,163),(129,179),(87,101),(226,117), color: "#091323", stroke: 24)
+    @bezier((-10,163),(129,179),(87,101),(226,117), color: "#FFF1D5", stroke: 18)
+    @for i in 0..7 {
+        @let v = 2*i-6
+        @bezier((-10,${163+v}),(129,${179+v}),(87,${101+v}),(226,${117+v}), color: "#091323", stroke: 0.4)
+    }
+    @for x in [23,184] {
+        @for y in [115,165] {
+            @polygon((${x},${y-6}),(${x+10},${y}),(${x},${y+6}),color: none,fill: "#091323")
+        }
+    }
+}
+@row {
+    @box {
+        @paragraph(style: [tag, milk]) { 06     /     THE CENTRE CUT }
+        @paragraph(style: [display, milk], size: 58pt, leading: 60pt) { One. }
+        @paragraph(style: milk, size: 14pt, face: italic, space_after: 89pt) { Still one piece. }
+        @paragraph(style: [copy, milk], space_after: 6pt) { Cut along the pencil line until you reach the starting hole. Pull the halves apart. Each leads into the other at the tape. }
+        @paragraph(style: [copy, milk], space_after: 13pt) { Twice as long. Half as wide. Two sides. Colour one and the other stays clean. }
+        @paragraph(style: [tag, milk]) { NOW MAKE A FRESH STRIP. }
+    }
+}
+
+// 07   Foldout II
+@pagebreak
+// Foldout II. Trace an ellipse with a moving circle. Turn the whole
+// construction through -30 degrees, then weave the two orbits by depth.
+@define orbit(cx: int, cy: int, start: int, end: int, paper: string, line: string) {
+    @for i in start..end {
+        @let t = i*pi/50
+        @let x = cx + 95*cos(t) + 29*sin(t)
+        @let y = cy - 55*cos(t) + 50*sin(t)
+        @let r = 23 + 6*cos(t*3)
+        @if paper == "none" {
+            @circle((${q(x)},${q(y)}),${q(r)}, color: "${line}", stroke: 0.58)
+        } @else {
+            @circle((${q(x)},${q(y)}),${q(r)}, fill: "${paper}", color: none)
+        }
+    }
+}
+@draw(bleed: spread, alt: "Two linked coils, one blue and one red, each made of 100 circular cross sections.") {
+    @canvas(width: 432, height: 288)
+    @rect((0,0),(432,288), fill: "#FFF1D5", color: none)
+    @grid((0,0),(432,288), step: 12, stroke: 0.24, color: "#EAD5B1")
+    @for i in 0..7 {
+        @ellipse((217,147),${225+i*8},${65+i*9},rotate: -30,color: "#C7AB8F",stroke: 0.4)
+    }
+    @orbit(292,103,0,100,"#FF4222","none")
+    @orbit(292,103,0,100,"none","#76162C")
+    @orbit(137,189,0,100,"#1232BB","none")
+    @orbit(137,189,0,100,"none","#91B5FF")
+    @orbit(292,103,18,49,"#FF4222","none")
+    @orbit(292,103,18,49,"none","#76162C")
+}
+@row(gap: 0mm) {
+    @box {
+        @paragraph(style: [tag, inked]) { 07     /     EXPERIMENT II }
+        @paragraph(style: [display, inked], size: 42pt, leading: 48pt) { Linked. }
+        @paragraph(style: inked, size: 12pt, leading: 20pt, space_after: 130pt, face: italic) { Move the cut off centre. }
+    }
+}
+@row(gap: 0mm) {
+    @box(width: 70%) {
+        @paragraph(style: [tag, milk]) { + }
+    }
+    @box {
+        @paragraph(style: [copy, inked]) { Start a third of the way in. Cut two laps at that distance from the edge. A long band comes free, linked to the thin Möbius strip in the middle. }
+    }
+}
+
+// 08   Back cover
+@pagebreak
+@draw(bleed: page, alt: "A field of eccentric ivory rings ripples around a vermilion disc.") {
+    @canvas(width: 216, height: 288)
+    @rect((0,0),(216,288),color: none, fill: "#1232BB")
+    @for i in 0..51 {
+        @let t = i*pi/17
+        @circle((${q(138+9*cos(t))},${q(210+9*sin(t))}),${42+2.36*i}, color: "#FFF1D5", stroke: ${q(0.9+0.62*cos(t/2))})
+    }
+    @circle((147,210),39,fill: "#FF4222", color: none)
+}
+@row {
+    @box {
+        @paragraph(style: [tag, milk]) { 08     /     FOLD     /     01 }
+        @paragraph(style: milk, face: italic, size: 20pt) { Turn me over. }
+    }
+}

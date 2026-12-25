@@ -1,0 +1,8 @@
+[package]
+name = "notum-math-syntax"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+roxmltree.workspace = true

@@ -1,0 +1,125 @@
+name: Notum workspace
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the workspace toolchain
+        run: |
+          channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt
+          rustup override set "$channel"
+      - name: Install Linux editor libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev libfontconfig1-dev libwayland-dev libasound2-dev
+      - run: cargo fetch --locked
+      - run: python3 -m pip install playwright==1.42.0
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --offline --locked --all-targets -- -D warnings
+      - name: Check packages without installed document fonts
+        run: cargo test --offline --locked --workspace --release --exclude notum-cli
+      - name: Check embedded face fingerprints
+        working-directory: crates/notum-fonts/assets
+        run: shasum -a 256 -c SHA256SUMS
+      - run: cargo test --workspace --offline --locked --release --all-targets
+      - run: cargo test --workspace --offline --locked --release --doc
+      - name: Exercise native package and verify HTML in Chrome
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            export CHROMIUM="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+          else
+            export CHROMIUM="$(command -v google-chrome)"
+          fi
+          python3 apps/cli/tools/release.py
+          python3 apps/cli/tools/qualify.py > build/article-v1.json
+          target/release/notum build examples/kitchen-sync.notum --format html --out build/qualification
+          python3 crates/notum-html/tests/check_browser.py build/qualification/kitchen-sync.html
+          cd build/dist
+          shasum -a 256 -c *.sha256
+      - name: Save verified release files
+        if: github.event_name == 'push' && !github.event.deleted && github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-artifact@v7
+        with:
+          name: notum-${{ runner.os }}
+          path: |
+            build/dist/notum-*.tar.gz
+            build/dist/notum-*.tar.gz.sha256
+            build/dist/notum-*.evidence.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
+
+  release:
+    name: Publish GitHub Release
+    needs: verify
+    if: github.event_name == 'push' && !github.event.deleted && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: notum-*
+          merge-multiple: true
+          path: dist
+      - name: Check both packages and publish the tested commit
+        working-directory: dist
+        shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(jq -ers 'map(.version) | unique | select(length == 1) | .[0]' *.evidence.json)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.+-]+)?$ ]]
+          assets=()
+          for host in aarch64-apple-darwin x86_64-unknown-linux-gnu; do
+            base="notum-$version-$host"
+            digest=$(sha256sum "$base.tar.gz")
+            [[ $(cat "$base.tar.gz.sha256") == "$digest" ]]
+            jq -e --arg host "$host" --arg sha "$GITHUB_SHA" --arg hash "${digest%% *}" '
+              .host == $host and .revision == $sha and .dirty == false and .package_sha256 == $hash
+            ' "$base.evidence.json" >/dev/null
+            assets+=("$base.tar.gz" "$base.tar.gz.sha256" "$base.evidence.json")
+          done
+
+          # A rerun keeps the same tag. Only an unfinished draft may be updated.
+          tag="v$version-build.$GITHUB_RUN_NUMBER"
+          if release=$(gh release view "$tag" --json isDraft,targetCommitish); then
+            jq -e --arg sha "$GITHUB_SHA" '.targetCommitish == $sha' <<<"$release" >/dev/null
+            if [[ $(jq -r '.isDraft' <<<"$release") == false ]]; then
+              echo "$tag is already published"
+              exit 0
+            fi
+          else
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --generate-notes \
+              --title "Notum $version (build $GITHUB_RUN_NUMBER)"
+          fi
+          gh release upload "$tag" "${assets[@]}" --clobber
+
+          # A slower build must not displace a newer commit as Latest.
+          head=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)
+          latest=false
+          if [[ $head == "$GITHUB_SHA" ]]; then latest=true; fi
+          gh release edit "$tag" --draft=false --latest="$latest"

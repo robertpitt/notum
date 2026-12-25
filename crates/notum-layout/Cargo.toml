@@ -1,0 +1,28 @@
+[package]
+name = "notum-layout"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+notum-draw = { path = "../notum-draw" }
+notum-plots = { path = "../notum-plots" }
+notum-graphics = { path = "../notum-graphics" }
+notum-graphs.workspace = true
+notum-math-syntax.workspace = true
+notum-math.workspace = true
+notum-charts.workspace = true
+notum-citations.workspace = true
+notum-fonts.workspace = true
+notum-parser.workspace = true
+notum-assets.workspace = true
+notum-page.workspace = true
+notum-svg-write.workspace = true
+serde_json.workspace = true
+hyphenation = { version = "0.8.4", features = ["embed_en-us"] }
+
+[dev-dependencies]
+roxmltree.workspace = true

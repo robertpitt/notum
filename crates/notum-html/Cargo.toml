@@ -1,0 +1,16 @@
+[package]
+name = "notum-html"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+notum-fonts.workspace = true
+base64 = "0.23"
+notum-page.workspace = true
+notum-layout.workspace = true
+notum-parser = { path = "../notum-parser" }
+notum-citations = { path = "../notum-citations" }
+
+[dev-dependencies]
+roxmltree.workspace = true
