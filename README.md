@@ -1,8 +1,7 @@
 <h1 align="center">Notum</h1>
 
 <p align="center">
-  <strong>Write in plain text. See the finished page as you type.</strong><br>
-  An offline editor and command-line typesetter for papers, reports and illustrated guides.
+  Notum helps you create beautiful publications from plain text that’s easy to read and write. Use <code>@grid</code> to arrange content in columns, <code>@plot</code> to turn a function into a graph, and <code>@draw</code> to illustrate an idea. See your words, equations and figures come together on the page as you type.
 </p>
 
 <p align="center">
