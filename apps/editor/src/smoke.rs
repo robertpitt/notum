@@ -212,10 +212,15 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                 edit(cx, 0..0, BAD);
             }
             2 if error => {
-                cx.update(|cx| workspace.update(cx, |app, cx| assert!(!app.snap_source(at, cx))));
+                cx.update(|cx| {
+                    workspace.update(cx, |app, cx| {
+                        assert!(!app.snap_source(at, cx));
+                        assert!(app.dirty, "an edit is unsaved");
+                    })
+                });
                 edit(cx, 0..BAD.len(), "");
             }
-            3 if !error && status.contains("pages") && fold.is_some() => {
+            3 if !error && status.contains("page") && fold.is_some() => {
                 // EntityInputHandler takes a UTF-16 position within the drawing.
                 let at = EXAMPLE[..EXAMPLE.find("@rect((387,0)").unwrap()]
                     .encode_utf16()
@@ -240,9 +245,10 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                     samples[59], samples[113], samples[119]
                 );
             }
-            4 if !error && status.contains("pages") && fold.is_some() => {
+            4 if !error && status.contains("page") && fold.is_some() => {
                 cx.update(|cx| {
                     assert_eq!(workspace.read(cx).revision, 122);
+                    assert!(!workspace.read(cx).dirty, "nothing left to save");
                     assert_eq!(editor.read(cx).text().to_string(), EXAMPLE);
                 });
                 #[cfg(target_os = "macos")]
@@ -506,6 +512,13 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                 cx.update(|cx| {
                     assert!(shortcuts::hint(Cmd::Link, cx).is_none());
                     shortcuts::change(&[], cx).unwrap();
+                    assert!(
+                        cx.key_bindings()
+                            .borrow()
+                            .bindings()
+                            .any(|key| key.action().partial_eq(&commands::System::Quit)),
+                        "remapping keeps the platform shortcuts"
+                    );
                 });
                 key(cx, "escape");
             }
@@ -586,7 +599,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                     },
                 );
             }
-            19 if !error && status.contains("pages") => {
+            19 if !error && status.contains("page") => {
                 cx.update(|cx| {
                     assert_eq!(editor.read(cx).text().to_string(), EXAMPLE, "snippet undo")
                 });
@@ -634,7 +647,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                     })
                     .unwrap();
             }
-            23 if !error && status.contains("pages") => {
+            23 if !error && status.contains("page") => {
                 // The emoji also exercises a non-BMP codepoint before the fix.
                 // Keep it in a comment so rendering needs no emoji font.
 
@@ -642,7 +655,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                 assert_eq!(cx.update(|cx| editor.read(cx).text().to_string()), correct);
                 edit(cx, 0..correct.encode_utf16().count(), EXAMPLE);
             }
-            24 if !error && status.contains("pages") && ready => {
+            24 if !error && status.contains("page") && ready => {
                 assert_eq!(cx.update(|cx| editor.read(cx).text().to_string()), EXAMPLE);
                 cx.update(|cx| editor.update(cx, |ed, cx| ed.set_selected_range(0..0, cx)));
                 draw(cx);
@@ -732,7 +745,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                 cx.update(|cx| {
                     assert_eq!(tabs.read(cx).current(), &workspace);
                     assert_eq!(editor.read(cx).selected_range(), 3..10);
-                    assert!(workspace.read(cx).dirty);
+                    assert!(!workspace.read(cx).dirty);
                     assert_eq!(editor.read(cx).text(), EXAMPLE);
                 });
                 let p = explorer_point(cx, "fold.notum").expect("open fold tab");
@@ -908,6 +921,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                 handle.update(cx, |_, window, cx| {
                     let doc = md.read(cx);
                     assert_eq!(doc.name(), "untitled.md");
+                    assert!(doc.error.is_none(), "a blank document is not an error");
                     let editor = doc.editor.clone();
                     editor.update(cx, |state, cx| {
                         state.replace_text_in_range(None, "# Markdown\n\n![Sample](missing.png)\n\n$x \\lt y$\n\n@include(\"literal.notum\")", window, cx);

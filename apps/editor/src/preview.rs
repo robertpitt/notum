@@ -1,6 +1,6 @@
 //! Continuous, demand-rendered paper. List rows know their aspect ratio before
 //! pixels arrive, so a background raster never changes the scroll position.
-use crate::document::Page;
+use crate::{document::Page, preferences};
 use notum_session::SourceLocation;
 #[cfg(target_os = "macos")]
 mod article;
@@ -131,6 +131,7 @@ pub struct Preview {
     drag_start: Option<Point<Pixels>>,
     dragged: bool,
     pub(super) viewport: Bounds<Pixels>,
+    placeholder: &'static str,
     #[cfg(target_os = "macos")]
     article: article::Article,
     #[cfg(target_os = "macos")]
@@ -197,6 +198,7 @@ impl Preview {
             menu: false,
             obscured: false,
             viewport: Bounds::default(),
+            placeholder: "Typesetting…",
             #[cfg(target_os = "macos")]
             article: Default::default(),
             #[cfg(target_os = "macos")]
@@ -253,6 +255,13 @@ impl Preview {
             self.request_page(self.current, cx);
         }
         cx.notify();
+    }
+
+    /// Explain an empty pane. Pages from an earlier revision take precedence.
+    pub fn set_placeholder(&mut self, text: &'static str, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.placeholder, text) != text {
+            cx.notify();
+        }
     }
 
     pub fn jump(&mut self, n: usize, cx: &mut Context<Self>) {
@@ -313,6 +322,12 @@ impl Preview {
             self.article.detach();
         }
         cx.notify();
+    }
+
+    /// A choice made by the user, which later launches start with.
+    pub fn choose_format(&mut self, format: Format, cx: &mut Context<Self>) {
+        self.set_format(format, cx);
+        preferences::change(cx, |p| p.format = format);
     }
 
     pub fn set_format(&mut self, format: Format, cx: &mut Context<Self>) {
@@ -514,7 +529,7 @@ impl Render for Preview {
                 .child(if self.miniature {
                     "…"
                 } else {
-                    "Waiting for a valid page…"
+                    self.placeholder
                 });
         }
         if self.format == Format::Html {

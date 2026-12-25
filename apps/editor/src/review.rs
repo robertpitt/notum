@@ -17,10 +17,60 @@ pub(super) struct Review {
     pub errors: usize,
 }
 
+#[derive(Default, Clone, Copy)]
+pub(super) struct Summary {
+    errors: usize,
+    warnings: usize,
+    words: usize,
+}
+
+impl Summary {
+    fn new(review: &Review) -> Self {
+        Self {
+            errors: review.errors,
+            warnings: review.analysis.diagnostics.len() - review.errors,
+            words: review.words,
+        }
+    }
+
+    fn problems(self) -> String {
+        match (self.errors, self.warnings) {
+            (0, 0) => "No problems".into(),
+            (errors, 0) => count(errors, "error"),
+            (0, warnings) => count(warnings, "warning"),
+            (errors, warnings) => {
+                format!(
+                    "{}   {}",
+                    count(errors, "error"),
+                    count(warnings, "warning")
+                )
+            }
+        }
+    }
+}
+
+pub(super) fn count(n: usize, noun: &str) -> String {
+    let digits = n.to_string();
+    let mut grouped = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    format!("{grouped} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
 impl Review {
     fn new(rope: Rope, base: PathBuf, kind: notum_svg::SourceKind) -> (Self, Vec<Diagnostic>) {
         let source = rope.to_string();
-        let analysis = notum_analysis::inspect(&source, &base, kind, true);
+        let mut analysis = notum_analysis::inspect(&source, &base, kind, true);
+        if source.trim().is_empty() {
+            // A document that has not been started is not a mistake.
+            analysis
+                .diagnostics
+                .retain(|d| d.severity != Severity::Error);
+        }
         let errors = analysis
             .diagnostics
             .iter()
@@ -95,6 +145,7 @@ impl Workspace {
                     }
                     cx.notify();
                 });
+                app.summary = Summary::new(&review);
                 app.review = Some(review);
                 app.report_layout_error(cx);
                 app.refresh_palette(cx);
@@ -124,6 +175,7 @@ impl Workspace {
                 reason,
             ));
         review.errors = 1;
+        self.summary = Summary::new(review);
         self.editor.update(cx, |state, cx| {
             let pos = state.text().offset_to_position(at);
             if let Some(set) = state.diagnostics_mut() {
@@ -257,8 +309,7 @@ impl Workspace {
         let pos = state.cursor_position();
         let review = self.review.as_ref();
         let style = review.and_then(|r| r.analysis.style_at(ROOT, state.cursor()));
-        let issues = review.map_or(0, |r| r.analysis.diagnostics.len());
-        let errors = review.map_or(0, |r| r.errors);
+        let summary = self.summary;
         let issue = self
             .problem_index
             .and_then(|i| review?.analysis.diagnostics.get(i));
@@ -282,7 +333,7 @@ impl Workspace {
                 Button::new("problems")
                     .xsmall()
                     .ghost()
-                    .label(format!("{} errors   {} warnings", errors, issues - errors))
+                    .label(summary.problems())
                     .tooltip("Show problems and fixes")
                     .on_click(
                         cx.listener(|app, _, w, cx| app.show_palette(Panel::Problems, w, cx)),
@@ -293,7 +344,7 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_color(rgb(if errors > 0 || self.error.is_some() {
+                    .text_color(rgb(if summary.errors > 0 || self.error.is_some() {
                         0xa72e42
                     } else {
                         0x855013
@@ -319,9 +370,7 @@ impl Workspace {
                         .tooltip(s.to_owned()),
                 )
             })
-            .when(self.word_count, |el| {
-                el.when_some(review, |el, r| el.child(format!("{} words", r.words)))
-            })
+            .when(self.word_count, |el| el.child(count(summary.words, "word")))
             .child(
                 Button::new("position")
                     .xsmall()
@@ -329,31 +378,58 @@ impl Workspace {
                     .label(format!("Ln {}, Col {}", pos.line + 1, pos.character + 1))
                     .on_click(cx.listener(|app, _, w, cx| app.show_palette(Panel::Line, w, cx))),
             )
-            .when(
-                self.dirty
-                    && self
-                        .tabs
-                        .upgrade()
-                        .is_some_and(|t| t.read(cx).documents.len() == 1),
-                |el| {
-                    el.child(
-                        div()
-                            .size(px(6.))
-                            .rounded_full()
-                            .bg(rgb(0x7757da))
-                            .id("unsaved")
-                            .tooltip(|w, cx| {
-                                gpui_kit::component::tooltip::Tooltip::new("Unsaved changes")
-                                    .build(w, cx)
-                            }),
-                    )
-                },
+            // A steady width keeps the caret position still while the status changes.
+            .child(
+                div()
+                    .min_w(px(112.))
+                    .flex()
+                    .justify_end()
+                    .child(if self.exporting {
+                        "Exporting…".to_owned()
+                    } else {
+                        self.status.clone()
+                    }),
             )
-            .child(if self.exporting {
-                "Exporting…".to_owned()
-            } else {
-                self.status.clone()
-            })
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Review, Rope, Summary, count};
+
+    #[test]
+    fn a_blank_document_reports_no_errors() {
+        for kind in [
+            notum_svg::SourceKind::Notum,
+            notum_svg::SourceKind::Markdown,
+        ] {
+            for (text, clean) in [("", true), ("\n  \n", true), ("@sectoin { Two }", false)] {
+                let (review, _) = Review::new(Rope::from(text), ".".into(), kind);
+                let expected = clean || kind == notum_svg::SourceKind::Markdown;
+                assert_eq!(review.errors == 0, expected, "{kind:?} {text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn status_counts_read_naturally() {
+        assert_eq!(count(0, "word"), "0 words");
+        assert_eq!(count(1, "page"), "1 page");
+        assert_eq!(count(999, "word"), "999 words");
+        assert_eq!(count(11504, "word"), "11,504 words");
+        assert_eq!(count(1234567, "word"), "1,234,567 words");
+        let label = |errors, warnings| {
+            Summary {
+                errors,
+                warnings,
+                words: 0,
+            }
+            .problems()
+        };
+        assert_eq!(label(0, 0), "No problems");
+        assert_eq!(label(1, 0), "1 error");
+        assert_eq!(label(0, 2), "2 warnings");
+        assert_eq!(label(2, 1), "2 errors   1 warning");
     }
 }

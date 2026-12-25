@@ -1,7 +1,7 @@
 //! One native window owns independent document workspaces. Only the selected
 //! workspace participates in layout and receives keyboard events.
 use super::*;
-use gpui_kit::component::{Icon, tooltip::Tooltip};
+use gpui_kit::component::Icon;
 
 pub(super) enum TabRequest {
     Open(PathBuf),
@@ -17,7 +17,32 @@ pub(super) struct Tabs {
     pub(super) documents: Vec<Entity<Workspace>>,
     active: usize,
     pub(super) scroll: ScrollHandle,
+    // One prompt at a time. Menu shortcuts still arrive while it is open.
+    closing: bool,
     _keys: Subscription,
+}
+
+/// The window that must agree before the application quits.
+#[derive(Clone)]
+struct Front(AnyWindowHandle, WeakEntity<Tabs>);
+impl Global for Front {}
+
+pub(super) fn quit(cx: &mut App) {
+    if let Some(Front(window, tabs)) = cx.try_global::<Front>().cloned() {
+        let _ = window.update(cx, |_, w, cx| {
+            // Unsaved work prompts in the window, so bring it out of the Dock.
+            w.activate_window();
+            let _ = tabs.update(cx, |tabs, cx| {
+                if tabs.confirm_close(None, w, cx) {
+                    tabs.close(None, w, cx);
+                }
+            });
+        });
+    }
+    // Closing the last window quits. Never quit around a window that refused.
+    if cx.windows().is_empty() {
+        cx.quit();
+    }
 }
 
 pub(super) const MARKDOWN: usize = 6;
@@ -65,6 +90,7 @@ impl Tabs {
                 });
             }
         });
+        cx.set_global(Front(handle, cx.weak_entity()));
         let target = cx.weak_entity();
         window.on_window_should_close(cx, move |w, cx| {
             target
@@ -75,6 +101,7 @@ impl Tabs {
             documents: vec![],
             active: 0,
             scroll: ScrollHandle::new(),
+            closing: false,
             _keys: keys,
         };
         tabs.add(path, source, template, window, cx);
@@ -191,8 +218,13 @@ impl Tabs {
         cx.spawn_in(w, async move |tabs, cx| {
             let result = cx
                 .background_spawn(async move {
-                    let text = notum_assets::source(&path).map_err(|e| e.to_string())?;
-                    Ok::<_, String>((path, text))
+                    match notum_assets::source(&path) {
+                        Ok(text) => Ok((path, text)),
+                        Err(e) => {
+                            let gone = matches!(path.try_exists(), Ok(false));
+                            Err((e.to_string(), gone.then_some(path)))
+                        }
+                    }
                 })
                 .await;
             let _ = tabs.update_in(cx, |tabs, w, cx| match result {
@@ -202,14 +234,22 @@ impl Tabs {
                     if let Some(i) = tabs.existing(&path, cx) {
                         tabs.activate(i, false, w, cx);
                     } else {
-                        files::remember(path.clone(), cx);
+                        preferences::remember(path.clone(), cx);
                         tabs.add(Some(path), text, 3, w, cx);
                     }
                 }
-                Err(message) => tabs.current().update(cx, |app, cx| {
-                    app.error = Some(message);
-                    cx.notify();
-                }),
+                Err((message, gone)) => {
+                    // Recent files outlive the session, so some will have moved.
+                    let message = gone.map_or(message, |path| {
+                        preferences::forget(&path, cx);
+                        format!("Could not find {}", path.display())
+                    });
+                    tabs.current().update(cx, |app, cx| {
+                        app.recent = preferences::recent(cx);
+                        app.error = Some(message);
+                        cx.notify();
+                    })
+                }
             });
         })
         .detach();
@@ -257,7 +297,7 @@ impl Tabs {
         w.set_window_edited(self.documents.iter().any(|doc| doc.read(cx).dirty));
         self.scroll.scroll_to_item(self.active);
         current.update(cx, |app, cx| {
-            app.recent = cx.default_global::<files::Recent>().0.clone();
+            app.recent = preferences::recent(cx);
             cx.notify();
         });
         cx.notify();
@@ -266,13 +306,17 @@ impl Tabs {
     // A native close applies to all tabs. A tab close applies only to its
     // original entity, even if focus changes while the sheet is visible.
     fn confirm_close(
-        &self,
+        &mut self,
         target: Option<EntityId>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.closing {
+            return false;
+        }
         let mut snapshot = vec![];
         let mut unsaved = vec![];
+        let mut names = vec![];
         for doc in &self.documents {
             if target.is_some_and(|id| id != doc.entity_id()) {
                 continue;
@@ -283,33 +327,84 @@ impl Tabs {
             }
             snapshot.push((doc.entity_id(), app.revision));
             if app.dirty {
-                unsaved.push(app.name());
+                unsaved.push(doc.clone());
+                names.push(app.name());
             }
         }
         if unsaved.is_empty() {
             return true;
         }
+        let (title, detail, save, discard) = match names.as_slice() {
+            [name] => (
+                format!("Save changes to “{name}”?"),
+                "Your changes will be lost if you don’t save them.".to_owned(),
+                "Save",
+                "Don’t Save",
+            ),
+            _ => (
+                format!("Save changes to {} documents?", names.len()),
+                names.join("\n"),
+                "Save All",
+                "Discard All",
+            ),
+        };
         let choice = w.prompt(
             PromptLevel::Warning,
-            "Discard unsaved changes?",
-            Some(&unsaved.join("\n")),
-            &["Cancel", "Discard"],
+            &title,
+            Some(&detail),
+            &[
+                PromptButton::ok(save),
+                PromptButton::new(discard),
+                PromptButton::cancel("Cancel"),
+            ],
             cx,
         );
+        self.closing = true;
         cx.spawn_in(w, async move |this, cx| {
-            if choice.await == Ok(1) {
-                let _ = this.update_in(cx, |tabs, w, cx| {
-                    if (target.is_some() || snapshot.len() == tabs.documents.len())
-                        && snapshot.iter().all(|(id, revision)| {
-                            tabs.index(*id).is_some_and(|i| {
-                                let app = tabs.documents[i].read(cx);
-                                app.revision == *revision && !app.writing && !app.exporting
-                            })
-                        })
-                    {
-                        tabs.close(target, w, cx);
+            let choice = choice.await;
+            let _ = this.update(cx, |tabs, _| tabs.closing = false);
+            match choice {
+                Ok(0) => {
+                    for doc in unsaved {
+                        // Show each document, so its file dialog and any error have context.
+                        let shown = this.update_in(cx, |tabs, w, cx| {
+                            let i = tabs.index(doc.entity_id())?;
+                            tabs.activate(i, false, w, cx);
+                            Some(())
+                        });
+                        if !matches!(shown, Ok(Some(()))) {
+                            return;
+                        }
+                        // Saving reads the tab list, so release it first.
+                        let saved =
+                            cx.update(|w, cx| doc.update(cx, |app, cx| app.save(false, w, cx)));
+                        let Ok(saved) = saved else { return };
+                        if !saved.await {
+                            return;
+                        }
                     }
-                });
+                    let _ = this.update_in(cx, |tabs, w, cx| {
+                        // Text can change while a file dialog is open. Ask again.
+                        if tabs.confirm_close(target, w, cx) {
+                            tabs.close(target, w, cx);
+                        }
+                    });
+                }
+                Ok(1) => {
+                    let _ = this.update_in(cx, |tabs, w, cx| {
+                        if (target.is_some() || snapshot.len() == tabs.documents.len())
+                            && snapshot.iter().all(|(id, revision)| {
+                                tabs.index(*id).is_some_and(|i| {
+                                    let app = tabs.documents[i].read(cx);
+                                    app.revision == *revision && !app.writing && !app.exporting
+                                })
+                            })
+                        {
+                            tabs.close(target, w, cx);
+                        }
+                    });
+                }
+                _ => {}
             }
         })
         .detach();

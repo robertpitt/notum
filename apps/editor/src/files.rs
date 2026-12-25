@@ -1,15 +1,11 @@
 use super::*;
 use std::fs;
 
-#[derive(Default)]
-pub(super) struct Recent(pub Vec<PathBuf>);
-impl Global for Recent {}
-pub(super) fn remember(path: PathBuf, cx: &mut App) {
-    let recent = &mut cx.default_global::<Recent>().0;
-    recent.retain(|p| p != &path);
-    recent.insert(0, path);
-    recent.truncate(12);
+// Most edits change the length, so the full comparison is rarely needed.
+fn differs(text: &Rope, saved: &str) -> bool {
+    text.len() != saved.len() || *text != *saved
 }
+
 fn save_file(
     mut path: PathBuf,
     default_extension: &str,
@@ -85,9 +81,16 @@ impl Workspace {
         .detach();
     }
 
-    pub fn save(&mut self, choose: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Resolves to true once the text is on disk. Cancelling the file dialog
+    /// or failing to write resolves to false.
+    pub fn save(
+        &mut self,
+        choose: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<bool> {
         if self.writing {
-            return;
+            return Task::ready(false);
         }
         let current = self.path.clone();
         let extension = self
@@ -115,7 +118,6 @@ impl Workspace {
         });
         let saved = self.saved.clone();
         let text = self.editor.read(cx).text().clone();
-        let revision = self.revision;
         self.writing = true;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -136,15 +138,16 @@ impl Workspace {
                 Ok(None) => Ok(None),
                 Err(message) => Err(message),
             };
-            let _ = this.update_in(cx, |this, _, cx| {
+            this.update_in(cx, |this, window, cx| {
                 this.writing = false;
+                let written = matches!(result, Ok(Some(_)));
                 match result {
                     Ok(Some((path, saved))) => {
-                        this.dirty = revision != this.revision;
-                        remember(path.clone(), cx);
-                        this.recent = cx.default_global::<Recent>().0.clone();
+                        preferences::remember(path.clone(), cx);
+                        this.recent = preferences::recent(cx);
                         this.path = Some(path);
                         this.saved = saved;
+                        this.update_dirty(window, cx);
                         this.error = None;
                         cx.emit(TabRequest::Saved);
                         this.revision += 1;
@@ -155,9 +158,26 @@ impl Workspace {
                     Err(message) => this.error = Some(message),
                 }
                 cx.notify();
-            });
+                written
+            })
+            .unwrap_or(false)
         })
-        .detach();
+    }
+
+    /// Undoing back to the text on disk leaves nothing to save.
+    pub(super) fn update_dirty(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let dirty = differs(self.editor.read(cx).text(), &self.saved);
+        // Typing rarely changes the answer. Leave the native window alone.
+        if std::mem::replace(&mut self.dirty, dirty) == dirty {
+            return;
+        }
+        let elsewhere = self.tabs.upgrade().is_some_and(|tabs| {
+            tabs.read(cx)
+                .documents
+                .iter()
+                .any(|doc| doc.entity_id() != cx.entity_id() && doc.read(cx).dirty)
+        });
+        window.set_window_edited(dirty || elsewhere);
     }
 
     pub(super) fn export(&mut self, ext: &'static str, cx: &mut Context<Self>) {
@@ -255,7 +275,15 @@ fn export_snapshot(
 
 #[cfg(test)]
 mod tests {
-    use super::{Arc, Path, Rope, export_snapshot, fs, save_file};
+    use super::{Arc, Path, Rope, differs, export_snapshot, fs, save_file};
+
+    #[test]
+    fn only_text_that_differs_from_disk_counts_as_unsaved() {
+        assert!(!differs(&Rope::from("A café."), "A café."));
+        assert!(differs(&Rope::from("A cafe."), "A café."));
+        assert!(differs(&Rope::from("A cafés"), "A café."));
+        assert!(!differs(&Rope::from(""), ""));
+    }
 
     #[test]
     fn save_checks_external_changes_and_extension_conflicts() {

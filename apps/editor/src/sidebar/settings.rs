@@ -1,4 +1,4 @@
-//! Session preferences replace the editor and preview without dropping
+//! The settings screen replaces the editor and preview without dropping
 //! either entity, so returning to the document preserves selections and undo.
 use super::*;
 use gpui_kit::component::switch::Switch;
@@ -148,6 +148,7 @@ impl Workspace {
                     .justify_center()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child("Settings")),
             );
+        let note = div().p_2().text_xs().text_color(rgb(SUBTLE));
         let nav = div()
             .w(px(202.))
             .h_full()
@@ -200,13 +201,13 @@ impl Workspace {
                 }),
             )
             .child(div().flex_1())
-            .child(div().p_2().text_xs().text_color(rgb(SUBTLE)).child(
-                if current == Section::Shortcuts {
-                    "Applies to all windows"
-                } else {
-                    "Applies to this window"
-                },
-            ));
+            .child(if current == Section::Shortcuts {
+                note.child("Applies to all windows")
+            } else if let Some(error) = preferences::error(cx) {
+                note.text_color(rgb(0xa72e42)).child(error)
+            } else {
+                note.child("Kept for the next launch")
+            });
         let content = div()
             .id(current.title())
             .flex_1()
@@ -255,9 +256,7 @@ impl Workspace {
                 stepper(
                     "source text size",
                     format!("{:.0} pt", self.font_size),
-                    |this, d, _| {
-                        this.font_size = (this.font_size + d as f32).clamp(10., 30.);
-                    },
+                    |this, d, cx| this.step_text_size(d, cx),
                     cx,
                 ),
             ),
@@ -267,6 +266,7 @@ impl Workspace {
                 toggle("Hover documentation", self.hover_help).on_change(cx.listener(
                     |this, value: &bool, _, cx| {
                         this.hover_help = *value;
+                        preferences::change(cx, |p| p.hover_help = *value);
                         syntax::set_hover(&this.editor, *value, cx);
                         cx.notify();
                     },
@@ -278,6 +278,7 @@ impl Workspace {
                 toggle("Word count", self.word_count).on_change(cx.listener(
                     |this, value: &bool, _, cx| {
                         this.word_count = *value;
+                        preferences::change(cx, |p| p.word_count = *value);
                         cx.notify();
                     },
                 )),
@@ -309,7 +310,7 @@ impl Workspace {
                     .child(format.label())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.preview
-                            .update(cx, |view, cx| view.set_format(format, cx));
+                            .update(cx, |view, cx| view.choose_format(format, cx));
                         cx.notify();
                     }))
             }));
@@ -354,7 +355,11 @@ impl Workspace {
                 "Choose how to preview this document.",
                 formats,
             ),
-            item("Page zoom", "Fit uses the available pane width.", scale),
+            item(
+                "Page zoom",
+                "Fit uses the available pane width. Applies to this document.",
+                scale,
+            ),
         ]
     }
 
@@ -371,9 +376,14 @@ impl Workspace {
                 stepper(
                     "preview delay",
                     format!("{} ms", self.compile_delay),
-                    |this, d, _| {
-                        this.compile_delay =
-                            (this.compile_delay as i64 + 50 * i64::from(d)).clamp(50, 1000) as u64;
+                    |this, d, cx| {
+                        let range = preferences::COMPILE_DELAY;
+                        let delay = this
+                            .compile_delay
+                            .saturating_add_signed(50 * i64::from(d))
+                            .clamp(*range.start(), *range.end());
+                        this.compile_delay = delay;
+                        preferences::change(cx, |p| p.compile_delay = delay);
                     },
                     cx,
                 ),

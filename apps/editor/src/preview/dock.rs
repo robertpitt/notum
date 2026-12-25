@@ -1,5 +1,5 @@
 use super::*;
-use gpui_kit::component::Selectable;
+use gpui_kit::component::{Disableable, Selectable};
 
 fn strip() -> Div {
     div()
@@ -21,6 +21,8 @@ impl Preview {
         let narrow = self.viewport.size.width < px(280.);
         let top = self.current;
         let count = self.pages.len();
+        let start = self.list.logical_scroll_top();
+        let at_start = start.item_ix == 0 && start.offset_in_item < px(1.);
         let fit = (self.zoom - 1.).abs() < 0.001;
         let zoom = if fit {
             "Fit".to_owned()
@@ -44,9 +46,13 @@ impl Preview {
         if self.format != Format::Html {
             row = row
                 .when(!compact, |dock| dock.child(divider()))
-                .child(icon("prev", IconName::ChevronUp, "Previous page").on_click(
-                    cx.listener(move |view, _, _, cx| view.jump(top.saturating_sub(1), cx)),
-                ))
+                .child(
+                    icon("prev", IconName::ChevronUp, "Previous page")
+                        .disabled(at_start)
+                        .on_click(
+                            cx.listener(move |view, _, _, cx| view.jump(top.saturating_sub(1), cx)),
+                        ),
+                )
                 .child(if narrow {
                     format!("{}", top + 1)
                 } else {
@@ -54,6 +60,7 @@ impl Preview {
                 })
                 .child(
                     icon("next", IconName::ChevronDown, "Next page")
+                        .disabled(top + 1 >= count)
                         .on_click(cx.listener(move |view, _, _, cx| view.jump(top + 1, cx))),
                 );
         }
@@ -61,6 +68,7 @@ impl Preview {
             .when(!compact, |dock| dock.child(divider()))
             .child(
                 icon("out", IconName::Minus, "Zoom out")
+                    .disabled(self.zoom <= 0.5)
                     .on_click(cx.listener(|view, _, _, cx| view.set_zoom(view.zoom - 0.1, cx))),
             )
             .child(
@@ -73,6 +81,7 @@ impl Preview {
             )
             .child(
                 icon("in", IconName::Plus, "Zoom in")
+                    .disabled(self.zoom >= 3.)
                     .on_click(cx.listener(|view, _, _, cx| view.set_zoom(view.zoom + 0.1, cx))),
             )
             .when(!compact, |dock| {
@@ -95,7 +104,7 @@ impl Preview {
                         .ghost()
                         .selected(f == self.format)
                         .label(f.label())
-                        .on_click(cx.listener(move |view, _, _, cx| view.set_format(f, cx)))
+                        .on_click(cx.listener(move |view, _, _, cx| view.choose_format(f, cx)))
                 })))
             })
             .child(row)

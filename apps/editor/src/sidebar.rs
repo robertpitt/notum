@@ -191,7 +191,7 @@ impl Workspace {
                 Button::new("settings")
                     .ghost()
                     .icon(IconName::Settings)
-                    .tooltip("Settings")
+                    .tooltip(shortcuts::tip("Settings", Cmd::Settings, cx))
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_settings(window, cx))),
             );
         div()

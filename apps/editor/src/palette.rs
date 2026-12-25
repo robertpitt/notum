@@ -23,6 +23,12 @@ pub(super) struct Palette {
     _input: Subscription,
 }
 
+// Accept the words of a query in any order. "line dup" finds "Duplicate lines".
+fn matches(label: &str, query: &str) -> bool {
+    let label = label.to_lowercase();
+    query.split_whitespace().all(|word| label.contains(word))
+}
+
 impl Workspace {
     pub(super) fn show_palette(
         &mut self,
@@ -96,7 +102,7 @@ impl Workspace {
             return;
         }
         for (label, cmd) in commands::list(p.panel) {
-            if label.to_lowercase().contains(q) {
+            if matches(&label, q) {
                 p.items.push((label, Choice::Run(cmd)));
             }
         }
@@ -111,7 +117,7 @@ impl Workspace {
                 for i in (first..list.len()).chain(0..first) {
                     let d = &list[i];
                     let label = format!("{:?}    {}    {}", d.severity, d.code, d.message);
-                    if !label.to_lowercase().contains(q) {
+                    if !matches(&label, q) {
                         continue;
                     }
                     p.items.push((label, Choice::Issue(i)));
@@ -137,14 +143,14 @@ impl Workspace {
                         _ => continue,
                     };
                     let label = format!("{label}    {name}");
-                    if label.to_lowercase().contains(q) {
+                    if matches(&label, q) {
                         p.items.push((label, Choice::Reference(text)));
                     }
                 }
             }
             Panel::All | Panel::Outline if !query.starts_with('>') => {
                 for item in &review.outline {
-                    if (!q.is_empty() || item.heading) && item.search.contains(q) {
+                    if (!q.is_empty() || item.heading) && matches(&item.search, q) {
                         p.items.push((
                             format!("{}    {}", item.location, item.label),
                             Choice::Go(item.target.clone()),
@@ -323,5 +329,18 @@ impl Workspace {
                 .child(block)
                 .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matches;
+
+    #[test]
+    fn queries_match_words_in_any_order() {
+        assert!(matches("Duplicate lines up", "line dup"));
+        assert!(matches("Duplicate lines up", "duplicate lines"));
+        assert!(matches("New blank document", ""));
+        assert!(!matches("Duplicate lines up", "dup column"));
     }
 }

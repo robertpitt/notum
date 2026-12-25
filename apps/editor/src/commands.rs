@@ -44,70 +44,110 @@ pub(super) enum Cmd {
     Size(i32),
 }
 use Cmd::*;
-const FILE: &[(&str, Cmd)] = &[
-    ("New blank document", New(0)),
-    ("New Markdown document", New(tabs::MARKDOWN)),
-    ("New article", New(1)),
-    ("New two-column paper", New(2)),
-    ("Kitchen Sync", New(3)),
-    ("Fold example", New(4)),
-    ("Graphics example", New(5)),
-    ("Open…", Open),
-    ("Save", Save(false)),
-    ("Save As…", Save(true)),
-    ("Close Tab", Close),
+
+/// Commands that belong to the application or its window. Their keys are fixed
+/// by the platform, so they stay out of the palette and the shortcut editor.
+#[derive(Clone, Copy, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace=notum, no_json)]
+pub(super) enum System {
+    Quit,
+    Hide,
+    HideOthers,
+    ShowAll,
+    Minimize,
+    Zoom,
+}
+
+// A native menu draws a separator between groups. The palette joins them.
+type Groups = &'static [&'static [(&'static str, Cmd)]];
+const FILE: Groups = &[
+    &[
+        ("New blank document", New(0)),
+        ("New Markdown document", New(tabs::MARKDOWN)),
+        ("New article", New(1)),
+        ("New two-column paper", New(2)),
+    ],
+    &[
+        ("Open…", Open),
+        ("Kitchen Sync example", New(3)),
+        ("Fold example", New(4)),
+        ("Graphics example", New(5)),
+    ],
+    &[("Save", Save(false)), ("Save As…", Save(true))],
+    &[("Close Tab", Close)],
 ];
-const VIEW: &[(&str, Cmd)] = &[
-    ("Write", Cmd::Mode(super::Mode::Write)),
-    ("Split", Cmd::Mode(super::Mode::Split)),
-    ("Read", Cmd::Mode(super::Mode::Read)),
-    ("Next tab", CycleTab(false)),
-    ("Previous tab", CycleTab(true)),
-    ("Toggle sidebar", Sidebar),
-    ("Show explorer", Explorer),
-    ("Toggle outline", Outline),
-    ("Link or unlink scrolling", Link),
-    ("Increase text size", Size(1)),
-    ("Decrease text size", Size(-1)),
-    ("Reset text size", Size(0)),
-    ("Settings…", Settings),
-    ("Shortcuts…", Shortcuts),
+const VIEW: Groups = &[
+    &[
+        ("Write", Cmd::Mode(super::Mode::Write)),
+        ("Split", Cmd::Mode(super::Mode::Split)),
+        ("Read", Cmd::Mode(super::Mode::Read)),
+    ],
+    &[
+        ("Next tab", CycleTab(false)),
+        ("Previous tab", CycleTab(true)),
+    ],
+    &[
+        ("Toggle sidebar", Sidebar),
+        ("Show explorer", Explorer),
+        ("Toggle outline", Outline),
+        ("Link or unlink scrolling", Link),
+    ],
+    &[
+        ("Increase text size", Size(1)),
+        ("Decrease text size", Size(-1)),
+        ("Reset text size", Size(0)),
+    ],
 ];
-const TOOLS: &[(&str, Cmd)] = &[
-    ("Search and commands", Palette(Panel::All)),
-    ("Go to line…", Palette(Panel::Line)),
-    ("Search outline…", Palette(Panel::Outline)),
-    ("Find in source", Find(false)),
-    ("Find and replace", Find(true)),
-    ("Next match", Match(false)),
-    ("Previous match", Match(true)),
-    ("Problems and quick fixes", Palette(Panel::Problems)),
-    ("Next problem", Problem(false)),
-    ("Previous problem", Problem(true)),
-    ("Go to definition", Definition),
+const PREFERENCES: &[(&str, Cmd)] = &[("Settings…", Settings), ("Shortcuts…", Shortcuts)];
+const TOOLS: Groups = &[
+    &[
+        ("Search and commands", Palette(Panel::All)),
+        ("Go to line…", Palette(Panel::Line)),
+        ("Search outline…", Palette(Panel::Outline)),
+    ],
+    &[
+        ("Find in source", Find(false)),
+        ("Find and replace", Find(true)),
+        ("Next match", Match(false)),
+        ("Previous match", Match(true)),
+    ],
+    &[
+        ("Problems and quick fixes", Palette(Panel::Problems)),
+        ("Next problem", Problem(false)),
+        ("Previous problem", Problem(true)),
+        ("Go to definition", Definition),
+    ],
 ];
 use folding::Fold as F;
 use line_edit::Edit as E;
-const EDITING: &[(&str, Cmd)] = &[
-    ("Toggle line comment", Edit(E::ToggleComment)),
-    ("Select next occurrence", Edit(E::SelectNext)),
-    ("Select all occurrences", Edit(E::SelectAllMatches)),
-    ("Select line", Edit(E::SelectLine)),
-    ("Delete line", Edit(E::DeleteLine)),
-    ("Move lines up", Edit(E::MoveUp)),
-    ("Move lines down", Edit(E::MoveDown)),
-    ("Duplicate lines up", Edit(E::DuplicateUp)),
-    ("Duplicate lines down", Edit(E::DuplicateDown)),
-    ("Fold current block", Fold(F::Current)),
-    ("Unfold current block", Fold(F::OpenCurrent)),
-    ("Fold all", Fold(F::All)),
-    ("Unfold all", Fold(F::OpenAll)),
-    ("Fold level 1", Fold(F::Level(1))),
-    ("Fold level 2", Fold(F::Level(2))),
-    ("Fold level 3", Fold(F::Level(3))),
-    ("Fold level 4", Fold(F::Level(4))),
-    ("Fold level 5", Fold(F::Level(5))),
-    ("Fold level 6", Fold(F::Level(6))),
+const EDITING: Groups = &[
+    &[
+        ("Toggle line comment", Edit(E::ToggleComment)),
+        ("Select next occurrence", Edit(E::SelectNext)),
+        ("Select all occurrences", Edit(E::SelectAllMatches)),
+        ("Select line", Edit(E::SelectLine)),
+        ("Delete line", Edit(E::DeleteLine)),
+    ],
+    &[
+        ("Move lines up", Edit(E::MoveUp)),
+        ("Move lines down", Edit(E::MoveDown)),
+        ("Duplicate lines up", Edit(E::DuplicateUp)),
+        ("Duplicate lines down", Edit(E::DuplicateDown)),
+    ],
+    &[
+        ("Fold current block", Fold(F::Current)),
+        ("Unfold current block", Fold(F::OpenCurrent)),
+        ("Fold all", Fold(F::All)),
+        ("Unfold all", Fold(F::OpenAll)),
+    ],
+    &[
+        ("Fold level 1", Fold(F::Level(1))),
+        ("Fold level 2", Fold(F::Level(2))),
+        ("Fold level 3", Fold(F::Level(3))),
+        ("Fold level 4", Fold(F::Level(4))),
+        ("Fold level 5", Fold(F::Level(5))),
+        ("Fold level 6", Fold(F::Level(6))),
+    ],
 ];
 const INSERT: &[(&str, Cmd)] = &[
     ("Suggest", Suggest),
@@ -133,15 +173,16 @@ pub(super) fn list(panel: Panel) -> Vec<(String, Cmd)> {
     let mut entries = vec![];
     let all = panel == Panel::All;
     if all {
-        entries.extend(FILE);
+        entries.extend(FILE.concat());
         entries.push(("References and citations…", Palette(Panel::Insert)));
         entries.push(("Export options…", Palette(Panel::Export)));
         entries.push(("Editing tools…", Palette(Panel::Tools)));
     }
     if all || panel == Panel::Tools {
-        entries.extend(TOOLS);
-        entries.extend(EDITING);
-        entries.extend(VIEW);
+        entries.extend(TOOLS.concat());
+        entries.extend(EDITING.concat());
+        entries.extend(VIEW.concat());
+        entries.extend(PREFERENCES);
     }
     if all || panel == Panel::Export {
         entries.extend(EXPORT);
@@ -250,39 +291,101 @@ pub(super) fn defaults(os: OperatingSystem) -> Vec<(&'static str, Cmd)> {
     ]
 }
 
+/// Bind the platform's own shortcuts before Notum's keymap loads, so the
+/// shortcut editor reports a conflict instead of replacing one.
+pub(super) fn install(cx: &mut App) {
+    if cfg!(target_os = "macos") {
+        cx.bind_keys([
+            KeyBinding::new("cmd-q", System::Quit, None),
+            KeyBinding::new("cmd-h", System::Hide, None),
+            KeyBinding::new("cmd-alt-h", System::HideOthers, None),
+            KeyBinding::new("cmd-m", System::Minimize, None),
+        ]);
+    } else {
+        cx.bind_keys([KeyBinding::new("ctrl-q", System::Quit, None)]);
+    }
+    cx.on_action(|action: &System, cx| {
+        let action = *action;
+        // The active window is borrowed until its own dispatch has finished.
+        cx.defer(move |cx| match action {
+            System::Quit => tabs::quit(cx),
+            System::Hide => cx.hide(),
+            System::HideOthers => cx.hide_other_apps(),
+            System::ShowAll => cx.unhide_other_apps(),
+            System::Minimize | System::Zoom => {
+                if let Some(window) = cx.active_window() {
+                    let _ = window.update(cx, |_, w, _| {
+                        if action == System::Zoom {
+                            w.zoom_window();
+                        } else {
+                            w.minimize_window();
+                        }
+                    });
+                }
+            }
+        });
+    });
+}
+
+fn grouped(groups: impl IntoIterator<Item = Vec<MenuItem>>) -> Vec<MenuItem> {
+    let mut items = vec![];
+    for group in groups {
+        if !items.is_empty() {
+            items.push(MenuItem::Separator);
+        }
+        items.extend(group);
+    }
+    items
+}
+
 pub(super) fn menus(cx: &mut App) {
     let item = |(label, cmd): (&'static str, Cmd)| MenuItem::action(label, cmd);
-    cx.set_menus([
-        Menu::new("Notum").items([
-            MenuItem::action("Settings…", Settings),
-            MenuItem::action("Shortcuts…", Shortcuts),
-        ]),
-        Menu::new("File").items(FILE.iter().chain(EXPORT).copied().map(item)),
-        Menu::new("Edit").items(
-            [
-                MenuItem::action("Undo", Undo),
-                MenuItem::action("Redo", Redo),
-                MenuItem::Separator,
-                MenuItem::action("Cut", Cut),
-                MenuItem::action("Copy", Copy),
-                MenuItem::action("Paste", Paste),
-                MenuItem::action("Select All", SelectAll),
-            ]
-            .into_iter()
-            .chain(TOOLS.iter().copied().map(item)),
-        ),
-        Menu::new("Code").items(EDITING.iter().copied().map(item)),
+    let group = |entries: &&[(&'static str, Cmd)]| entries.iter().copied().map(item).collect();
+    let mut app = vec![group(&PREFERENCES)];
+    if cfg!(target_os = "macos") {
+        app.push(vec![
+            MenuItem::action("Hide Notum", System::Hide),
+            MenuItem::action("Hide Others", System::HideOthers),
+            MenuItem::action("Show All", System::ShowAll),
+        ]);
+    }
+    app.push(vec![MenuItem::action("Quit Notum", System::Quit)]);
+    let mut file: Vec<Vec<MenuItem>> = FILE.iter().map(group).collect();
+    file.insert(FILE.len() - 1, group(&EXPORT));
+    let edit = [
+        vec![
+            MenuItem::action("Undo", Undo),
+            MenuItem::action("Redo", Redo),
+        ],
+        vec![
+            MenuItem::action("Cut", Cut),
+            MenuItem::action("Copy", Copy),
+            MenuItem::action("Paste", Paste),
+            MenuItem::action("Select All", SelectAll),
+        ],
+    ];
+    let formats = preview::Format::ALL
+        .map(|f| MenuItem::action(format!("Preview {}", f.label()), Format(f)))
+        .into();
+    let mut menus = vec![
+        Menu::new("Notum").items(grouped(app)),
+        Menu::new("File").items(grouped(file)),
+        Menu::new("Edit").items(grouped(edit.into_iter().chain(TOOLS.iter().map(group)))),
+        Menu::new("Code").items(grouped(EDITING.iter().map(group))),
         Menu::new("Insert").items(insertions().map(item).chain([MenuItem::action(
             "References and citations…",
             Palette(Panel::Insert),
         )])),
-        Menu::new("View").items(
-            VIEW.iter().copied().map(item).chain(
-                preview::Format::ALL
-                    .map(|f| MenuItem::action(format!("Preview {}", f.label()), Format(f))),
-            ),
-        ),
-    ]);
+        Menu::new("View").items(grouped(VIEW.iter().map(group).chain([formats]))),
+    ];
+    if cfg!(target_os = "macos") {
+        // AppKit adds the open windows to a menu with this name.
+        menus.push(Menu::new("Window").items([
+            MenuItem::action("Minimize", System::Minimize),
+            MenuItem::action("Zoom", System::Zoom),
+        ]));
+    }
+    cx.set_menus(menus);
 }
 
 impl Workspace {
@@ -305,7 +408,7 @@ impl Workspace {
         match *cmd {
             New(n) => self.open_template(n, cx),
             Open => self.open(cx),
-            Save(choose) => self.save(choose, window, cx),
+            Save(choose) => self.save(choose, window, cx).detach(),
             Close => cx.emit(TabRequest::Close(cx.entity_id())),
             CycleTab(previous) => cx.emit(TabRequest::Cycle(previous)),
             Settings => self.toggle_settings(window, cx),
@@ -322,7 +425,8 @@ impl Workspace {
                 if self.mode == super::Mode::Write {
                     self.set_mode(super::Mode::Split, window, cx);
                 }
-                self.preview.update(cx, |view, cx| view.set_format(f, cx));
+                self.preview
+                    .update(cx, |view, cx| view.choose_format(f, cx));
             }
             Export(ext) => self.export(ext, cx),
             Problem(back) => self.problem(back, window, cx),
@@ -342,14 +446,7 @@ impl Workspace {
                 .update(cx, |editor, cx| editor.show_completions(window, cx)),
             Emphasis(mark) => self.emphasis(mark, window, cx),
             Insert(index) => self.insert_example(index, window, cx),
-            Size(step) => {
-                self.font_size = if step == 0 {
-                    14.
-                } else {
-                    (self.font_size + step as f32).clamp(10., 28.)
-                };
-                cx.notify();
-            }
+            Size(step) => self.step_text_size(step, cx),
         }
     }
 }

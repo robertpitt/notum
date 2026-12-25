@@ -6,6 +6,7 @@ mod document;
 mod folding;
 mod line_edit;
 mod palette;
+mod preferences;
 mod review;
 mod shortcuts;
 mod sidebar;
@@ -32,6 +33,7 @@ use gpui_kit::{
             RangeDecorationCollection, Rope, RopeExt,
         },
         resizable_panel,
+        tooltip::Tooltip,
     },
     prelude::*,
     *,
@@ -68,6 +70,8 @@ struct Workspace {
     shortcuts: shortcuts::Pane,
     palette: Option<palette::Palette>,
     review: Option<review::Review>,
+    // Outlives the review during an edit, so the status bar does not blink.
+    summary: review::Summary,
     analysis_job: Option<Task<()>>,
     problem_index: Option<usize>,
     pages: Vec<Arc<String>>,
@@ -121,7 +125,15 @@ impl Workspace {
         let source_highlight = editor.update(cx, |editor, cx| {
             editor.create_range_decorations_collection(vec![], cx)
         });
-        let preview = cx.new(Preview::new);
+        let preferences = preferences::current(cx);
+        if !preferences.hover_help {
+            syntax::set_hover(&editor, false, cx);
+        }
+        let preview = cx.new(|cx| {
+            let mut preview = Preview::new(cx);
+            preview.set_format(preferences.format, cx);
+            preview
+        });
         let shortcuts = shortcuts::Pane::new(window, cx);
         let toggle_read = cx.subscribe_in(
             &preview,
@@ -177,8 +189,7 @@ impl Workspace {
                     }
                     this.layout_error = None;
                     this.problem_index = None;
-                    this.dirty = true;
-                    window.set_window_edited(true);
+                    this.update_dirty(window, cx);
                     this.revision += 1;
                     if this.mapped_revision.take().is_some() {
                         this.source_highlight.clear(cx);
@@ -205,8 +216,8 @@ impl Workspace {
                         match build.result {
                             Ok(doc) => {
                                 this.status = format!(
-                                    "{} pages   ·   {} ms",
-                                    doc.pages.len(),
+                                    "{}   ·   {} ms",
+                                    review::count(doc.pages.len(), "page"),
                                     doc.elapsed_ms
                                 );
                                 this.last_build_ms = doc.elapsed_ms;
@@ -226,6 +237,12 @@ impl Workspace {
                             }
                             Err(message) => {
                                 this.status = "Preview paused".into();
+                                this.preview.update(cx, |view, cx| {
+                                    view.set_placeholder(
+                                        "Fix the problems in the source to see a preview.",
+                                        cx,
+                                    )
+                                });
                                 this.layout_error = Some(message.clone());
                                 this.error = Some(message);
                                 this.report_layout_error(cx);
@@ -255,18 +272,19 @@ impl Workspace {
             sync,
             snippets,
             review: None,
+            summary: Default::default(),
             shortcuts,
             palette: None,
             problem_index: None,
             analysis_job: None,
             pages: vec![],
-            recent: cx.default_global::<files::Recent>().0.clone(),
+            recent: preferences::recent(cx),
             exporting: false,
-            font_size: 14.,
-            word_count: true,
-            hover_help: true,
-            linked_scroll: false,
-            compile_delay: 100,
+            font_size: preferences.font_size,
+            word_count: preferences.word_count,
+            hover_help: preferences.hover_help,
+            linked_scroll: preferences.linked_scroll,
+            compile_delay: preferences.compile_delay,
             last_build_ms: 0,
             frame_times: VecDeque::with_capacity(240),
             _toggle_read: toggle_read,
@@ -324,6 +342,16 @@ impl Workspace {
         let kind = notum_svg::SourceKind::for_path(self.source_path()).unwrap_or_default();
         self.snippets.set_base(base.clone(), kind);
         self.analyze(text.clone(), base.clone(), kind, cx);
+        // The compiler rejects a manuscript without content. That is where
+        // every new document starts, so wait for text instead of reporting it.
+        if text.chars().all(char::is_whitespace) {
+            self.status = "Empty document".into();
+            self.preview.update(cx, |view, cx| {
+                view.set_placeholder("Start writing to see a preview.", cx)
+            });
+            cx.notify();
+            return;
+        }
         let job = Revision {
             kind,
             id: self.revision,
@@ -414,6 +442,19 @@ impl Workspace {
         true
     }
 
+    /// Zero restores the default size.
+    fn step_text_size(&mut self, step: i32, cx: &mut Context<Self>) {
+        let size = if step == 0 {
+            preferences::Preferences::default().font_size
+        } else {
+            let range = preferences::TEXT_SIZE;
+            (self.font_size + step as f32).clamp(*range.start(), *range.end())
+        };
+        self.font_size = size;
+        preferences::change(cx, |p| p.font_size = size);
+        cx.notify();
+    }
+
     fn set_mode(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         self.mode = mode;
         if mode == Mode::Read {
@@ -443,17 +484,24 @@ impl Workspace {
                     .pr_3()
                     .gap_2()
                     .child(
-                        div().flex_1().min_w_0().flex().items_center().child(
-                            Button::new("toggle-sidebar")
-                                .small()
-                                .ghost()
-                                .icon(IconName::PanelLeft)
-                                .tooltip(shortcuts::hint(Cmd::Sidebar, cx).map_or_else(
-                                    || "Toggle sidebar".to_string(),
-                                    |key| format!("Toggle sidebar  {key}"),
-                                ))
-                                .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
-                        ),
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .relative()
+                            .flex()
+                            .items_center()
+                            .child(
+                                Button::new("toggle-sidebar")
+                                    .small()
+                                    .ghost()
+                                    .icon(IconName::PanelLeft)
+                                    .tooltip(shortcuts::tip("Toggle sidebar", Cmd::Sidebar, cx))
+                                    .on_click(
+                                        cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)),
+                                    ),
+                            )
+                            .children(self.document_name(cx)),
                     )
                     .child(
                         div()
@@ -471,6 +519,10 @@ impl Workspace {
                                     .text_sm()
                                     .rounded_md()
                                     .cursor_pointer()
+                                    .tooltip({
+                                        let tip = shortcuts::tip(label, Cmd::Mode(mode), cx);
+                                        move |w, cx| Tooltip::new(tip.clone()).build(w, cx)
+                                    })
                                     .when(self.mode == mode, |el| el.bg(rgb(0xffffff)).shadow_sm())
                                     .when(self.mode != mode, |el| {
                                         el.text_color(rgb(0x676880))
@@ -512,19 +564,62 @@ impl Workspace {
                                     .small()
                                     .ghost()
                                     .icon(IconName::FolderOpen)
-                                    .tooltip("Open a Notum file")
+                                    .tooltip(shortcuts::tip("Open a document", Cmd::Open, cx))
                                     .on_click(cx.listener(|this, _, _, cx| this.open(cx))),
                             )
                             .child(
                                 Button::new("save")
                                     .small()
                                     .label(if self.writing { "Saving…" } else { "Save" })
+                                    .tooltip(shortcuts::tip("Save", Cmd::Save(false), cx))
                                     .on_click(cx.listener(|this, _, window, cx| {
-                                        this.save(false, window, cx)
+                                        this.save(false, window, cx).detach()
                                     })),
                             ),
                     ),
             )
+    }
+
+    // The tab strip names each document once there is more than one.
+    fn document_name(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
+        if self.tabs.upgrade()?.read(cx).documents.len() > 1 {
+            return None;
+        }
+        let name = self.name();
+        let mut tip = self
+            .path
+            .as_ref()
+            .map_or_else(|| name.clone(), |path| path.display().to_string());
+        if self.dirty {
+            tip.push_str("   ·   Unsaved changes");
+        }
+        Some(
+            div()
+                .id("document-name")
+                // The title bar grows to fit its content. Keep a long name out
+                // of that measurement, so the buttons stay on screen.
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(32.))
+                .right_0()
+                .flex()
+                .items_center()
+                .gap_2()
+                .text_sm()
+                .text_color(rgb(0x4d4e66))
+                .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+                .child(div().min_w_0().truncate().child(name))
+                .when(self.dirty, |el| {
+                    el.child(
+                        div()
+                            .size(px(6.))
+                            .flex_shrink_0()
+                            .rounded_full()
+                            .bg(rgb(0x7757da)),
+                    )
+                }),
+        )
     }
 
     fn panel_button(
@@ -648,7 +743,7 @@ impl Render for Workspace {
 fn launch(path: Option<PathBuf>, source: String, template: usize, cx: &mut App) {
     let path = path.map(|p| std::path::absolute(&p).unwrap_or(p));
     if let Some(path) = &path {
-        files::remember(path.clone(), cx);
+        preferences::remember(path.clone(), cx);
     }
     let bounds = Bounds::centered(None, size(px(1320.), px(880.)), cx);
     gpui_kit::open_window(
@@ -696,7 +791,9 @@ fn main() -> notum_svg::Result<()> {
                     .add_fonts(fonts.into_iter().map(std::borrow::Cow::Borrowed).collect());
             }
             syntax::install(cx);
+            commands::install(cx);
             shortcuts::install(cx, smoke);
+            preferences::install(cx, smoke);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();

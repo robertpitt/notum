@@ -32,6 +32,10 @@ pub(super) fn hint(cmd: Cmd, cx: &App) -> Option<String> {
         .map(|e| e.display.clone())
 }
 
+pub(super) fn tip(label: &str, cmd: Cmd, cx: &App) -> String {
+    hint(cmd, cx).map_or_else(|| label.to_owned(), |key| format!("{label}  {key}"))
+}
+
 fn source_only(cmd: Cmd) -> bool {
     matches!(
         cmd,
@@ -242,9 +246,7 @@ fn apply(keys: Vec<KeyBinding>, cx: &mut App) {
 
 pub(super) fn install(cx: &mut App, smoke: bool) {
     let os = cx.platform_info().os;
-    let path = (!smoke)
-        .then(|| dirs::config_dir().map(|dir| dir.join("Notum/Editor/shortcuts.json")))
-        .flatten();
+    let path = preferences::folder(smoke).map(|dir| dir.join("shortcuts.json"));
     let loaded = match &path {
         Some(path) => read(path),
         None if smoke => Ok(Overrides::new()),

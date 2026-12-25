@@ -139,7 +139,9 @@ impl Workspace {
     }
 
     pub(super) fn toggle_sync(&mut self, cx: &mut Context<Self>) {
-        self.linked_scroll = !self.linked_scroll;
+        let linked = !self.linked_scroll;
+        self.linked_scroll = linked;
+        preferences::change(cx, |p| p.linked_scroll = linked);
         if self.sync_active() {
             self.follow_source(cx);
         }
