@@ -1,0 +1,37 @@
+@theme(article-v1)
+@page(custom, width: 125mm, height: 150mm,
+      margin: 9mm, font: pagella)
+@title(size: 26pt, color: teal) { From circles to waves }
+
+@grid(columns: 2) {
+  @cell {
+    **One turn, one cycle**
+
+    Follow a point around the unit circle.
+    Its position depends on the angle $\theta$.
+    @equation { x = \cos \theta }
+    @equation { y = \sin \theta }
+  }
+  @cell {
+    @draw(color: teal, stroke: 2) {
+      @point(O, 65, 65)
+      @point(P, 98, 21)
+      @circle(O, 55, fill: light-teal)
+      @line(O, P, color: ink)
+      @line(O, (98,65), color: orange)
+      @line(P, (98,65))
+      @dot(P, radius: 4)
+      @label((82,77), $x$, color: orange)
+      @label((108,43), $y$, color: teal)
+      @label((85,56), $\theta$)
+    }
+  }
+}
+
+@plot(domain: 0..4*pi, range: -1.4..1.4, thickness: 2pt) {
+  @area(sin(x), color: light-teal)
+  @function(sin(x), color: teal)
+  @function(cos(x), color: orange)
+}
+**A quarter turn apart.** The orange cosine curve
+peaks $\pi/2$ radians before the teal sine curve.

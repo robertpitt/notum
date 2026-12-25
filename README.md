@@ -12,7 +12,13 @@
   <a href="docs/language.notum">Language specification</a>
 </p>
 
-![The Notum editor in Split view with Kitchen Sync source on the left and the typeset page on the right](.github/images/editor.png)
+![Notum in Split view. The source on the left uses @grid, @draw and @plot to typeset two equations, a unit circle and a graph of sine and cosine on the right.](.github/images/editor.png)
+
+<p align="center">
+  <em>From circles to waves</em> ·
+  <a href="examples/waves.notum">View the source</a> ·
+  <a href="examples/waves.pdf">Preview the PDF</a>
+</p>
 
 ## Try Notum
 
@@ -65,6 +71,7 @@ Open any PDF on GitHub to see the finished pages, then follow the source link to
 
 | Preview PDF | Inside | Source |
 |---|---|---|
+| [**From circles to waves**](examples/waves.pdf) | The one-page example shown above, with equations, a diagram and a plot | [waves.notum](examples/waves.notum) |
 | [**Kitchen Sync**](examples/kitchen-sync.pdf) | A 24-page tour of typography, equations, charts and page layouts | [kitchen-sync.notum](examples/kitchen-sync.notum) |
 | [**FOLD**](examples/fold.pdf) | An 8-page pocket journal about the Möbius strip, with two foldouts | [fold.notum](examples/fold.notum) |
 | [**Graphics**](examples/graphics.pdf) | 36 pages of scientific diagrams, probability distributions and plots | [graphics.notum](examples/graphics.notum) |
