@@ -1,15 +1,15 @@
 //! Rasterise the typed page shared with PDF export. Layout has already rounded
 //! translations, baselines and scales to the writer's decimal precision.
 //! Apply each transform separately in f32, in page-to-glyph order.
-use super::{Command, Shape};
+use super::{Command, Shape, png};
 use crate::{Report, Result};
-use notum_page::{Drawing, FixedPage, Paint};
+use notum_page::{Drawing, FixedPage, Paint, Png};
 use resvg::{
     tiny_skia::{
         self, FillRule, LineCap, Path, PathBuilder, Pixmap, PixmapMut, Rect, Size, Stroke,
         StrokeDash, Transform,
     },
-    usvg::{Color, Tree},
+    usvg::{Color, ImageRendering, Tree},
 };
 use std::sync::OnceLock;
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
@@ -121,7 +121,7 @@ impl<'a> Raster<'a> {
             self.append(&line.ink, ts, Color::black(), &mut commands)?;
         }
         super::draw(size.to_int_size(), &commands, workers)
-            .ok_or_else(|| "invalid page size".into())
+            .ok_or_else(|| "failed to rasterise page".into())
     }
 
     fn append<'p>(
@@ -200,12 +200,10 @@ impl<'a> Raster<'a> {
                     let scale = *scale as f32;
                     Element::art(source)?.append(ts.pre_scale(scale, scale), ops)?;
                 }
-                Paint::Png { uri, bounds: b } => {
-                    let source = format!(
-                        r#"<image width="{}" height="{}" x="{}" y="{}" xlink:href="{uri}"/>"#,
-                        b.width, b.height, b.x, b.y
-                    );
-                    Element::art(&source)?.append(ts, ops)?;
+                Paint::Png { image, bounds } => {
+                    let local = png::placement(image.dimensions(), *bounds)
+                        .ok_or("invalid PNG placement")?;
+                    Element::Png(image.clone()).append(ts.pre_concat(local), ops)?;
                 }
             }
         }
@@ -220,6 +218,7 @@ fn rgb(value: &str) -> Result<Color> {
 
 pub(super) enum Element {
     Path(Box<(Path, Color, Option<Stroke>)>),
+    Png(Png),
     Art(Box<Tree>),
 }
 
@@ -228,8 +227,8 @@ impl Element {
         Self::Path(Box::new((path, color, stroke)))
     }
 
-    // Keep nested viewport clipping, image sampling and opacity groups with
-    // the general renderer. Only the embedded figure goes through usvg.
+    // Keep nested viewport clipping and opacity groups with the general
+    // renderer. Only embedded vector artwork goes through usvg.
     fn art(content: &str) -> Result<Self> {
         let svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1" height="1">{content}</svg>"#
@@ -243,6 +242,10 @@ impl Element {
     fn append(self, transform: Transform, ops: &mut Vec<Command<'_>>) -> Result<()> {
         let bounds = match &self {
             Self::Path(p) => p.0.bounds(),
+            Self::Png(image) => {
+                let (w, h) = image.dimensions();
+                Rect::from_xywh(0., 0., w as f32, h as f32).ok_or("invalid PNG size")?
+            }
             Self::Art(tree) => tree.root().layer_bounding_box().to_rect(),
         }
         .transform(transform)
@@ -255,8 +258,14 @@ impl Element {
         Ok(())
     }
 
-    pub(super) fn paint(&self, ts: Transform, dst: &mut PixmapMut<'_>) {
+    pub(super) fn paint(&self, ts: Transform, dst: &mut PixmapMut<'_>) -> Option<()> {
         match self {
+            Self::Png(image) => {
+                // Images outside the decoded-pixel budget stay compressed
+                // until this draw call, so they never accumulate across a page.
+                let pixels = image.pixels().ok()?;
+                png::draw(&pixels, ts, ImageRendering::default(), dst);
+            }
             Self::Path(p) => {
                 let (path, c, stroke) = p.as_ref();
                 let mut paint = tiny_skia::Paint::default();
@@ -268,11 +277,52 @@ impl Element {
                 }
             }
             Self::Art(tree) => {
-                if super::vector::draw_tree(tree, ts, dst).is_some() {
-                    return;
+                if super::vector::draw_tree(tree, ts, dst).is_none() {
+                    resvg::render(tree, ts, dst);
                 }
-                resvg::render(tree, ts, dst);
             }
         }
+        Some(())
     }
+}
+
+#[test]
+fn uncached_png_matches_cached_pixels() {
+    use notum_page::Bounds;
+    use tiny_skia::IntSize;
+
+    let mut source = Pixmap::new(3, 5).unwrap();
+    source.fill(tiny_skia::Color::from_rgba8(19, 97, 216, 137));
+    let bytes = source.encode_png().unwrap();
+    let draw = |mut budget| {
+        let can_cache = budget >= source.data().len();
+        let image = Png::decode(bytes.clone(), &mut budget).unwrap();
+        assert_eq!(image.cached().is_some(), can_cache);
+        let drawing = Drawing::one(Paint::Png {
+            image,
+            bounds: Bounds {
+                x: 1.625,
+                y: 3.,
+                width: 25.,
+                height: 22.75,
+            },
+        });
+        let raster = Raster {
+            pages: &[],
+            fonts: Vec::new(),
+        };
+        let mut commands = Vec::new();
+        raster
+            .append(
+                &drawing,
+                Transform::identity(),
+                Color::black(),
+                &mut commands,
+            )
+            .unwrap();
+        super::draw(IntSize::from_wh(32, 32).unwrap(), &commands, 1).unwrap()
+    };
+    let cached = draw(source.data().len());
+    assert!(cached.data().iter().any(|&b| b != 255));
+    assert_eq!(cached, draw(0));
 }

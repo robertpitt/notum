@@ -4,7 +4,14 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+# Preserve support for arbitrary SVG images in the public library. The CLI
+# accepts validated PNGs and self-contained vector figures only.
+default = ["raster-images"]
+raster-images = ["resvg/raster-images"]
+
 [dependencies]
+flate2 = "1"
 notum-assets.workspace = true
 notum-layout.workspace = true
 notum-page.workspace = true
@@ -15,3 +22,7 @@ svgtypes = "0.16"
 tiny-skia-path = "0.12"
 ttf-parser.workspace = true
 notum-fonts.workspace = true
+
+[dev-dependencies]
+notum-base64.workspace = true
+resvg = { workspace = true, features = ["raster-images"] }

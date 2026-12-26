@@ -1,7 +1,10 @@
 //! Native text pages reuse glyph geometry within one render. Unrecognised
 //! structures take the ordinary resvg path in the caller.
+#[cfg(not(feature = "raster-images"))]
+pub(super) mod cached;
 mod glyph;
 mod placed;
+mod png;
 pub use placed::Raster;
 mod prepare;
 mod text;
@@ -45,7 +48,7 @@ fn draw(size: resvg::tiny_skia::IntSize, ops: &[Command<'_>], workers: usize) ->
         .min(size.height() as usize)
         .max(1);
     if lanes == 1 || !parallel(ops, &mut pixels, lanes) {
-        paint(ops, &mut pixels, 0..size.height() as usize);
+        paint(ops, &mut pixels, 0..size.height() as usize)?;
     }
     Some(pixels)
 }
@@ -73,7 +76,7 @@ enum Shape<'a> {
     Element(placed::Element),
 }
 
-fn paint(ops: &[Command<'_>], pix: &mut Pixmap, rows: Range<usize>) {
+fn paint(ops: &[Command<'_>], pix: &mut Pixmap, rows: Range<usize>) -> Option<()> {
     let stride = pix.width() as usize * 4;
     pix.data_mut()[rows.start * stride..rows.end * stride].fill(255);
     let mut canvas = pix.as_mut();
@@ -89,14 +92,18 @@ fn paint(ops: &[Command<'_>], pix: &mut Pixmap, rows: Range<usize>) {
                     canvas.fill_path(path, &paint, FillRule::Winding, op.transform, None);
                 }
             }
-            Shape::Element(ref e) => e.paint(op.transform, &mut canvas),
+            Shape::Element(ref e) => e.paint(op.transform, &mut canvas)?,
             Shape::Artwork(node) => {
                 if vector::draw(node, op.transform, &mut canvas).is_none() {
+                    #[cfg(feature = "raster-images")]
                     resvg::render_node(node, op.transform, &mut canvas);
+                    #[cfg(not(feature = "raster-images"))]
+                    cached::artwork(node, op.transform, &mut canvas)?;
                 }
             }
         }
     }
+    Some(())
 }
 
 // Equal-height bands leave workers waiting on dense text and can paint a
@@ -183,13 +190,15 @@ fn parallel(ops: &[Command<'_>], pix: &mut Pixmap, lanes: usize) -> bool {
             let rows = edges[i]..edges[i + 1];
             let job = thread::Builder::new().spawn_scoped(scope, move || {
                 let mut buffer = Pixmap::new(w, h)?;
-                paint(ops, &mut buffer, rows.clone());
+                paint(ops, &mut buffer, rows.clone())?;
                 Some((buffer, rows.start * stride..rows.end * stride))
             });
             let Ok(handle) = job else { return false };
             handles.push(handle);
         }
-        paint(ops, pix, edges[lanes - 1]..h as usize);
+        if paint(ops, pix, edges[lanes - 1]..h as usize).is_none() {
+            return false;
+        }
         for h in handles {
             let Ok(Some((buffer, range))) = h.join() else {
                 return false;

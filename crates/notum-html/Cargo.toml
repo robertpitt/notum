@@ -6,7 +6,7 @@ publish.workspace = true
 
 [dependencies]
 notum-fonts.workspace = true
-base64 = "0.23"
+notum-base64.workspace = true
 notum-page.workspace = true
 notum-layout.workspace = true
 notum-parser = { path = "../notum-parser" }

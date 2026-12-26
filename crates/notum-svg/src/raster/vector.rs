@@ -157,6 +157,15 @@ fn new_layer(
     Some((layer, local, x as usize, y as usize))
 }
 
+#[cfg(not(feature = "raster-images"))]
+pub(super) fn draw_solid(node: &Node, ts: Transform, dst: &mut PixmapMut<'_>) -> Option<()> {
+    if !simple(node, MAX_DEPTH) {
+        return None;
+    }
+    paint(std::slice::from_ref(node), ts, dst);
+    Some(())
+}
+
 fn simple(n: &Node, depth: usize) -> bool {
     match n {
         Node::Group(g) => {

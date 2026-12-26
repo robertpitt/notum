@@ -14,8 +14,41 @@ fn page(contents: &str) -> String {
     )
 }
 
+// The dev dependency keeps the full renderer available as an independent
+// reference even when exercising the CLI without the raster-images feature.
+fn reference(svg: &[u8]) -> Result<Pixmap> {
+    let tree = resvg::usvg::Tree::from_data(svg, &Default::default())?;
+    let size = tree.size().to_int_size();
+    let mut out = Pixmap::new(size.width(), size.height()).unwrap();
+    out.fill(resvg::tiny_skia::Color::WHITE);
+    resvg::render(&tree, Transform::identity(), &mut out.as_mut());
+    Ok(out)
+}
+
+#[test]
+fn embedded_png_survives_cached_replay_and_page_fallback() -> Result<()> {
+    let mut pix = Pixmap::new(7, 4).unwrap();
+    for (i, pixel) in pix.pixels_mut().iter_mut().enumerate() {
+        *pixel = resvg::tiny_skia::ColorU8::from_rgba(9, 97, 163, (i * 37) as u8).premultiply();
+    }
+    let data = notum_base64::encode(&pix.encode_png()?);
+    let svg = page(&format!(
+        r##"<g transform="translate(8.11 4.25)">{GLYPH}</g>
+        <g transform="translate(9.25 11.39)"><image y="5" width="80.28" height="45.874" href="data:image/png;base64,{data}"/><g transform="translate(12.75 6.9)" fill="#2e7120">{GLYPH}</g></g>"##
+    ));
+    compare(svg.as_bytes())?;
+    let fallback = svg.replace("<metadata>{}</metadata>", "");
+    assert!(render(fallback.as_bytes(), 1).is_none());
+    assert!(render_page(fallback.as_bytes(), 1)? == reference(svg.as_bytes())?);
+    Ok(())
+}
+
 fn compare(svg: &[u8]) -> Result<()> {
-    let expected = render_svg(svg)?;
+    let expected = reference(svg)?;
+    assert!(
+        render_svg(svg)? == expected,
+        "whole-page replay changed pixels"
+    );
     for workers in [1, 4, super::MAX_LANES] {
         let image = render(svg, workers).ok_or("unexpected fallback for native page")?;
         assert_eq!(image.width(), expected.width());
@@ -257,7 +290,7 @@ fn test_unsupported_pages_keep_svg_semantics() -> Result<()> {
             render(svg.as_bytes(), 4).is_none(),
             "unexpected native page {svg}"
         );
-        assert!(render_page(svg.as_bytes(), 4)? == render_svg(svg.as_bytes())?);
+        assert!(render_page(svg.as_bytes(), 4)? == reference(svg.as_bytes())?);
     }
     assert!(render_page(b"<svg", 4).is_err());
     Ok(())
@@ -273,7 +306,7 @@ fn typed_grid_preserves_local_rectangle_rounding() -> Result<()> {
     let (svg, report) = Document::for_output(parsed, base, true)?;
     let raster = crate::Raster::new(&report)?;
     assert!(
-        raster.render(1, 1)? == render_svg(svg.pages[0].as_bytes())?,
+        raster.render(1, 1)? == reference(svg.pages[0].as_bytes())?,
         "grid divider moved"
     );
     Ok(())
@@ -292,7 +325,7 @@ fn typed_pages_match_standalone_svg_without_serialising_pages() -> Result<()> {
     assert_eq!(raster.page_count(), svg.pages.len());
     // Different scripts, math, charts, clipped vectors, embedded PNG and book furniture.
     for n in [1, 3, 7, 13, 19, 21, 24] {
-        let expected = render_svg(svg.pages[n - 1].as_bytes())?;
+        let expected = reference(svg.pages[n - 1].as_bytes())?;
         for workers in [1, super::MAX_LANES] {
             assert!(
                 raster.render(n, workers)? == expected,

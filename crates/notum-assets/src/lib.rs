@@ -1,11 +1,11 @@
 //! Bounded project-relative reads shared by page and semantic exporters.
 #![forbid(unsafe_code)]
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::{
     error::Error,
     fs,
     io::Read,
     path::{Component, Path, PathBuf},
+    sync::OnceLock,
 };
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -17,11 +17,35 @@ const PNG: &str = "data:image/png;base64,";
 const SVG: &str = "data:image/svg+xml;base64,";
 
 pub struct Figure {
-    pub uri: String,
     pub width: f64,
     pub height: f64,
-    /// Fixed-page version of validated artwork, with text converted to paths.
-    pub svg: Option<String>,
+    pub artwork: Artwork,
+}
+
+pub enum Artwork {
+    /// Fixed-page SVG has text converted to paths. HTML uses the original URI.
+    Svg { drawing: String, uri: String },
+    Png {
+        image: notum_page::Png,
+        uri: OnceLock<String>,
+    },
+}
+
+impl Figure {
+    /// Encode the PNG only for consumers that embed it as text.
+    pub fn uri(&self) -> &str {
+        match &self.artwork {
+            Artwork::Svg { uri, .. } => uri,
+            Artwork::Png { image, uri } => uri.get_or_init(|| data_uri(PNG, image.bytes())),
+        }
+    }
+}
+
+fn data_uri(prefix: &str, bytes: &[u8]) -> String {
+    let mut uri = String::with_capacity(prefix.len() + bytes.len().div_ceil(3) * 4);
+    uri.push_str(prefix);
+    notum_base64::encode_into(bytes, &mut uri);
+    uri
 }
 
 fn read(path: &Path, limit: usize) -> Result<Vec<u8>> {
@@ -107,6 +131,12 @@ pub fn bibliography(dir: &Path, name: &str) -> Result<String> {
 }
 
 pub fn figure(dir: &Path, name: &str) -> Result<Figure> {
+    figure_with_budget(dir, name, &mut 0)
+}
+
+/// Retain the decoded pixels from validation while the document budget allows.
+/// The byte and dimension limits apply independently to every input.
+pub fn figure_with_budget(dir: &Path, name: &str, remaining: &mut usize) -> Result<Figure> {
     let vector = if name.starts_with(SVG) || name.ends_with(".svg") {
         true
     } else if name.starts_with(PNG) || name.ends_with(".png") {
@@ -133,18 +163,23 @@ pub fn figure(dir: &Path, name: &str) -> Result<Figure> {
         if data.len() > limit.div_ceil(3) * 4 {
             return Err("oversized inline figure".into());
         }
-        STANDARD
-            .decode(data)
-            .map_err(|_| "invalid inline figure encoding")?
+        notum_base64::decode(data).map_err(|_| "invalid inline figure encoding")?
     } else {
         project(dir, name, limit)?
     };
     if bytes.len() > limit {
         return Err("figure exceeds size limit".into());
     }
-    let (width, height, svg) = if vector {
+    let (width, height, artwork) = if vector {
         let (w, h, drawing) = drawing(std::str::from_utf8(&bytes)?)?;
-        (w, h, Some(drawing))
+        (
+            w,
+            h,
+            Artwork::Svg {
+                drawing,
+                uri: data_uri(SVG, &bytes),
+            },
+        )
     } else {
         if bytes.len() < 24 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
             return Err("invalid PNG header".into());
@@ -154,14 +189,21 @@ pub fn figure(dir: &Path, name: &str) -> Result<Figure> {
         if w == 0 || h == 0 || w > 16384 || h > 16384 || u64::from(w) * u64::from(h) > 16_777_216 {
             return Err("invalid or oversized PNG dimensions".into());
         }
-        tiny_skia::Pixmap::decode_png(&bytes).map_err(|e| format!("invalid PNG: {e}"))?;
-        (w.into(), h.into(), None)
+        let png =
+            notum_page::Png::decode(bytes, remaining).map_err(|e| format!("invalid PNG: {e}"))?;
+        (
+            w.into(),
+            h.into(),
+            Artwork::Png {
+                image: png,
+                uri: OnceLock::new(),
+            },
+        )
     };
     Ok(Figure {
         width,
         height,
-        uri: format!("{prefix}{}", STANDARD.encode(bytes)),
-        svg,
+        artwork,
     })
 }
 

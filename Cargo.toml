@@ -8,13 +8,15 @@ version = "0.1.0"
 publish = false
 
 [workspace.dependencies]
+notum-base64 = { path = "crates/notum-base64" }
+tiny-skia = "0.12"
 notum-graphs = { path = "crates/notum-graphs" }
 notum-charts = { path = "crates/notum-charts" }
 notum-csv = { path = "crates/notum-csv" }
 notum-assets = { path = "crates/notum-assets" }
 notum-model = { path = "crates/notum-model" }
 notum-page = { path = "crates/notum-page" }
-notum-pdf = { path = "crates/notum-pdf" }
+notum-pdf = { path = "crates/notum-pdf", default-features = false }
 notum-svg-write = { path = "crates/notum-svg-write" }
 notum-html = { path = "crates/notum-html" }
 notum-citations = { path = "crates/notum-citations" }
@@ -33,8 +35,8 @@ png = "0.18"
 roxmltree = "0.21"
 sha2 = "0.10"
 
-notum-svg = { path = "crates/notum-svg" }
-resvg = { version = "0.49", default-features = false, features = ["raster-images"] }
+notum-svg = { path = "crates/notum-svg", default-features = false }
+resvg = { version = "0.49", default-features = false }
 notum-schema = { path = "crates/notum-schema" }
 notum-diagnostics = { path = "crates/notum-diagnostics" }
 notum-syntax = { path = "crates/notum-syntax" }

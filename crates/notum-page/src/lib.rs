@@ -4,7 +4,8 @@
 #![forbid(unsafe_code)]
 
 use serde_json::Value;
-use std::{borrow::Cow, fmt};
+use std::{borrow::Cow, fmt, sync::Arc};
+use tiny_skia::Pixmap;
 
 /// Escape text for double-quoted attributes and text nodes in SVG and HTML.
 /// Most labels, identifiers and roles can be emitted without copying.
@@ -138,6 +139,58 @@ fn rounded<const DIGITS: usize>(value: f64) -> Option<(f64, u32)> {
 #[derive(Clone, Debug, Default)]
 pub struct Drawing(pub Vec<Paint>);
 
+/// A validated PNG shared by every occurrence of the same figure.
+/// Larger documents can keep only compressed bytes for infrequent images.
+#[derive(Clone, Debug)]
+pub struct Png(Arc<PngData>);
+
+#[derive(Debug)]
+struct PngData {
+    bytes: Vec<u8>,
+    dimensions: (u32, u32),
+    decoded: Option<Arc<Pixmap>>,
+}
+
+impl Png {
+    /// The asset loader checks file and dimension limits before decoding.
+    /// Charge the document cache once, independently of the number of placements.
+    pub fn decode(
+        bytes: Vec<u8>,
+        remaining: &mut usize,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let pixels = Pixmap::decode_png(&bytes)?;
+        let dimensions = (pixels.width(), pixels.height());
+        let decoded = remaining.checked_sub(pixels.data().len()).map(|left| {
+            *remaining = left;
+            Arc::new(pixels)
+        });
+        Ok(Self(Arc::new(PngData {
+            bytes,
+            dimensions,
+            decoded,
+        })))
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.0.bytes
+    }
+
+    pub fn dimensions(&self) -> (u32, u32) {
+        self.0.dimensions
+    }
+
+    pub fn cached(&self) -> Option<&Arc<Pixmap>> {
+        self.0.decoded.as_ref()
+    }
+
+    pub fn pixels(&self) -> Result<Arc<Pixmap>, Box<dyn std::error::Error>> {
+        match self.cached() {
+            Some(pixmap) => Ok(Arc::clone(pixmap)),
+            None => Ok(Arc::new(Pixmap::decode_png(self.bytes())?)),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Paint {
     Translate(f64, f64, Drawing),
@@ -171,7 +224,7 @@ pub enum Paint {
         color: &'static str,
     },
     Png {
-        uri: String,
+        image: Png,
         bounds: Bounds,
     },
     Vector {

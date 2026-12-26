@@ -1,12 +1,14 @@
-use base64::{Engine as _, engine::general_purpose::STANDARD};
-use notum_assets::{bibliography, figure};
+use notum_assets::{Artwork, bibliography, figure};
 use std::path::Path;
 fn svg(body: &str) -> String {
     format!(
         "data:image/svg+xml;base64,{}",
-        STANDARD.encode(format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20">{body}</svg>"#
-        ))
+        notum_base64::encode(
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20">{body}</svg>"#
+            )
+            .as_bytes()
+        )
     )
 }
 #[test]
@@ -24,8 +26,9 @@ fn reject_active_artwork_and_malformed_rasters() {
     for bytes in ["data:image/png;base64,!", "data:image/png;base64,AAAA"] {
         assert!(figure(Path::new("."), bytes).is_err());
     }
-    let png =
-        STANDARD.encode(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\xff\xff\xff\xff\xff\xff\xff\xff");
+    let png = notum_base64::encode(
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\xff\xff\xff\xff\xff\xff\xff\xff",
+    );
     let e = figure(Path::new("."), &format!("data:image/png;base64,{png}"))
         .err()
         .unwrap();
@@ -35,8 +38,13 @@ fn reject_active_artwork_and_malformed_rasters() {
 fn preserve_safe_labels_in_svg_and_logical_uri() {
     let uri = svg(r#"<text x="3" y="10">A &amp; B</text>"#);
     let f = figure(Path::new("."), &uri).unwrap();
-    assert_eq!(f.uri, uri);
-    let labels = f.svg.unwrap();
+    assert_eq!(f.uri(), uri);
+    let Artwork::Svg {
+        drawing: labels, ..
+    } = f.artwork
+    else {
+        panic!("expected SVG")
+    };
     assert!(labels.contains("A &amp; B") && labels.contains("<path"));
     assert_eq!((f.width, f.height), (30., 20.));
 }
@@ -65,14 +73,14 @@ fn extensionless_artwork_uses_the_same_limits_and_checks() {
     fs::write(dir.join("icon"), &raster).unwrap();
     let image = figure(&dir, "icon").unwrap();
     assert_eq!((image.width, image.height), (5., 4.));
-    assert!(image.uri.starts_with("data:image/png;"));
+    assert!(image.uri().starts_with("data:image/png;"));
     let icon = svg(r#"<rect width="20" height="10"/>"#);
     fs::write(
         dir.join("vector"),
-        STANDARD.decode(icon.split_once(',').unwrap().1).unwrap(),
+        notum_base64::decode(icon.split_once(',').unwrap().1).unwrap(),
     )
     .unwrap();
-    assert_eq!(figure(&dir, "vector").unwrap().uri, icon);
+    assert_eq!(figure(&dir, "vector").unwrap().uri(), icon);
     fs::write(dir.join("unsafe"), b"<svg><script/></svg>").unwrap();
     fs::write(dir.join("oversize"), vec![b'x'; (1 << 20) + 1]).unwrap();
     fs::write(dir.join("bad.jpg"), raster).unwrap();
@@ -85,4 +93,40 @@ fn extensionless_artwork_uses_the_same_limits_and_checks() {
         assert!(figure(&dir, "link").is_err());
     }
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn png_budget_counts_decoded_bytes_and_preserves_compressed_input() {
+    use notum_assets::figure_with_budget;
+    let bytes = tiny_skia::Pixmap::new(5, 4).unwrap().encode_png().unwrap();
+    let uri = format!("data:image/png;base64,{}", notum_base64::encode(&bytes));
+    let mut remaining = 80;
+    assert!(
+        figure_with_budget(Path::new("."), "data:image/png;base64,AAAA", &mut remaining).is_err()
+    );
+    assert_eq!(remaining, 80);
+    let first = figure_with_budget(Path::new("."), &uri, &mut remaining).unwrap();
+    assert_eq!(remaining, 0);
+    let Artwork::Png {
+        image: ref first_image,
+        uri: ref encoded,
+    } = first.artwork
+    else {
+        panic!("expected PNG")
+    };
+    assert!(encoded.get().is_none());
+    assert_eq!(first.uri(), uri);
+    let first = first_image;
+    assert_eq!(first.bytes(), bytes);
+    assert!(std::sync::Arc::ptr_eq(
+        first.cached().unwrap(),
+        &first.pixels().unwrap()
+    ));
+    let next = figure_with_budget(Path::new("."), &uri, &mut remaining).unwrap();
+    assert_eq!(next.uri(), uri);
+    let Artwork::Png { image: next, .. } = next.artwork else {
+        panic!("expected PNG")
+    };
+    assert!(next.cached().is_none());
+    assert!(next.pixels().unwrap() == first.pixels().unwrap());
 }

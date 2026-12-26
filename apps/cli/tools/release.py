@@ -23,23 +23,13 @@ def checksum(path):
 
 def notices(meta, dest):
     # Copy notices and license texts from the exact crates used in this build.
-    tree = output(
-        "cargo",
-        "tree",
-        "--offline",
-        "--locked",
-        "--prefix",
-        "none",
-        "--format",
-        "{p}",
-        "-p",
-        "notum-cli",
-        "-p",
-        "notum-editor",
-        "-e",
-        "normal",
-    )
-    packages = {tuple(row.split()[:2]) for row in tree.splitlines()}
+    packages = set()
+    for name in ("notum-cli", "notum-editor"):
+        tree = output(
+            "cargo", "tree", "--offline", "--locked", "--prefix", "none",
+            "--format", "{p}", "-p", name, "-e", "normal",
+        )
+        packages.update(tuple(row.split()[:2]) for row in tree.splitlines())
     index = []
     for package in meta["packages"]:
         name, version = package["name"], package["version"]
@@ -69,6 +59,7 @@ def notices(meta, dest):
         )
     (dest / "DEPENDENCIES.txt").write_text("\n".join(sorted(index)) + "\n")
     shutil.copy("crates/notum-citations/assets/NOTICE.md", dest / "CSL.md")
+    shutil.copy("crates/notum-svg/NOTICE.txt", dest / "notum-svg.txt")
     for path in Path("crates/notum-fonts/assets").iterdir():
         if path.suffix not in (".otf", ".ttf"):
             shutil.copy(path, dest)
@@ -133,10 +124,13 @@ def smoke(binary, root, portable):
 
 
 def main():
-    build = [
-        "cargo", "build", "--locked", "--offline", "--release",
-        "--bin", "notum", "--bin", "notum-editor",
-    ]
+    # Cargo unifies features across selected packages. Build separately so
+    # the desktop image codecs stay out of the standalone CLI.
+    builds = {
+        binary: ["cargo", "build", "--locked", "--offline", "--release",
+                 "-p", package, "--bin", binary]
+        for binary, package in (("notum", "notum-cli"), ("notum-editor", "notum-editor"))
+    }
     host = next(
         line.split()[1]
         for line in output("rustc", "-vV").splitlines()
@@ -163,13 +157,14 @@ def main():
         package = work / name
         package.mkdir()
         release = Path(meta["target_directory"]) / "release"
-        subprocess.run([*build, "--features", "notum-fonts/shared-fallbacks"], check=True)
         try:
-            for executable in ("notum", "notum-editor"):
+            for executable, build in builds.items():
+                subprocess.run([*build, "--features", "notum-fonts/shared-fallbacks"], check=True)
                 shutil.copy(release / executable, package)
         finally:
             # Restore the regular standalone cargo outputs for source users.
-            subprocess.run(build, check=True)
+            for build in builds.values():
+                subprocess.run(build, check=True)
         (package / "fonts").mkdir()
         for face in ("NotumArabic-Regular.ttf", "NotumHan-Regular.ttf"):
             shutil.copy(Path("crates/notum-fonts/assets") / face, package / "fonts")

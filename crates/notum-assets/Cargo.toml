@@ -5,8 +5,11 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-base64 = "0.23"
+notum-page.workspace = true
+notum-base64.workspace = true
 roxmltree.workspace = true
-tiny-skia = "0.12"
 ttf-parser.workspace = true
 notum-fonts.workspace = true
+
+[dev-dependencies]
+tiny-skia.workspace = true

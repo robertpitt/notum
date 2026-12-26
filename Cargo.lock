@@ -4514,12 +4514,17 @@ dependencies = [
 name = "notum-assets"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
+ "notum-base64",
  "notum-fonts",
+ "notum-page",
  "roxmltree",
  "tiny-skia",
  "ttf-parser",
 ]
+
+[[package]]
+name = "notum-base64"
+version = "0.1.0"
 
 [[package]]
 name = "notum-charts"
@@ -4648,7 +4653,7 @@ dependencies = [
 name = "notum-html"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
+ "notum-base64",
  "notum-citations",
  "notum-fonts",
  "notum-layout",
@@ -4746,6 +4751,7 @@ name = "notum-page"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "tiny-skia",
 ]
 
 [[package]]
@@ -4766,8 +4772,8 @@ dependencies = [
 name = "notum-pdf"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
  "lopdf",
+ "notum-base64",
  "notum-fonts",
  "notum-model",
  "notum-page",
@@ -4814,7 +4820,9 @@ dependencies = [
 name = "notum-svg"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "notum-assets",
+ "notum-base64",
  "notum-fonts",
  "notum-layout",
  "notum-page",

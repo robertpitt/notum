@@ -27,20 +27,24 @@ impl Resources {
         if let Some(bib) = bib {
             inputs.references = citations::resolve(&paper.blocks, bib, paper.style.trim())?;
         }
+        // Bound retained decoded pixels across all distinct images in a revision.
+        let mut remaining = 32 << 20;
         for block in &paper.blocks {
             inputs
-                .load_block(block, dir)
+                .load_block(block, dir, &mut remaining)
                 .map_err(|err| format!("line {}: {err}", block.line.unwrap_or(1)))?;
         }
         Ok(inputs)
     }
 
-    fn load_block(&mut self, b: &Block, dir: &Path) -> Result<()> {
+    fn load_block(&mut self, b: &Block, dir: &Path, remaining: &mut usize) -> Result<()> {
         if let Some((name, _)) = &b.image
             && !self.images.contains_key(name)
         {
-            self.images
-                .insert(name.clone(), notum_assets::figure(dir, name)?);
+            self.images.insert(
+                name.clone(),
+                notum_assets::figure_with_budget(dir, name, remaining)?,
+            );
         }
         if let Some(spec) = &b.chart {
             self.tables.load(&spec.data, dir)?;

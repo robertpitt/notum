@@ -338,7 +338,6 @@ pub fn export_prepared(prepared: &notum_layout::Prepared) -> Result<String> {
 }
 
 fn typography(p: &Paper) -> Result<String> {
-    use base64::{Engine, engine::general_purpose::STANDARD};
     let dir = std::env::var_os("NOTUM_FONT_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_default();
@@ -349,9 +348,10 @@ fn typography(p: &Paper) -> Result<String> {
     let mut embed = |name: &str, style: &str, bytes: &[u8]| -> Result<()> {
         write!(
             css,
-            "@font-face{{font-family:{name};{style}src:url(data:font/otf;base64,{})}}",
-            STANDARD.encode(bytes)
+            "@font-face{{font-family:{name};{style}src:url(data:font/otf;base64,"
         )?;
+        notum_base64::encode_into(bytes, &mut css);
+        css.push_str(")}");
         Ok(())
     };
     if !p.font.is_empty() {
@@ -745,7 +745,7 @@ fn article(p: &Paper, resources: &notum_layout::Resources) -> Result<String> {
                 write!(
                     out,
                     r#"<figure id="{id}"><img src="{}" alt="{}" style="width:{}%{}"/><figcaption>"#,
-                    image.uri,
+                    image.uri(),
                     esc(&alt),
                     scale * 100.,
                     graphic_style(b)

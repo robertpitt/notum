@@ -4,4 +4,4 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 case "${1:-}" in
     editor) shift; exec sh "$root/apps/launch-editor.sh" "$@" ;;
 esac
-exec cargo run --quiet --locked --release --manifest-path "$root/Cargo.toml" --bin notum -- "$@"
+exec cargo run --quiet --locked --release --manifest-path "$root/Cargo.toml" -p notum-cli --bin notum -- "$@"

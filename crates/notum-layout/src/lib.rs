@@ -527,6 +527,7 @@ fn diagram(
         };
         (svg, d.height, d.ink)
     } else {
+        use notum_assets::Artwork;
         let mut labels = vec![];
         let chart_image;
         let (image, width, height) = if let Some(spec) = &b.chart {
@@ -544,8 +545,10 @@ fn diagram(
             chart_image = notum_assets::Figure {
                 width,
                 height,
-                svg: Some(vector),
-                uri: String::new(),
+                artwork: Artwork::Svg {
+                    drawing: vector,
+                    uri: String::new(),
+                },
             };
             (&chart_image, width, height)
         } else {
@@ -560,37 +563,46 @@ fn diagram(
             format!(r#" role="img" aria-label="{}""#, esc(a))
         });
         let mut ink = Drawing::default();
-        let mut svg = if let Some(vector) = &image.svg {
-            let scale = width / image.width;
-            if fonts.printing() {
-                ink.put(
-                    0.,
-                    5.,
-                    Drawing::one(Paint::Vector {
-                        source: vector.clone(),
-                        scale,
-                    }),
-                );
+        let mut svg = match &image.artwork {
+            Artwork::Svg {
+                drawing: vector, ..
+            } => {
+                let scale = width / image.width;
+                if fonts.printing() {
+                    ink.put(
+                        0.,
+                        5.,
+                        Drawing::one(Paint::Vector {
+                            source: vector.clone(),
+                            scale,
+                        }),
+                    );
+                }
+                format!(
+                    r#"<g data-role="vector"{alt} transform="translate(0 5) scale({scale})">{vector}</g>"#
+                )
             }
-            format!(
-                r#"<g data-role="vector"{alt} transform="translate(0 5) scale({scale})">{vector}</g>"#
-            )
-        } else {
-            if fonts.printing() {
-                ink.0.push(Paint::Png {
-                    uri: image.uri.clone(),
-                    bounds: Bounds {
-                        x: 0.,
-                        y: 5.,
-                        width,
-                        height,
-                    },
-                });
+            Artwork::Png { image: png, .. } => {
+                if fonts.printing() {
+                    ink.0.push(Paint::Png {
+                        image: png.clone(),
+                        bounds: Bounds {
+                            x: 0.,
+                            y: 5.,
+                            width,
+                            height,
+                        },
+                    });
+                }
+                if inline.skip_svg {
+                    String::new()
+                } else {
+                    format!(
+                        r#"<image width="{width}" height="{height}" y="5"{alt} xlink:href="{}"/>"#,
+                        image.uri()
+                    )
+                }
             }
-            format!(
-                r#"<image width="{width}" height="{height}" y="5"{alt} xlink:href="{}"/>"#,
-                image.uri
-            )
         };
         for label in labels {
             let (advance, glyph, run) = fonts.draw_word(0, &label.text, 8.)?;

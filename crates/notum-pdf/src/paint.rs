@@ -1,6 +1,5 @@
 //! Translate Notum's axis-aligned page vocabulary to PDF graphics operations.
 use super::{Font, Result, number};
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use lopdf::{Dictionary, Document, ObjectId, Stream, dictionary};
 use notum_page::{Bounds, Drawing, Glyph, LinkRegion, Paint, fixed};
 use roxmltree::Node;
@@ -76,7 +75,7 @@ impl<'a, 'f> Painter<'a, 'f> {
         }
     }
 
-    fn image(&mut self, pixmap: Pixmap, p: Position, w: f64, h: f64) -> Result<()> {
+    fn image(&mut self, pixmap: &Pixmap, p: Position, w: f64, h: f64) -> Result<()> {
         let (width, height) = (pixmap.width(), pixmap.height());
         let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
         let mut alpha = Vec::with_capacity(width as usize * height as usize);
@@ -205,12 +204,12 @@ impl<'a, 'f> Painter<'a, 'f> {
                 height as f32 / tree.size().height(),
             );
             resvg::render(&tree, transform, &mut image.as_mut());
-            self.image(image, p, w, h)?;
+            self.image(&image, p, w, h)?;
         }
         Ok(())
     }
     fn png(uri: &str) -> Result<Pixmap> {
-        let data = STANDARD.decode(
+        let data = notum_base64::decode(
             uri.strip_prefix("data:image/png;base64,")
                 .ok_or("expected embedded PNG")?,
         )?;
@@ -375,8 +374,8 @@ impl<'a, 'f> Painter<'a, 'f> {
                     ..p
                 },
             )?,
-            Paint::Png { uri, bounds: b } => self.image(
-                Self::png(uri)?,
+            Paint::Png { image, bounds: b } => self.image(
+                image.pixels()?.as_ref(),
                 Position::at(p.x + b.x, p.y + b.y),
                 b.width,
                 b.height,
@@ -464,7 +463,7 @@ impl<'a, 'f> Painter<'a, 'f> {
                     ..p
                 };
                 self.image(
-                    pixmap,
+                    &pixmap,
                     origin,
                     number(n, "width")? * p.sx,
                     number(n, "height")? * p.sy,

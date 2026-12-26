@@ -4,13 +4,15 @@ pub use notum_assets::SourceKind;
 pub use notum_fonts::{ShapeCache, ShapeStats};
 pub use notum_layout::{Output, ParagraphCache, ParagraphStats, Prepared, Report};
 pub use notum_parser as language;
+mod encode;
 mod project;
 mod raster;
+use encode::encode;
 pub use project::Project;
 pub use raster::Raster;
 
 use resvg::{
-    tiny_skia::{Color, Pixmap, Transform},
+    tiny_skia::{Color, Pixmap},
     usvg::Tree,
 };
 use std::{
@@ -93,28 +95,6 @@ impl<P: std::borrow::Borrow<String>> Document<P> {
     }
 }
 
-fn encode(pix: Pixmap) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
-    let mut encoder = png::Encoder::new(&mut out, pix.width(), pix.height());
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    // Document pages are mostly flat colours and repeating glyphs.
-    // Filtering their rows costs more and breaks useful byte matches.
-    encoder.set_filter(png::Filter::NoFilter);
-    encoder.set_deflate_compression(png::DeflateCompression::Level(2));
-    // The white background usually leaves every alpha byte at 255.
-    // Reduce the alpha channel in one vectorisable pass and avoid
-    // rewriting the entire bitmap when its RGBA bytes are already final.
-    let alpha = pix.pixels().iter().fold(255, |a, p| a & p.alpha());
-    let data = if alpha == 255 {
-        pix.take()
-    } else {
-        pix.take_demultiplied()
-    };
-    encoder.write_header()?.write_image_data(&data)?;
-    Ok(out)
-}
-
 pub fn render(svg: &[u8]) -> Result<Pixmap> {
     render_page(svg, raster::workers())
 }
@@ -131,6 +111,13 @@ fn render_svg(svg: &[u8]) -> Result<Pixmap> {
     let size = tree.size().to_int_size();
     let mut pix = Pixmap::new(size.width(), size.height()).ok_or("invalid page size")?;
     pix.fill(Color::WHITE);
-    resvg::render(&tree, Transform::identity(), &mut pix.as_mut());
+    #[cfg(feature = "raster-images")]
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::identity(),
+        &mut pix.as_mut(),
+    );
+    #[cfg(not(feature = "raster-images"))]
+    raster::cached::page(&tree, &mut pix.as_mut()).ok_or("unsupported cached SVG image")?;
     Ok(pix)
 }
