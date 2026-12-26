@@ -96,18 +96,36 @@ pub struct LinkRegion {
 /// Format a coordinate exactly as `{value:.DIGITS$}` in an SVG transform.
 pub fn fixed<const DIGITS: usize>(value: f64) -> impl fmt::Display {
     fmt::from_fn(move |out| {
-        let Some((scaled, scale)) = rounded::<DIGITS>(value) else {
+        let Some((scaled, _)) = rounded::<DIGITS>(value) else {
             return write!(out, "{value:.DIGITS$}");
         };
+        // Emit the whole coordinate in one write. The rounded value fits
+        // in 52 bits (16 decimal digits), plus a point and optional sign.
+        let mut buf = [b'0'; 18];
+        let mut pos = buf.len();
+        let mut digits = scaled.abs() as u64;
+        if DIGITS != 0 {
+            for _ in 0..DIGITS {
+                pos -= 1;
+                buf[pos] += (digits % 10) as u8;
+                digits /= 10;
+            }
+            pos -= 1;
+            buf[pos] = b'.';
+        }
+        loop {
+            pos -= 1;
+            buf[pos] += (digits % 10) as u8;
+            digits /= 10;
+            if digits == 0 {
+                break;
+            }
+        }
         if scaled.is_sign_negative() {
-            out.write_str("-")?;
+            pos -= 1;
+            buf[pos] = b'-';
         }
-        let digits = scaled.abs() as u64;
-        if DIGITS == 0 {
-            return write!(out, "{digits}");
-        }
-        let scale = u64::from(scale);
-        write!(out, "{}.{:0DIGITS$}", digits / scale, digits % scale)
+        out.write_str(std::str::from_utf8(&buf[pos..]).expect("ASCII coordinate"))
     })
 }
 
@@ -307,6 +325,7 @@ mod tests {
                 1.2345,
                 -123.00001,
                 999.99999999,
+                -((1_u64 << 52) as f64 - 1.) / 10f64.powi(D as i32),
                 f64::MAX,
                 f64::INFINITY,
                 f64::NEG_INFINITY,

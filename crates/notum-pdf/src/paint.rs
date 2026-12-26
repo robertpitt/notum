@@ -171,12 +171,17 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
                 write!(self.baseline, "{}", fixed::<5>(y))?;
                 self.last_y = Some(y.to_bits());
             }
-            writeln!(
-                self.content,
-                "1 0 0 1 {} {} Tm <{code:0digits$X}> Tj",
-                fixed::<5>(g.x),
-                self.baseline
-            )?;
+            // Keep absolute origins. Even tiny rounding differences in a
+            // chain of relative advances can move pixels in PDF readers.
+            write!(self.content, "1 0 0 1 {} ", fixed::<5>(g.x))?;
+            self.content.push_str(&self.baseline);
+            self.content.push_str(" Tm <");
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            for byte in &code.to_be_bytes()[2 - digits / 2..] {
+                self.content.push(char::from(HEX[usize::from(byte >> 4)]));
+                self.content.push(char::from(HEX[usize::from(byte & 15)]));
+            }
+            self.content.push_str("> Tj\n");
             let b = Bounds {
                 x: g.x,
                 y: g.baseline - size * 0.85,

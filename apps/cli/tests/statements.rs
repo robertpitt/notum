@@ -1,3 +1,6 @@
+#[path = "support/pdf.rs"]
+mod pdf;
+
 use notum_svg::{Document, Result, font_dir, language::parse_spanned};
 use std::path::Path;
 
@@ -38,9 +41,15 @@ See @ref("claim"), @ref("detail") and @ref("argument").
     assert!(report.warnings.is_empty());
     let bytes = notum_pdf::export_placed(&report.pages, &font_dir())?;
     assert!(bytes == notum_pdf::export(&doc.pages, &font_dir())?);
-    let pdf = String::from_utf8_lossy(&bytes);
-    for marker in ["/S/H4", "/T(Theorem)", "/T(Proof)"] {
-        assert!(pdf.contains(marker), "{marker}");
+    let parsed = lopdf::Document::load_mem(&bytes)?;
+    assert_eq!(pdf::elements(&parsed, b"H4").count(), 1);
+    for title in ["Theorem", "Proof"] {
+        assert!(
+            pdf::elements(&parsed, b"Div").any(|element| {
+                element.get(b"T").and_then(lopdf::Object::as_str).ok() == Some(title.as_bytes())
+            }),
+            "missing {title}"
+        );
     }
     Ok(())
 }

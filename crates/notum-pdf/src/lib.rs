@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 mod fonts;
 mod paint;
+mod serialize;
 mod vector;
 
 use fonts::Font;
@@ -563,10 +564,9 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
         "Lang"=>Object::string_literal(language.as_deref().unwrap_or("en")),"MarkInfo"=>dictionary!{"Marked"=>true},"StructTreeRoot"=>structure.root});
     structure.finish(&mut doc);
     doc.trailer.set("Root", catalog);
+    let entries = serialize::pack(&mut doc)?;
     compress_streams(&mut doc)?;
-    let mut out = Vec::new();
-    doc.save_to(&mut out)?;
-    Ok(out)
+    serialize::finish(doc, entries)
 }
 
 /// Streams are independent once object IDs and fonts have been assigned.
@@ -579,7 +579,7 @@ fn compress_streams(doc: &mut Document) -> Result<()> {
         .objects
         .values_mut()
         .filter_map(|object| match object {
-            Object::Stream(s) if s.allows_compression => Some(s),
+            Object::Stream(s) if s.allows_compression && !s.dict.has(b"Filter") => Some(s),
             _ => None,
         })
         .collect();
@@ -591,7 +591,7 @@ fn compress_streams(doc: &mut Document) -> Result<()> {
         .min(bytes.div_ceil(128 * 1024));
     if workers <= 1 {
         for stream in streams {
-            stream.compress()?;
+            deflate(stream)?;
         }
         return Ok(());
     }
@@ -604,7 +604,7 @@ fn compress_streams(doc: &mut Document) -> Result<()> {
             let Some(stream) = queue.lock().unwrap().pop() else {
                 return Ok(());
             };
-            stream.compress()?;
+            deflate(stream)?;
         }
     };
     thread::scope(|scope| -> Result<()> {
@@ -619,6 +619,31 @@ fn compress_streams(doc: &mut Document) -> Result<()> {
     })
 }
 
+fn deflate(stream: &mut Stream) -> lopdf::Result<()> {
+    use flate2::{Compression, write::ZlibEncoder};
+    use std::io::Write;
+
+    // Keep lopdf's minimum savings after accounting for /Filter/FlateDecode.
+    const FILTER_COST: usize = 19;
+    if stream.content.len() <= FILTER_COST {
+        return Ok(());
+    }
+    // Page text benefits little from the much longer match search at level 9.
+    // Spend one more level on images, including their grayscale soft masks.
+    let level = match stream.dict.get(b"Subtype").and_then(Object::as_name) {
+        Ok(b"Image") => 6,
+        _ => 5,
+    };
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::new(level));
+    encoder.write_all(&stream.content)?;
+    let compressed = encoder.finish()?;
+    if compressed.len() + FILTER_COST < stream.content.len() {
+        stream.dict.set("Filter", "FlateDecode");
+        stream.set_content(compressed);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -627,12 +652,44 @@ mod tests {
     fn stream_compression_matches_serial_writer() {
         let mut doc = Document::with_version("1.7");
         for i in 0..12 {
-            let stream = Stream::new(dictionary! {}, vec![i; 64 * 1024]).with_compression(i != 0);
+            let dict = if i % 2 == 0 {
+                dictionary! { "Subtype" => "Image" }
+            } else {
+                dictionary! {}
+            };
+            let stream = Stream::new(dict, vec![i; 64 * 1024]).with_compression(i != 0);
             doc.add_object(stream);
         }
         let mut serial = doc.clone();
-        serial.compress();
+        for object in serial.objects.values_mut() {
+            let stream = object.as_stream_mut().unwrap();
+            if stream.allows_compression {
+                deflate(stream).unwrap();
+            }
+        }
         compress_streams(&mut doc).unwrap();
         assert_eq!(serial.objects, doc.objects);
+        for (i, object) in doc.objects.values().enumerate() {
+            let stream = object.as_stream().unwrap();
+            assert_eq!(stream.dict.has(b"Filter"), i != 0);
+            assert_eq!(
+                stream.get_plain_content().unwrap(),
+                vec![i as u8; 64 * 1024]
+            );
+        }
+    }
+
+    #[test]
+    fn filtered_and_unprofitable_streams_stay_intact() {
+        let mut doc = Document::with_version("1.7");
+        doc.add_object(Stream::new(
+            dictionary! {"Filter" => "ASCIIHexDecode"},
+            vec![b'0'; 1024],
+        ));
+        doc.add_object(Stream::new(dictionary! {}, vec![0; 20]));
+        doc.add_object(Stream::new(dictionary! {}, (0..=255).collect()));
+        let original = doc.objects.clone();
+        compress_streams(&mut doc).unwrap();
+        assert_eq!(original, doc.objects);
     }
 }

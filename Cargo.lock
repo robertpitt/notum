@@ -4553,6 +4553,7 @@ dependencies = [
 name = "notum-cli"
 version = "0.1.0"
 dependencies = [
+ "lopdf",
  "notum-analysis",
  "notum-assets",
  "notum-diagnostics",
@@ -4772,6 +4773,7 @@ dependencies = [
 name = "notum-pdf"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "lopdf",
  "notum-base64",
  "notum-fonts",

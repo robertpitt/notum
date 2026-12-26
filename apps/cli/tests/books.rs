@@ -1,3 +1,6 @@
+#[path = "support/pdf.rs"]
+mod pdf;
+
 use notum_svg::{Document, Result, font_dir, language::parse_spanned};
 use std::path::Path;
 
@@ -49,7 +52,8 @@ See @ref("intro").
     assert!(report.warnings.is_empty());
     let pdf = notum_pdf::export_placed(&report.pages, &font_dir())?;
     assert!(pdf == notum_pdf::export(&doc.pages, &font_dir())?);
-    assert!(String::from_utf8_lossy(&pdf).contains("/S/H5"));
+    let parsed = lopdf::Document::load_mem(&pdf)?;
+    assert_eq!(pdf::elements(&parsed, b"H5").count(), 1);
     Ok(())
 }
 

@@ -1,0 +1,128 @@
+//! Write the complete, generation-zero object graph built by this exporter.
+//! lopdf 0.39 sizes its cross-reference table before adding object streams,
+//! omitting container offsets on large documents. Assign them before writing.
+use super::{Document, Object, Result, Stream, deflate, dictionary};
+use lopdf::content::{Content, Operation};
+use std::io::Write;
+
+// PDF 1.7, sections 7.5.7–8. The middle field is a byte offset for a
+// standalone stream or a container object number for a packed dictionary.
+type Entry = [u8; 7];
+
+fn entry(kind: u8, offset: u32, index: u16) -> Entry {
+    let [a, b, c, d] = offset.to_be_bytes();
+    let [e, f] = index.to_be_bytes();
+    [kind, a, b, c, d, e, f]
+}
+
+// An operand with no following operator exposes lopdf's ordinary object
+// encoding, including name escaping, string quoting and a final separator.
+fn encode(object: Object) -> Result<Vec<u8>> {
+    Ok(Content {
+        operations: [Operation::new("", vec![object])],
+    }
+    .encode()?)
+}
+
+pub(super) fn pack(doc: &mut Document) -> Result<Vec<Entry>> {
+    let mut entries = vec![entry(0, 0, u16::MAX); doc.max_id as usize + 1];
+    let mut objects = std::mem::take(&mut doc.objects).into_iter().peekable();
+    while objects.peek().is_some() {
+        let mut header = Vec::new();
+        let mut body = Vec::new();
+        let mut count = 0u16;
+        let container = doc.max_id + 1;
+        for ((id, generation), object) in objects.by_ref() {
+            if generation != 0 {
+                return Err("unexpected PDF object generation".into());
+            }
+            if matches!(object, Object::Stream(_)) {
+                doc.objects.insert((id, 0), object);
+                continue;
+            }
+            entries[id as usize] = entry(2, container, count);
+            write!(header, "{id} {} ", body.len())?;
+            body.extend_from_slice(&encode(object)?);
+            count += 1;
+            // Bound the amount a reader has to inflate for random access.
+            if count == 256 || body.len() >= 64 * 1024 {
+                break;
+            }
+        }
+        if count != 0 {
+            let dict =
+                dictionary! {"Type"=>"ObjStm","N"=>i64::from(count),"First"=>header.len() as i64};
+            header.extend(body);
+            doc.add_object(Stream::new(dict, header));
+        }
+    }
+    entries.resize(doc.max_id as usize + 1, entry(0, 0, u16::MAX));
+    Ok(entries)
+}
+
+fn write_stream(out: &mut Vec<u8>, id: u32, stream: Stream) -> Result<()> {
+    writeln!(out, "{id} 0 obj")?;
+    out.extend_from_slice(&encode(stream.dict.into())?);
+    out.extend_from_slice(b"stream\n");
+    out.extend_from_slice(&stream.content);
+    out.extend_from_slice(b"\nendstream\nendobj\n");
+    Ok(())
+}
+
+pub(super) fn finish(doc: Document, mut entries: Vec<Entry>) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    writeln!(out, "%PDF-{}", doc.version)?;
+    out.extend_from_slice(b"%\xe2\xe3\xcf\xd3\n");
+    for ((id, _), object) in doc.objects {
+        let Object::Stream(stream) = object else {
+            return Err("unpacked PDF object".into());
+        };
+        entries[id as usize] = entry(1, out.len().try_into()?, 0);
+        write_stream(&mut out, id, stream)?;
+    }
+    let offset = u32::try_from(out.len())?;
+    entries.push(entry(1, offset, 0));
+    let mut trailer = doc.trailer;
+    trailer.set("Type", "XRef");
+    trailer.set("Size", entries.len() as i64);
+    trailer.set("W", vec![1.into(), 4.into(), 2.into()]);
+    let mut xref = Stream::new(trailer, entries.into_flattened());
+    deflate(&mut xref)?;
+    write_stream(&mut out, doc.max_id + 1, xref)?;
+    write!(out, "startxref\n{offset}\n%%EOF\n")?;
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packed_objects_and_interleaved_streams_round_trip() -> Result<()> {
+        let mut doc = Document::with_version("1.7");
+        let root = doc.add_object(dictionary! {"Type"=>"Catalog"});
+        doc.trailer.set("Root", root);
+        for n in 0..600 {
+            doc.add_object(dictionary! {"Ordinal"=>n,"Text"=>Object::string_literal("a)b(c\\")});
+            if n % 100 == 0 {
+                doc.add_object(Stream::new(dictionary! {}, vec![n as u8; 400]));
+            }
+        }
+        let original = doc.objects.clone();
+        let entries = pack(&mut doc)?;
+        assert_eq!(doc.objects.len(), 9);
+        crate::compress_streams(&mut doc)?;
+        let bytes = finish(doc, entries)?;
+        let parsed = Document::load_mem(&bytes)?;
+        assert_eq!(parsed.trailer.get(b"Root")?.as_reference()?, root);
+        for (id, object) in original {
+            let read = parsed.get_object(id)?;
+            if let Object::Stream(s) = object {
+                assert_eq!(read.as_stream()?.get_plain_content()?, s.content);
+            } else {
+                assert_eq!(read, &object);
+            }
+        }
+        Ok(())
+    }
+}

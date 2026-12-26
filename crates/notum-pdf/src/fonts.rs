@@ -27,9 +27,9 @@ pub(super) struct Font<'a> {
     data: &'a [u8],
     face: Face<'a>,
     codes: BTreeMap<Glyph, Encoding>,
-    // Most Latin text uses the first 256 IDs with no explicit cluster.
-    // Keep the fast lookup bounded even for sparse CJK glyph IDs.
-    common: Box<[Option<Encoding>; 256]>,
+    // Cache repeated unclustered glyphs, including sparse math and CJK IDs.
+    // Check the full ID on hits and fall back to the ordered map on collisions.
+    common: Box<[Option<(u16, Encoding)>; 256]>,
     banks: Vec<Vec<Glyph>>,
     subset: Option<GlyphRemapper>,
 }
@@ -64,14 +64,19 @@ impl<'a> Font<'a> {
 
     /// Return resource bank, character code and advance in font units.
     pub fn encode(&mut self, id: u16, cluster: Option<&str>) -> Result<(usize, u16, f64)> {
+        let slot = usize::from(id) % self.common.len();
         if cluster.is_none()
-            && let Some(Some(encoded)) = self.common.get(usize::from(id))
+            && let Some((cached, encoded)) = self.common[slot]
+            && cached == id
         {
-            return Ok(*encoded);
+            return Ok(encoded);
         }
         let glyph = GlyphId(id);
         let key = (glyph, cluster.map(str::to_owned));
         if let Some(encoded) = self.codes.get(&key) {
+            if cluster.is_none() {
+                self.common[slot] = Some((id, *encoded));
+            }
             return Ok(*encoded);
         }
         let advance = self
@@ -100,23 +105,32 @@ impl<'a> Font<'a> {
         self.banks[bank].push(key.clone());
         let encoded = (bank, code, advance.into());
         self.codes.insert(key, encoded);
-        if cluster.is_none()
-            && let Some(slot) = self.common.get_mut(usize::from(id))
-        {
-            *slot = Some(encoded);
+        if cluster.is_none() {
+            self.common[slot] = Some((id, encoded));
         }
         Ok(encoded)
     }
 
-    fn characters(&self) -> BTreeMap<GlyphId, char> {
-        let mut chars = BTreeMap::new();
+    fn characters(&self) -> Vec<Option<char>> {
+        // Glyph IDs are dense within a face. Keep the first Unicode mapping
+        // for each ID, including potential base glyphs for named alternates.
+        let mut chars = vec![None; usize::from(self.face.number_of_glyphs())];
         if let Some(cmap) = self.face.tables().cmap {
             for sub in cmap.subtables.into_iter().filter(|t| t.is_unicode()) {
                 sub.codepoints(|cp| {
-                    if let (Some(id), Some(c)) = (sub.glyph_index(cp), char::from_u32(cp)) {
-                        chars.entry(id).or_insert(c);
+                    if let (Some(id), Some(c)) = (sub.glyph_index(cp), char::from_u32(cp))
+                        && let Some(slot) = chars.get_mut(usize::from(id.0))
+                    {
+                        slot.get_or_insert(c);
                     }
                 });
+                // Many fonts repeat the same mappings in several subtables.
+                if self.banks.iter().flatten().all(|(glyph, cluster)| {
+                    cluster.is_some()
+                        || chars.get(usize::from(glyph.0)).is_some_and(Option::is_some)
+                }) {
+                    break;
+                }
             }
         }
         chars
@@ -229,8 +243,9 @@ impl<'a> Font<'a> {
         {
             self.characters()
         } else {
-            BTreeMap::new()
+            Vec::new()
         };
+        let by_id = |g: GlyphId| chars.get(usize::from(g.0)).copied().flatten();
         for (bank, chunk) in self.banks.iter().enumerate() {
             let mut cmap = String::from(
                 "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Notum-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n",
@@ -246,13 +261,11 @@ impl<'a> Font<'a> {
                         Some("") => unicode_hex("\u{200b}"),
                         Some(source) => unicode_hex(source),
                         None => {
-                            let ch = chars
-                                .get(glyph)
+                            let ch = by_id(*glyph)
                                 .or_else(|| {
                                     let (base, _) = f.glyph_name(*glyph)?.split_once('.')?;
-                                    chars.get(&f.glyph_index_by_name(base)?)
+                                    by_id(f.glyph_index_by_name(base)?)
                                 })
-                                .copied()
                                 .unwrap_or('\u{fffd}');
                             let mut buf = [0; 4];
                             unicode_hex(match ch {
@@ -327,6 +340,35 @@ fn identity() -> Dictionary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reverse_mapping_reaches_supplementary_math_characters() {
+        let bytes = notum_fonts::math_face(std::path::Path::new("")).unwrap();
+        let mut font = Font::new(&bytes).unwrap();
+        let symbols = ['A', '𝐀'].map(|ch| (ch, font.face.glyph_index(ch).unwrap().0));
+        for (_, id) in symbols {
+            font.encode(id, None).unwrap();
+        }
+        let chars = font.characters();
+        for (ch, id) in symbols {
+            assert_eq!(chars[usize::from(id)], Some(ch));
+        }
+    }
+
+    #[test]
+    fn colliding_glyph_ids_and_explicit_clusters_keep_their_encodings() {
+        let mut font = Font::new(notum_fonts::regular_face()).unwrap();
+        let first = font.encode(1, None).unwrap();
+        let second = font.encode(257, None).unwrap();
+        let alternate = font.encode(257, Some("alt")).unwrap();
+        assert_ne!(first.1, second.1);
+        assert_ne!(alternate.0, second.0);
+        assert_eq!(font.encode(257, None).unwrap(), second);
+        assert_eq!(font.encode(1, None).unwrap(), first);
+        assert_eq!(font.encode(257, None).unwrap(), second);
+        assert_eq!(font.encode(257, Some("alt")).unwrap(), alternate);
+        assert_eq!(font.codes.len(), 3);
+    }
 
     #[test]
     fn cff_embedding_respects_os2_permissions() {

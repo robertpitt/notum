@@ -1,3 +1,6 @@
+#[path = "support/pdf.rs"]
+mod pdf;
+
 use notum_svg::{Document, font_dir, language::parse_spanned};
 use roxmltree::Document as Xml;
 use std::{collections::HashSet, path::Path};
@@ -26,8 +29,20 @@ $\frac{a}{b}$ | 23
     }
     let pdf = notum_pdf::export_placed(&report.pages, &font_dir()).unwrap();
     assert!(pdf == notum_pdf::export(&doc.pages, &font_dir()).unwrap());
-    let bytes = String::from_utf8_lossy(&pdf);
-    assert!(bytes.contains("/ColSpan 2") && bytes.contains("/RowSpan 2"));
+    let parsed = lopdf::Document::load_mem(&pdf).unwrap();
+    for (role, key) in [(b"TH", "ColSpan"), (b"TD", "RowSpan")] {
+        assert!(
+            pdf::elements(&parsed, role).any(|cell| {
+                cell.get(b"A")
+                    .and_then(lopdf::Object::as_dict)
+                    .and_then(|attrs| attrs.get(key.as_bytes()))
+                    .and_then(lopdf::Object::as_i64)
+                    .ok()
+                    == Some(2)
+            }),
+            "missing {key}"
+        );
+    }
     assert!(!doc.preview(1).unwrap().is_empty());
 }
 
