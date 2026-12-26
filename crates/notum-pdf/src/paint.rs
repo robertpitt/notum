@@ -1,7 +1,7 @@
 //! Translate Notum's axis-aligned page vocabulary to PDF graphics operations.
 use super::{Font, Result, number};
 use lopdf::{Dictionary, Document, ObjectId, Stream, dictionary};
-use notum_page::{Bounds, Drawing, Glyph, LinkRegion, Paint, fixed};
+use notum_page::{Bounds, Drawing, Glyph, LinkRegion, Paint, precision};
 use roxmltree::{Node, StringStorage};
 use std::{
     borrow::{Borrow, Cow},
@@ -65,12 +65,69 @@ enum ImageKey<'src> {
 #[derive(Default)]
 pub(super) struct ImageCache<'src>(HashMap<ImageKey<'src>, ObjectId>);
 
+// PDF TJ adjustments are subtracted from the current position in
+// thousandths of the text size. Track the emitted pen, including rounding,
+// so the error from each adjustment does not accumulate across the line.
+#[derive(Clone, Copy, PartialEq)]
+struct TextStyle {
+    face: usize,
+    bank: usize,
+    size: f64,
+    y: f64,
+}
+
+struct TextLine {
+    style: TextStyle,
+    next_x: f64,
+    glyphs: usize,
+    end: usize,
+}
+
+impl TextLine {
+    const CLOSE: &'static str = ">]TJ ET\n";
+
+    fn start(out: &mut String, style: TextStyle, x: f64) -> Result<Self> {
+        let TextStyle {
+            face,
+            bank,
+            size,
+            y,
+        } = style;
+        write!(out, "BT /F{face}_{bank} {size} Tf {x} {y} Td[<")?;
+        Ok(Self {
+            style,
+            next_x: x,
+            glyphs: 0,
+            end: 0,
+        })
+    }
+
+    fn accepts(&self, style: TextStyle, x: f64) -> bool {
+        // Periodic absolute origins bound drift in single-precision readers.
+        // Start a new object for distant placements instead of a huge TJ value.
+        self.style == style && self.glyphs < 256 && (self.next_x - x).abs() < 16. * style.size
+    }
+
+    fn position(&mut self, out: &mut String, x: f64) -> Result<()> {
+        let delta = self.next_x - x;
+        if delta.abs() > 0.00001 {
+            let adjustment = precision::<3>(delta * 1000. / self.style.size);
+            if adjustment.fract() == 0. {
+                write!(out, ">{}<", adjustment as i64)?;
+            } else {
+                write!(out, ">{adjustment}<")?;
+            }
+            self.next_x -= adjustment * self.style.size / 1000.;
+        }
+        Ok(())
+    }
+}
+
 pub(super) struct Painter<'a, 'f, 'src> {
     pub doc: &'a mut Document,
     fonts: &'a mut [Font<'f>],
     h: f64,
-    last_y: Option<u64>,
-    baseline: String,
+    text: Option<TextLine>,
     pub content: String,
     pub images: Dictionary,
     image_cache: &'a mut ImageCache<'src>,
@@ -89,8 +146,7 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
             doc,
             fonts,
             h,
-            last_y: None,
-            baseline: String::new(),
+            text: None,
             content: String::new(),
             images: Dictionary::new(),
             image_cache,
@@ -150,38 +206,52 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
         glyphs: impl IntoIterator<Item = Glyph>,
         cluster: Option<&str>,
     ) -> Result<Bounds> {
+        // The last face supplies formulae. Keep their individual placements
+        // so readers preserve the mapping of ActualText to mathematical ink.
+        let math = Some(face) == self.fonts.len().checked_sub(1);
         let font = self.fonts.get_mut(face).ok_or("invalid PDF font index")?;
         let em = font.em();
         let size = em * scale;
         let digits = font.code_digits();
         let mut area = None::<Bounds>;
-        self.content.push_str("BT\n");
-        let mut current = None;
+        let pdf_size = precision::<5>(size);
+        // Every run leaves a complete text object. A new word can reopen
+        // it only when no graphics or marked-content operator intervened.
+        let mut line = self
+            .text
+            .take()
+            .filter(|line| line.end == self.content.len());
+        if let Some(previous) = &line {
+            self.content.truncate(previous.end - TextLine::CLOSE.len());
+        }
         for g in glyphs {
             let (bank, code, advance) = font.encode(g.id, cluster)?;
-            if current != Some(bank) {
-                writeln!(self.content, "/F{face}_{bank} {} Tf", fixed::<5>(size))?;
-                current = Some(bank);
-            }
-            // Many consecutive words share one baseline. Compare bits to keep
-            // signed zero and the exact PDF rounding of the original value.
-            let y = self.h - g.baseline;
-            if self.last_y != Some(y.to_bits()) {
-                self.baseline.clear();
-                write!(self.baseline, "{}", fixed::<5>(y))?;
-                self.last_y = Some(y.to_bits());
-            }
-            // Keep absolute origins. Even tiny rounding differences in a
-            // chain of relative advances can move pixels in PDF readers.
-            write!(self.content, "1 0 0 1 {} ", fixed::<5>(g.x))?;
-            self.content.push_str(&self.baseline);
-            self.content.push_str(" Tm <");
+            let style = TextStyle {
+                face,
+                bank,
+                size: pdf_size,
+                y: precision::<5>(self.h - g.baseline),
+            };
+            let x = precision::<5>(g.x);
+            let current = if let Some(current) = &mut line
+                && !math
+                && current.accepts(style, x)
+            {
+                current.position(&mut self.content, x)?;
+                current
+            } else {
+                if line.is_some() {
+                    self.content.push_str(TextLine::CLOSE);
+                }
+                line.insert(TextLine::start(&mut self.content, style, x)?)
+            };
+            current.glyphs += 1;
+            current.next_x += advance / em * pdf_size;
             const HEX: &[u8; 16] = b"0123456789ABCDEF";
             for byte in &code.to_be_bytes()[2 - digits / 2..] {
                 self.content.push(char::from(HEX[usize::from(byte >> 4)]));
                 self.content.push(char::from(HEX[usize::from(byte & 15)]));
             }
-            self.content.push_str("> Tj\n");
             let b = Bounds {
                 x: g.x,
                 y: g.baseline - size * 0.85,
@@ -190,8 +260,13 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
             };
             area = Some(area.map_or(b, |a| a.union(b)));
         }
-        self.content.push_str("ET\n");
-        area.ok_or_else(|| "empty glyph run".into())
+        let area = area.ok_or("empty glyph run")?;
+        if let Some(mut line) = line {
+            self.content.push_str(TextLine::CLOSE);
+            line.end = self.content.len();
+            self.text = Some(line);
+        }
+        Ok(area)
     }
 
     fn glyph_group(&mut self, n: Node<'_, '_>, p: Position) -> Result<Bounds> {

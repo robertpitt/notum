@@ -17,6 +17,12 @@ def drawing(page):
     # Identity-H uses two-byte CIDs. Alternate spellings can select another
     # bank of the same font. Keep all coordinates, sizes and other operators.
     data = re.sub(rb"Tm <(?:[A-F0-9]{2}){1,2}> Tj", b"Tm <> Tj", page.read_contents())
+    # Grouped runs keep their TJ spacing adjustments and string boundaries.
+    data = re.sub(
+        rb"\[<[0-9A-F]+>(?:-?[0-9.]+<[0-9A-F]+>)*\]TJ",
+        lambda group: re.sub(rb"<[0-9A-F]+>", b"<>", group[0]),
+        data,
+    )
     return re.sub(rb"(/F[0-9]+_)[0-9]+( [0-9.]+ Tf)", rb"\1x\2", data)
 
 

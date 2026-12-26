@@ -107,3 +107,47 @@ fn repeated_images_share_rgb_and_mask_without_merging_different_opacities()
     }
     Ok(())
 }
+
+#[test]
+fn grouped_text_keeps_kerning_spaces_baselines_and_replacement_boundaries()
+-> Result<(), Box<dyn std::error::Error>> {
+    let face = ttf_parser::Face::parse(notum_fonts::regular_face(), 0)?;
+    let glyph = face.glyph_index('A').unwrap();
+    let id = glyph.0;
+    let w = face.glyph_hor_advance(glyph).unwrap();
+    assert_eq!(face.units_per_em(), 1000);
+    let kerned = 2 * w - 28;
+    let word = kerned + w + 350;
+    let svg = format!(
+        r##"<svg width="200pt" height="100pt">
+        <g data-kind="p" data-block="p">
+        <g transform="scale(0.01 -0.01)">
+            <use href="#f0-{id}"/><use href="#f0-{id}" x="{w}"/>
+            <use href="#f0-{id}" x="{kerned}"/>
+        </g>
+        <g transform="scale(0.01 -0.01)">
+            <use href="#f0-{id}" x="{word}"/><use href="#f0-{id}" y="100"/>
+        </g>
+        <g data-logical="A" transform="scale(0.01 -0.01)">
+            <use href="#f0-{id}" x="{w}" y="100"/>
+        </g>
+        </g></svg>"##
+    );
+    let pdf = Document::load_mem(&export(&[svg], Path::new(FONTS))?)?;
+    let page = pdf.get_and_decode_page_content(pdf.get_pages()[&1])?;
+    let arrays = page
+        .operations
+        .iter()
+        .filter(|op| op.operator == "TJ")
+        .map(|op| op.operands[0].as_array())
+        .collect::<lopdf::Result<Vec<_>>>()?;
+    assert_eq!(arrays.len(), 3);
+    let line = arrays[0];
+    assert_eq!(line.len(), 5);
+    assert_eq!(line[0].as_str()?, &[0, 1, 0, 1]);
+    assert_eq!(line[1].as_i64()?, 28);
+    assert_eq!(line[2].as_str()?, &[0, 1]);
+    assert_eq!(line[3].as_i64()?, -350);
+    assert_eq!(line[4].as_str()?, &[0, 1]);
+    Ok(())
+}

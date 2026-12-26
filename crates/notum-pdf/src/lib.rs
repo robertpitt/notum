@@ -628,13 +628,9 @@ fn deflate(stream: &mut Stream) -> lopdf::Result<()> {
     if stream.content.len() <= FILTER_COST {
         return Ok(());
     }
-    // Page text benefits little from the much longer match search at level 9.
-    // Spend one more level on images, including their grayscale soft masks.
-    let level = match stream.dict.get(b"Subtype").and_then(Object::as_name) {
-        Ok(b"Image") => 6,
-        _ => 5,
-    };
-    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::new(level));
+    // Grouped text is compact enough for the default Flate match search.
+    // The longer search at level 9 gives little further reduction.
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(&stream.content)?;
     let compressed = encoder.finish()?;
     if compressed.len() + FILTER_COST < stream.content.len() {
