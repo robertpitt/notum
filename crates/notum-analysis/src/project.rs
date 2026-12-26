@@ -24,7 +24,10 @@ pub fn analyze_project(source: &str, dir: &Path) -> Analysis {
         ));
         return result;
     }
-    result.trees.push(notum_syntax::parse(root, source));
+    // Reserve file zero while the revision owns its tree. Expansion can
+    // borrow that tree unless includes produce a different manuscript.
+    let revision = notum_program::Revision::parse(root, source);
+    result.trees.push(Tree::default());
     let mut project = Project {
         dir,
         result,
@@ -37,23 +40,28 @@ pub fn analyze_project(source: &str, dir: &Path) -> Analysis {
         dependencies: 0,
         loaded_bytes: 0,
     };
-    project.visit(root, source.len());
-    if project
+    project.visit(root, source.len(), revision.tree());
+    let program = project
         .pieces
         .iter()
-        .any(|p| notum_parser::uses_program(project.result.files.slice(p).unwrap()))
-    {
+        .any(|p| notum_parser::uses_program(project.result.files.slice(p).unwrap()));
+    let expansion = (program && project.includes == 0 && project.result.diagnostics.is_empty())
+        .then(|| revision.expand());
+    project.result.trees[root.0] = revision.into_tree();
+    if program {
         if project.result.diagnostics.is_empty() {
             let mut result = std::mem::take(&mut project.result);
-            if project.includes == 0 {
-                result.program(source, |range| root.span(range));
+            if let Some(expansion) = expansion {
+                result.program(source, expansion, |range| root.span(range));
             } else {
                 let text: String = project
                     .pieces
                     .iter()
                     .map(|p| result.files.slice(p).unwrap())
                     .collect();
-                result.program(&text, |range| project.origin(range));
+                result.program(&text, notum_program::expand(&text), |range| {
+                    project.origin(range)
+                });
             }
             return result;
         }
@@ -151,14 +159,12 @@ fn dependency(source: &str, cmd: &Command) -> Result<Option<Dependency>, &'stati
 }
 
 impl Project<'_> {
-    fn visit(&mut self, id: FileId, len: usize) {
+    fn visit(&mut self, id: FileId, len: usize, tree: &Tree) {
         let mut start = 0;
-        for index in 0..self.result.trees[id.0].commands.len() {
+        for cmd in &tree.commands {
             if self.result.diagnostics.len() >= 128 {
                 break;
             }
-            let tree = &self.result.trees[id.0];
-            let cmd = &tree.commands[index];
             let source = self.result.files.source(id).unwrap();
             if !matches!(&source[cmd.name.clone()], "data" | "sources" | "include")
                 || !tree
@@ -226,7 +232,9 @@ impl Project<'_> {
                     self.expanded_len = next;
                     self.pieces.push(id.span(start..dep.replace.start));
                     self.stack.push(child);
-                    self.visit(child, child_len);
+                    let child_tree = std::mem::take(&mut self.result.trees[child.0]);
+                    self.visit(child, child_len, &child_tree);
+                    self.result.trees[child.0] = child_tree;
                     self.stack.pop();
                     start = dep.replace.end.min(len);
                 }
@@ -379,7 +387,14 @@ impl Project<'_> {
             }
             &expanded
         };
-        let error = notum_parser::parse_spanned(manuscript).err();
+        // The unmerged root was already checked for program syntax. Joins
+        // between files can introduce syntax that no single piece contains.
+        let error = if self.includes == 0 {
+            notum_parser::parse_expanded(manuscript)
+        } else {
+            notum_parser::parse_spanned(manuscript)
+        }
+        .err();
         let flat = (self.includes > 0
             && (error.is_some()
                 || self

@@ -372,10 +372,14 @@ impl Workspace {
             ),
             item(
                 "Preview delay",
-                "Wait after typing before typesetting a new preview. A longer delay reduces background work.",
+                "Live updates start immediately. Add a delay to reduce work while typing.",
                 stepper(
                     "preview delay",
-                    format!("{} ms", self.compile_delay),
+                    if self.compile_delay == 0 {
+                        "Live".into()
+                    } else {
+                        format!("{} ms", self.compile_delay)
+                    },
                     |this, d, cx| {
                         let range = preferences::COMPILE_DELAY;
                         let delay = this
@@ -383,6 +387,9 @@ impl Workspace {
                             .saturating_add_signed(50 * i64::from(d))
                             .clamp(*range.start(), *range.end());
                         this.compile_delay = delay;
+                        if this.debounce.take().is_some() {
+                            this.schedule(cx);
+                        }
                         preferences::change(cx, |p| p.compile_delay = delay);
                     },
                     cx,

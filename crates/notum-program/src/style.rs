@@ -12,6 +12,7 @@ struct Rule {
     fields: Fields,
     paragraph: Option<Rc<Rule>>,
     implicit: bool,
+    themed_paragraph: std::cell::OnceCell<String>,
 }
 
 #[derive(Default, Clone)]
@@ -94,6 +95,7 @@ impl Styles {
                 fields,
                 paragraph: None,
                 implicit: true,
+                themed_paragraph: Default::default(),
             };
             return self.insert(kind, name, rule, span);
         }
@@ -166,6 +168,7 @@ impl Styles {
                 .map(|p| p.fields.clone())
                 .unwrap_or_default(),
             paragraph: parent.and_then(|p| p.paragraph.clone()),
+            themed_paragraph: Default::default(),
         };
         if legacy {
             rule.fields.insert("template".into(), "article-v1".into());
@@ -431,6 +434,22 @@ impl Styles {
         self.resolve_in(name, args, None, at)
     }
 
+    // A document has one immutable theme. Without local defaults a plain
+    // paragraph depends only on that theme and its selected lexical rule.
+    // Store the merge on the rule itself so shadowed styles never collide.
+    // Binding lookup and normalization still run at each call site.
+    fn paragraph_header(&self, args: &str) -> Option<&std::cell::OnceCell<String>> {
+        let theme = self.theme.as_ref()?;
+        if self.default_paragraph.is_some() || !self.layer.is_empty() || !self.targeted.is_empty() {
+            return None;
+        }
+        if args.is_empty() {
+            return Some(&theme.paragraph);
+        }
+        let key = single_style(args)?;
+        Some(&self.get(key)?.themed_paragraph)
+    }
+
     pub(crate) fn resolve_in(
         &mut self,
         name: &str,
@@ -441,6 +460,14 @@ impl Styles {
         let page = name == "page";
         let key = if page { "template" } else { "style" };
         let paragraph = name == "paragraph";
+        let plain_paragraph = paragraph
+            && matches!(
+                parent,
+                None | Some("box" | "columns" | "cell" | "region" | "subfigure")
+            );
+        if plain_paragraph && let Some(header) = self.paragraph_header(args).and_then(|s| s.get()) {
+            return Ok(Some(header.clone()));
+        }
         if self.theme.is_none()
             && self.layer.is_empty()
             && self.targeted.is_empty()
@@ -588,8 +615,16 @@ impl Styles {
             result.push_str(": ");
             result.push_str(v);
         }
+        if plain_paragraph && let Some(slot) = self.paragraph_header(args) {
+            let _ = slot.set(result.clone());
+        }
         Ok(Some(result))
     }
+}
+
+pub(super) fn single_style(args: &str) -> Option<&str> {
+    let (key, value) = args.split_once(':')?;
+    (key.trim() == "style" && identifier(value.trim())).then_some(value.trim())
 }
 
 fn borrow_fields(fields: &Fields) -> impl Iterator<Item = (&str, &str)> {

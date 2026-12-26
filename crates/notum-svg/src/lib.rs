@@ -9,6 +9,8 @@ mod project;
 mod raster;
 use encode::encode;
 pub use project::Project;
+#[cfg(feature = "raster-images")]
+pub use raster::PreviewFrame;
 pub use raster::Raster;
 
 use resvg::{

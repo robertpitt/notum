@@ -37,6 +37,11 @@ pub(super) fn render(svg: &[u8], workers: usize) -> Option<Pixmap> {
     draw(size, &ops, workers)
 }
 
+#[cfg(feature = "raster-images")]
+mod preview;
+#[cfg(feature = "raster-images")]
+pub use preview::PreviewFrame;
+
 fn draw(size: resvg::tiny_skia::IntSize, ops: &[Command<'_>], workers: usize) -> Option<Pixmap> {
     let mut pixels = Pixmap::new(size.width(), size.height())?;
     let bytes = pixels.data().len();

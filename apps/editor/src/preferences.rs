@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 use std::{fs, io, io::Write, ops::RangeInclusive};
 
 pub(super) const TEXT_SIZE: RangeInclusive<f32> = 10.0..=30.0;
-pub(super) const COMPILE_DELAY: RangeInclusive<u64> = 50..=1000;
+pub(super) const COMPILE_DELAY: RangeInclusive<u64> = 0..=1000;
 const RECENT: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,7 +26,7 @@ impl Default for Preferences {
             word_count: true,
             hover_help: true,
             linked_scroll: false,
-            compile_delay: 100,
+            compile_delay: 0,
             format: Format::default(),
         }
     }
@@ -238,6 +238,18 @@ mod tests {
     fn settings(folder: &Path) -> Value {
         serde_json::from_slice(&fs::read(folder.join("Notum/Editor/settings.json")).unwrap())
             .unwrap()
+    }
+
+    #[test]
+    fn live_preview_is_the_default_and_explicit_delays_survive_relaunch() {
+        let root = tempfile::tempdir().unwrap();
+        let mut store = open(root.path());
+        assert_eq!(store.current.compile_delay, 0);
+        store.change(|p| p.compile_delay = 100);
+        let mut store = open(root.path());
+        assert_eq!(store.current.compile_delay, 100);
+        store.change(|p| p.compile_delay = 0);
+        assert_eq!(open(root.path()).current.compile_delay, 0);
     }
 
     #[test]

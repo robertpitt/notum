@@ -1182,10 +1182,14 @@ fn compose_pages<T>(
             if std::ptr::eq(engine.font(), math_font.as_ref())
                 || engine.font() == math_font.as_ref() =>
         {
+            reflow.same_math = true;
             engine
         }
         _ => notum_math::Engine::with_face(math_font)?,
     };
+    if paragraphs.is_some() {
+        equations.begin_revision();
+    }
     let before = equations.stats();
     let set = FontSet::from_bytes(&data)?;
     let mut fonts = set.cached_session(cache.as_deref(), &paper.features)?;
@@ -1451,17 +1455,19 @@ fn compose_pages<T>(
                     "panel" | "subcaption" => {
                         body.extend(compose(&mut fonts, &b.id, "caption", words, cw, &inline)?)
                     }
-                    "figure" => body.push(diagram(
-                        &mut fonts,
+                    "figure" => body.extend(reflow.fragment(
                         b,
-                        words,
-                        &resources,
                         cw,
                         &inline,
-                        layout.height - 2. * layout.margin_y,
+                        &mut fonts,
+                        words,
+                        Some((&resources, layout.height - 2. * layout.margin_y)),
                     )?),
+                    "p" | "theorem" | "proof" => {
+                        body.extend(reflow.fragment(b, cw, &inline, &mut fonts, words, None)?)
+                    }
                     "table" => {
-                        let records = table::rows(&mut fonts, b, words, cw, &inline)?;
+                        let records = reflow.fragment(b, cw, &inline, &mut fonts, words, None)?;
                         table::validate_fit(&records, layout, b)?;
                         body.extend(records);
                     }
@@ -1529,8 +1535,7 @@ fn compose_pages<T>(
                     }
                     "code" => body.extend(code::rows(&mut fonts, b, cw, layout.theme.ink())?),
                     "chapter" | "appendix" | "index" | "section" | "subsection"
-                    | "subsubsection" | "p" | "theorem" | "proof" | "ordered-item"
-                    | "unordered-item" => {
+                    | "subsubsection" | "ordered-item" | "unordered-item" => {
                         body.extend(compose(&mut fonts, &b.id, &b.kind, words, cw, &inline)?)
                     }
                     _ => return Err(format!("unknown block {}", b.kind).into()),

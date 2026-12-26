@@ -151,6 +151,7 @@ impl Workspace {
                         this.error = None;
                         cx.emit(TabRequest::Saved);
                         this.revision += 1;
+                        this.preview_floor = this.revision;
                         this.debounce = None;
                         this.submit(cx);
                     }

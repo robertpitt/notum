@@ -172,11 +172,10 @@ impl<'s> Engine<'s> {
         let mut pos = 0;
         let mut copied = 0;
         while pos < input.len() {
-            let styled = scope.styles.implicit()
-                && matches!(
-                    self.parent,
-                    None | Some("box" | "columns" | "cell" | "region" | "subfigure")
-                );
+            let styled = matches!(
+                self.parent,
+                None | Some("box" | "columns" | "cell" | "region" | "subfigure")
+            ) && scope.styles.implicit();
             if styled
                 && (pos == 0 || input[..pos].ends_with('\n'))
                 && let Some(length) = prose::paragraph(&input[pos..])
@@ -202,7 +201,8 @@ impl<'s> Engine<'s> {
                 continue;
             }
             let Some(skip) = input[pos..]
-                .find(|ch| matches!(ch, '@' | '$' | '/' | '\\') || styled && ch == '\n')
+                .bytes()
+                .position(|b| matches!(b, b'@' | b'$' | b'/' | b'\\') || styled && b == b'\n')
             else {
                 break;
             };

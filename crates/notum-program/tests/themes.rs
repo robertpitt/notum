@@ -1,6 +1,42 @@
 use notum_program::{expand, uses_options};
 
 #[test]
+fn repeated_paragraphs_respect_lexical_styles_and_map_each_header() {
+    let src = r#"@theme(default) { paragraph { color: red, leading: 12pt } }
+@style(note) { color: blue }
+@paragraph(style: note) { Outer }
+@paragraph { Plain }
+@box {
+    @style(note) { color: teal }
+    @paragraph(style: note) { Inner }
+}
+@with(color: orange) {
+    @paragraph { Scoped }
+}
+@paragraph(style: note) { Again }
+@paragraph { Restored }"#;
+    let out = expand(src).unwrap();
+    for (label, color, selected) in [
+        ("Outer", "blue", true),
+        ("Plain", "red", false),
+        ("Inner", "teal", true),
+        ("Scoped", "orange", false),
+        ("Again", "blue", true),
+        ("Restored", "red", false),
+    ] {
+        let expected = format!("@paragraph(color: {color}, leading: 12pt) {{ {label} }}");
+        let at = out.text.find(&expected).unwrap() + "@paragraph(".len();
+        let header = if selected {
+            "@paragraph(style: note)"
+        } else {
+            "@paragraph"
+        };
+        let start = src.find(&format!("{header} {{ {label} }}")).unwrap();
+        assert_eq!(out.original_span(at..at + 1), start..start + header.len());
+    }
+}
+
+#[test]
 fn visual_layers_apply_to_bare_prose_headings_and_scoped_commands() {
     let src = r#"@theme(default) {
     paragraph { leading: 12pt, color: red }

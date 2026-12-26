@@ -2,6 +2,43 @@ use notum_analysis::{SymbolKind, analyze};
 use notum_diagnostics::FileId;
 
 #[test]
+fn outline_uses_authored_utf8_offsets_and_ignores_literals() {
+    let source = "é\n  # Intro {#start}\n~~~\n# Hidden\n~~~\n## Δ\n";
+    let tree = notum_syntax::parse(FileId(0), source);
+    let headings: Vec<_> = notum_analysis::authored_headings(source, &tree).collect();
+    assert_eq!(
+        headings,
+        [
+            (5, "section", "Intro {#start}"),
+            (source.find("## Δ").unwrap(), "subsection", "Δ"),
+        ]
+    );
+    assert!(analyze(source).markdown_headings(FileId(0)).eq(headings));
+}
+
+#[test]
+fn unchanged_expansion_preserves_authored_tree_through_edits() {
+    let original = "@code { [#literal] }\n@section(id: ok) { Café }\nSee @ref(ok). ";
+    for source in [
+        original,
+        &original.replace("@ref(ok)", "@ref(other)"),
+        original,
+    ] {
+        assert!(notum_parser::uses_program(source));
+        assert_eq!(notum_program::expand(source).unwrap().text, source);
+        let result = notum_analysis::analyze_project(source, std::path::Path::new("."));
+        let tree = notum_syntax::parse(FileId(0), source);
+        assert_eq!(result.trees[0].tokens, tree.tokens);
+        assert_eq!(result.trees[0].commands, tree.commands);
+        assert_eq!(result.diagnostics.is_empty(), source == original);
+        assert_eq!(
+            result.lint()[0].primary.range,
+            source.len() - 1..source.len()
+        );
+    }
+}
+
+#[test]
 fn kitchen_sync_has_no_diagnostics() {
     let a = analyze(include_str!("../../../examples/kitchen-sync.notum"));
     assert!(

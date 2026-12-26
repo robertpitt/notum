@@ -95,6 +95,9 @@ struct Workspace {
     error: Option<String>,
     layout_error: Option<String>,
     revision: u64,
+    // During a burst the worker may finish a valid intermediate revision.
+    // Never display one from before a save, blank buffer or delayed edit.
+    preview_floor: u64,
     submit: async_channel::Sender<Revision>,
     debounce: Option<Task<()>>,
     _change: Subscription,
@@ -211,6 +214,15 @@ impl Workspace {
                 if this
                     .update(cx, |this, cx| {
                         if build.revision != this.revision {
+                            // One serial worker produces revisions in order. During
+                            // continuous typing show completed pages, but never
+                            // publish stale errors, navigation or export data.
+                            if build.revision >= this.preview_floor
+                                && this.compile_delay == 0
+                                && let Ok(doc) = build.result
+                            {
+                                this.show_preview(doc.pages, cx);
+                            }
                             return;
                         }
                         match build.result {
@@ -226,14 +238,10 @@ impl Workspace {
                                 this.sync.replace(doc.markers);
                                 this.rows = doc.rows;
                                 this.mapped_revision = Some(build.revision);
-                                if let Some(map) = &this.minimap {
-                                    map.update(cx, |map, cx| map.replace(doc.pages.clone(), cx));
-                                }
-                                this.preview.update(cx, |view, cx| {
-                                    view.replace(doc.pages, cx);
-                                    #[cfg(target_os = "macos")]
-                                    view.set_article(doc.html, cx);
-                                });
+                                this.show_preview(doc.pages, cx);
+                                #[cfg(target_os = "macos")]
+                                this.preview
+                                    .update(cx, |view, cx| view.set_article(doc.html, cx));
                             }
                             Err(message) => {
                                 this.status = "Preview paused".into();
@@ -298,6 +306,7 @@ impl Workspace {
             rows: vec![],
             mapped_revision: None,
             revision: 0,
+            preview_floor: 0,
             submit,
             debounce: None,
             _change: change,
@@ -320,13 +329,31 @@ impl Workspace {
         )
     }
 
+    fn show_preview(&self, pages: Vec<document::Page>, cx: &mut Context<Self>) {
+        if let Some(map) = &self.minimap {
+            map.update(cx, |map, cx| map.replace(pages.clone(), cx));
+        }
+        self.preview.update(cx, |view, cx| view.replace(pages, cx));
+    }
+
     fn schedule(&mut self, cx: &mut Context<Self>) {
         let delay = self.compile_delay;
+        if delay == 0 {
+            // Avoid even a zero-duration executor timer. The bounded compiler
+            // queue already coalesces edits while the worker is busy.
+            self.debounce = None;
+            self.submit(cx);
+            return;
+        }
+        self.preview_floor = self.revision;
         self.debounce = Some(cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(delay))
                 .await;
-            let _ = this.update(cx, |this, cx| this.submit(cx));
+            let _ = this.update(cx, |this, cx| {
+                this.debounce = None;
+                this.submit(cx);
+            });
         }));
     }
 
@@ -345,6 +372,7 @@ impl Workspace {
         // The compiler rejects a manuscript without content. That is where
         // every new document starts, so wait for text instead of reporting it.
         if text.chars().all(char::is_whitespace) {
+            self.preview_floor = self.revision;
             self.status = "Empty document".into();
             self.preview.update(cx, |view, cx| {
                 view.set_placeholder("Start writing to see a preview.", cx)

@@ -105,38 +105,43 @@ fn group(before: &str) -> Option<&str> {
 }
 
 fn outline(source: &str, rows: &[SourceLocation], kind: notum_svg::SourceKind) -> Vec<Heading> {
-    let analysis = match kind {
-        notum_svg::SourceKind::Markdown => notum_analysis::analyze_markdown(source),
-        notum_svg::SourceKind::Notum => notum_analysis::analyze(source),
-    };
-    let mut entries = analysis
-        .markdown_headings(notum_diagnostics::FileId(0))
-        .collect::<Vec<_>>();
-    if let Some(tree) = analysis.trees.first() {
-        for command in &tree.commands {
-            let byte = command.span.start;
-            let name = &source[command.name.clone()];
-            let title = match name {
-                "pagebreak" => {
-                    let Some(label) = group(&source[..byte]) else {
-                        continue;
-                    };
-                    label
-                }
-                "abstract" => "Abstract",
-                "bibliography" => "Bibliography",
-                "index" => "Index",
-                "title" | "chapter" | "appendix" | "section" | "subsection" | "subsubsection" => {
-                    command
+    // Outline entries refer to authored text. Expanding and validating
+    // the whole project here would duplicate the diagnostics worker.
+    let file = notum_diagnostics::FileId(0);
+    let (tree, markdown);
+    let mut entries: Vec<_> = match kind {
+        notum_svg::SourceKind::Markdown => {
+            markdown = notum_analysis::analyze_markdown(source);
+            markdown.markdown_headings(file).collect()
+        }
+        notum_svg::SourceKind::Notum => {
+            tree = notum_syntax::parse(file, source);
+            let mut entries: Vec<_> = notum_analysis::authored_headings(source, &tree).collect();
+            for command in &tree.commands {
+                let byte = command.span.start;
+                let name = &source[command.name.clone()];
+                let title = match name {
+                    "pagebreak" => {
+                        let Some(label) = group(&source[..byte]) else {
+                            continue;
+                        };
+                        label
+                    }
+                    "abstract" => "Abstract",
+                    "bibliography" => "Bibliography",
+                    "index" => "Index",
+                    "title" | "chapter" | "appendix" | "section" | "subsection"
+                    | "subsubsection" => command
                         .body
                         .as_ref()
-                        .map_or(name, |body| &source[body.clone()])
-                }
-                _ => continue,
-            };
-            entries.push((byte, name, title));
+                        .map_or(name, |body| &source[body.clone()]),
+                    _ => continue,
+                };
+                entries.push((byte, name, title));
+            }
+            entries
         }
-    }
+    };
     entries.sort_by_key(|entry| entry.0);
     let mut parents = Vec::new();
     let mut headings = Vec::new();

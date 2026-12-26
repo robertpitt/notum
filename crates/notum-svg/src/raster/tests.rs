@@ -75,6 +75,38 @@ fn test_page_matches_unmodified_resvg() -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "raster-images")]
+#[test]
+fn editor_preview_matches_whole_page_at_exact_device_sizes() -> Result<()> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/kitchen-sync.notum");
+    let doc = Document::compile(&path)?;
+    for page in [1, 7, 13, 21] {
+        let svg = std::sync::Arc::new(doc.pages[page - 1].clone());
+        let tree = resvg::usvg::Tree::from_data(svg.as_bytes(), &Default::default())?;
+        // GPUI rounds both dimensions independently and starts on transparent pixels.
+        for (width, height) in [(256, 362), (1536, 2172), (2048, 2896)] {
+            let mut expected = Pixmap::new(width, height).unwrap();
+            let scale = Transform::from_scale(
+                width as f32 / tree.size().width(),
+                height as f32 / tree.size().height(),
+            );
+            resvg::render(&tree, scale, &mut expected.as_mut());
+            let (_, actual) = super::PreviewFrame::render_bgra(&svg, width, height, None)
+                .ok_or("unexpected fallback")?;
+            for pixel in expected.data_mut().as_chunks_mut::<4>().0 {
+                pixel.swap(0, 2);
+            }
+            assert!(actual == expected.data(), "page {page} at {width}×{height}");
+        }
+    }
+    let svg = std::sync::Arc::new(doc.pages[0].clone());
+    assert!(super::PreviewFrame::render_bgra(&svg, 0, 1, None).is_none());
+    assert!(super::PreviewFrame::render_bgra(&svg, 1, 4097, None).is_none());
+    let other = std::sync::Arc::new("<svg/>".to_owned());
+    assert!(super::PreviewFrame::render_bgra(&other, 256, 362, None).is_none());
+    Ok(())
+}
+
 #[test]
 fn test_small_outlines_match_tiny_skia_at_fractional_positions() {
     let mut path = PathBuilder::new();

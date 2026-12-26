@@ -3,6 +3,7 @@ use super::*;
 use std::time::Instant;
 
 const BAD: &str = "@unknown\n";
+const PREVIEW_EDITS: usize = 20;
 
 /// Exercise the installed editor and its font resources without a window server.
 pub(super) fn headless() -> notum_svg::Result<()> {
@@ -221,6 +222,41 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                 edit(cx, 0..BAD.len(), "");
             }
             3 if !error && status.contains("page") && fold.is_some() => {
+                // Source drawing can finish while the previous image is
+                // still visible. Require a changed page and its fresh tile.
+                let title = EXAMPLE[..EXAMPLE.find("Kitchen Sync }").unwrap()]
+                    .encode_utf16()
+                    .count();
+                let mut previews = Vec::with_capacity(PREVIEW_EDITS);
+                for n in 0..PREVIEW_EDITS {
+                    let previous = cx.update(|cx| workspace.read(cx).pages[0].clone());
+                    let began = Instant::now();
+                    edit(cx, title..title + n % 2, if n % 2 == 0 { "z" } else { "" });
+                    draw(cx);
+                    loop {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(1))
+                            .await;
+                        if cx.update(|cx| {
+                            let doc = workspace.read(cx);
+                            doc.mapped_revision == Some(doc.revision)
+                                && doc.pages[0] != previous
+                                && doc.preview.read(cx).first_page_current()
+                        }) {
+                            break;
+                        }
+                        assert!(began.elapsed() < Duration::from_secs(5), "stale preview");
+                    }
+                    draw(cx);
+                    previews.push(began.elapsed());
+                }
+                previews.sort();
+                let mid = PREVIEW_EDITS / 2;
+                println!(
+                    "{PREVIEW_EDITS} edits through updated first-page draw, median {:?}, p95 {:?}",
+                    (previews[mid - 1] + previews[mid]) / 2,
+                    previews[PREVIEW_EDITS * 95 / 100 - 1]
+                );
                 // EntityInputHandler takes a UTF-16 position within the drawing.
                 let at = EXAMPLE[..EXAMPLE.find("@rect((387,0)").unwrap()]
                     .encode_utf16()
@@ -246,9 +282,14 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                 );
             }
             4 if !error && status.contains("page") && fold.is_some() => {
+                if !cx.update(|cx| workspace.read(cx).preview.read(cx).first_page_current()) {
+                    continue;
+                }
                 cx.update(|cx| {
-                    assert_eq!(workspace.read(cx).revision, 122);
-                    assert!(!workspace.read(cx).dirty, "nothing left to save");
+                    let doc = workspace.read(cx);
+                    assert_eq!(doc.revision, 122 + PREVIEW_EDITS as u64);
+                    assert_eq!(doc.mapped_revision, Some(doc.revision));
+                    assert!(!doc.dirty, "nothing left to save");
                     assert_eq!(editor.read(cx).text().to_string(), EXAMPLE);
                 });
                 #[cfg(target_os = "macos")]

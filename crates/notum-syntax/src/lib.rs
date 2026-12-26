@@ -121,7 +121,12 @@ pub fn parse(file: FileId, source: &str) -> Tree {
         source,
         pos: 0,
         mode: Mode::Document,
-        tree: Tree::default(),
+        tree: Tree {
+            // Prose averages about three UTF-8 bytes per token. Cap the
+            // reservation for large documents and opaque literal blocks.
+            tokens: Vec::with_capacity((source.len() / 3).min(65536)),
+            ..Tree::default()
+        },
     };
     parser.content(None, 0);
     parser.tree
@@ -405,7 +410,7 @@ impl<'a> Parser<'a> {
                     ));
                     self.emit(Text, 1);
                 }
-                _ if self.space() => {}
+                _ if (byte <= b' ' || !byte.is_ascii()) && self.space() => {}
                 _ => self.text(),
             }
         }
@@ -439,10 +444,25 @@ impl<'a> Parser<'a> {
     }
 
     fn text(&mut self) {
+        // Scan ordinary prose bytewise. Only ASCII can terminate a run, so
+        // the next token always starts at a UTF-8 boundary.
+        const BREAKS: [bool; 256] = {
+            let mut table = [false; 256];
+            let mut byte = 0;
+            while byte < table.len() {
+                table[byte] = (byte as u8).is_ascii_whitespace()
+                    || matches!(
+                        byte as u8,
+                        b'{' | b'}' | b'`' | b'\\' | b'/' | b'@' | b'[' | b'$' | b'"' | 0
+                    );
+                byte += 1;
+            }
+            table
+        };
         let rest = self.rest();
         let len = rest.as_bytes()[1..]
             .iter()
-            .position(|b| b.is_ascii_whitespace() || b"{}`\\/@[$\"\0".contains(b))
+            .position(|&b| BREAKS[b as usize])
             .map_or(rest.len(), |n| n + 1);
         self.emit(TokenKind::Text, len);
     }

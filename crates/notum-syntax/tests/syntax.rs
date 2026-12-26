@@ -40,6 +40,30 @@ fn checked(source: &str) -> Tree {
 }
 
 #[test]
+fn prose_tokens_preserve_utf8_and_whitespace_boundaries() {
+    let source = "Aé\u{a0}B \u{2003}Δ\r\n中\t🙂";
+    let tree = checked(source);
+    let tokens: Vec<_> = tree
+        .tokens
+        .iter()
+        .map(|token| (token.kind, &source[token.span.clone()]))
+        .collect();
+    use TokenKind::{Text, Whitespace};
+    assert_eq!(
+        tokens,
+        [
+            (Text, "Aé\u{a0}B"),
+            (Whitespace, " \u{2003}"),
+            (Text, "Δ"),
+            (Whitespace, "\r\n"),
+            (Text, "中"),
+            (Whitespace, "\t"),
+            (Text, "🙂"),
+        ]
+    );
+}
+
+#[test]
 fn kitchen_sync_is_structurally_complete() {
     let source = include_str!("../../../examples/kitchen-sync.notum");
     let tree = checked(source);

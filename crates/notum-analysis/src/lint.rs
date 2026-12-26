@@ -69,6 +69,8 @@ impl Analysis {
                 }
                 if token.kind != TokenKind::Whitespace
                     || !matches!(token.mode, Mode::Document | Mode::Inline)
+                    // A single space between words can't end a line.
+                    || (token.span.len() == 1 && token.span.end < source.len())
                 {
                     continue;
                 }

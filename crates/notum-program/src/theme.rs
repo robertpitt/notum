@@ -9,6 +9,7 @@ use std::{collections::BTreeMap, ops::Range};
 #[derive(Default)]
 pub(super) struct Theme {
     roles: BTreeMap<String, Fields>,
+    pub(super) paragraph: std::cell::OnceCell<String>,
 }
 
 fn target<'a>(path: &'a str, key: &'a str) -> (&'a str, String) {

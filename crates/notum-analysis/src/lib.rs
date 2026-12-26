@@ -48,6 +48,24 @@ pub struct Analysis {
     headings: Vec<(usize, String, String)>,
 }
 
+/// Authored Notum heading shortcuts, excluding literal examples. Supply the
+/// syntax tree for this exact source revision. No semantic analysis is needed.
+pub fn authored_headings<'a>(
+    source: &'a str,
+    tree: &'a Tree,
+) -> impl Iterator<Item = (usize, &'a str, &'a str)> {
+    source.lines().filter_map(move |row| {
+        let line = row.trim_start_matches([' ', '\t']);
+        let (name, title) = notum_program::heading(line)?;
+        let at = line.as_ptr() as usize - source.as_ptr() as usize;
+        let token = tree.token_at(at)?;
+        (token.mode == notum_syntax::Mode::Document
+            && token.kind == notum_syntax::TokenKind::Text
+            && token.span.start == at)
+            .then_some((at, &name[1..], title))
+    })
+}
+
 impl Analysis {
     /// Authored Markdown headings in this file, excluding literal examples.
     pub fn markdown_headings(&self, file: FileId) -> impl Iterator<Item = (usize, &str, &str)> {
@@ -57,16 +75,10 @@ impl Analysis {
             .iter()
             .filter(move |_| file == FileId(0))
             .map(|(at, name, title)| (*at, name.as_str(), title.as_str()))
-            .chain(src.lines().filter_map(move |row| {
-                let line = row.trim_start_matches([' ', '\t']);
-                let (name, title) = notum_program::heading(line)?;
-                let at = line.as_ptr() as usize - src.as_ptr() as usize;
-                let token = tree?.token_at(at)?;
-                (token.mode == notum_syntax::Mode::Document
-                    && token.kind == notum_syntax::TokenKind::Text
-                    && token.span.start == at)
-                    .then_some((at, &name[1..], title))
-            }))
+            .chain(
+                tree.into_iter()
+                    .flat_map(move |t| authored_headings(src, t)),
+            )
     }
 
     pub fn visible(&self, file: FileId, offset: usize) -> impl Iterator<Item = &Symbol> {
@@ -228,8 +240,10 @@ pub fn analyze(source: &str) -> Analysis {
         return result;
     }
     if notum_parser::uses_program(source) {
-        result.trees.push(notum_syntax::parse(id, source));
-        result.program(source, |range| id.span(range));
+        let revision = notum_program::Revision::parse(id, source);
+        let expansion = revision.expand();
+        result.trees.push(revision.into_tree());
+        result.program(source, expansion, |range| id.span(range));
         return result;
     }
     let (tree, parsed) = notum_parser::parse_with_syntax(id, source);

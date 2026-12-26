@@ -1,15 +1,25 @@
 //! Check the virtual revision once. Keep authored trees for cursor queries,
 //! and return all locations (including suggestions) in the caller's files.
 use super::{Analysis, Diagnostic, Range, Span, math, symbols};
+use notum_program::{Error, Expansion};
 
 impl Analysis {
-    pub(super) fn program(&mut self, source: &str, origin: impl Fn(Range<usize>) -> Span) {
-        self.expanded_analysis(source, &origin);
+    pub(super) fn program(
+        &mut self,
+        source: &str,
+        expansion: Result<Expansion, Error>,
+        origin: impl Fn(Range<usize>) -> Span,
+    ) {
+        self.expanded_analysis(expansion, &origin);
         self.link_styles(source, origin);
     }
 
-    fn expanded_analysis(&mut self, source: &str, origin: impl Fn(Range<usize>) -> Span) {
-        let expanded = match notum_program::expand(source) {
+    fn expanded_analysis(
+        &mut self,
+        expansion: Result<Expansion, Error>,
+        origin: impl Fn(Range<usize>) -> Span,
+    ) {
+        let expanded = match expansion {
             Ok(text) => text,
             Err(e) => {
                 // Editing an unfinished header must not discard earlier names.
@@ -45,7 +55,14 @@ impl Analysis {
         let text = &expanded.text;
         let mut generated = Analysis::default();
         let root = generated.files.add("expanded.notum", text);
-        generated.trees.push(notum_syntax::parse(root, text));
+        // Conservative program detection can yield the original text. The
+        // tree then has exactly the same byte positions and root file ID.
+        let unchanged = self.files.source(root) == Some(text);
+        generated.trees.push(if unchanged {
+            std::mem::take(&mut self.trees[root.0])
+        } else {
+            notum_syntax::parse(root, text)
+        });
         // Imported bibliography and CSV definitions keep their real file IDs.
         generated.symbols = std::mem::take(&mut self.symbols);
         generated.finish();
@@ -53,6 +70,9 @@ impl Analysis {
         if let Err(error) = notum_parser::parse_expanded(text) {
             math::recover(root, text, &generated.trees[0], &mut generated.diagnostics);
             generated.strict_error(root, error.span, error.message);
+        }
+        if unchanged {
+            self.trees[root.0] = std::mem::take(&mut generated.trees[root.0]);
         }
         let update = |s: &mut Span| {
             if s.file == root {

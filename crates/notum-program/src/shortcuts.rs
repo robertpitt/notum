@@ -182,7 +182,14 @@ impl<'s> Lower<'s, '_> {
         while !rest.is_empty() {
             let raw = line(rest);
             let text = raw.trim_start_matches([' ', '\t']);
-            let token = self.token(text);
+            // Only candidate block starts need a syntax lookup. Ordinary
+            // prose and command lines still pass through inline lowering.
+            let token = match text.as_bytes().first() {
+                Some(b'`' | b'~' | b'|' | b'#' | b'!' | b'-' | b'*' | b'+' | b'0'..=b'9') => {
+                    self.token(text)
+                }
+                _ => None,
+            };
             let block = token == Some((Mode::Document, TokenKind::Text));
             let len = match token {
                 Some((_, TokenKind::FencedCode)) => {
@@ -424,7 +431,7 @@ impl<'s> Lower<'s, '_> {
     fn inline(&mut self, text: &'s str) -> Result<()> {
         let mut rest = text;
         let mut copied = 0;
-        while let Some(i) = rest.find(['[', '`']) {
+        while let Some(i) = rest.bytes().position(|b| matches!(b, b'[' | b'`')) {
             rest = &rest[i..];
             let at = span(self.source, rest).start;
             let Some(token) = self.tree.token_at(at) else {

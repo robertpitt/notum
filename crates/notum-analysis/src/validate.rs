@@ -57,6 +57,7 @@ pub(super) fn check(
     errors: &mut Vec<Diagnostic>,
     refs: &mut Vec<Reference>,
 ) {
+    let mut used = std::collections::HashMap::new();
     for c in &tree.commands {
         if errors.len() >= 128 {
             break;
@@ -95,7 +96,7 @@ pub(super) fn check(
             continue;
         };
         let mut position = 0;
-        let mut used = std::collections::HashMap::new();
+        used.clear();
         let before = errors.len();
         for arg in &c.args {
             if errors.len() >= 128 {

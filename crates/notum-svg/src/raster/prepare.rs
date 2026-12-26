@@ -17,7 +17,7 @@ const ART: &str = "__notum_raster_art";
 enum Layer<'a> {
     // Start at a direct child boundary for a caption following artwork.
     Text { group: Node<'a, 'a>, start: usize },
-    Artwork,
+    Artwork(Node<'a, 'a>),
 }
 
 pub(super) struct Page<'a> {
@@ -197,7 +197,7 @@ impl<'a> Page<'a> {
                 r#"<g id="{ART}{index}"><path d="M0 0L1 1Z" visibility="hidden"/>"#
             )
             .ok()?;
-            layers.push(Layer::Artwork);
+            layers.push(Layer::Artwork(group));
             if let Some(first) = trailing_text(group) {
                 let split = first.range().start;
                 compact.push_str(&svg[group.range().start..split]);
@@ -217,7 +217,9 @@ impl<'a> Page<'a> {
         // serial exporter already distributes pages across threads.
         let overlap = workers > 1
             && uses >= 2 * super::MIN_COMMANDS_PER_LANE
-            && layers.iter().any(|layer| matches!(layer, Layer::Artwork));
+            && layers
+                .iter()
+                .any(|layer| matches!(layer, Layer::Artwork(_)));
         let (tree, outlines) = thread::scope(|scope| {
             let job = if overlap {
                 thread::Builder::new()
@@ -242,12 +244,22 @@ impl<'a> Page<'a> {
     }
 
     pub(super) fn commands(&self) -> Option<Vec<Command<'_>>> {
+        self.scaled_commands(Transform::identity(), |_, _| {})
+    }
+
+    pub(super) fn scaled_commands(
+        &self,
+        scale: Transform,
+        mut record: impl FnMut(Node<'_, '_>, &[Command<'_>]),
+    ) -> Option<Vec<Command<'_>>> {
         // Retain usvg's exact viewport transform. The white page background
         // is rendered by filling each band, so skip its path here.
         let root = self.tree.root();
         let (body, ts) = match root.children() {
-            [usvg::Node::Group(g)] if !g.should_isolate() => (g.as_ref(), g.transform()),
-            _ => (root, Transform::identity()),
+            [usvg::Node::Group(g)] if !g.should_isolate() => {
+                (g.as_ref(), scale.pre_concat(g.transform()))
+            }
+            _ => (root, scale),
         };
         let (usvg::Node::Path(_), art) = body.children().split_first()? else {
             return None;
@@ -255,16 +267,24 @@ impl<'a> Page<'a> {
         let mut art = art.iter();
         let mut ops = Vec::with_capacity(self.uses + self.layers.len());
         for layer in &self.layers {
-            match *layer {
-                Layer::Text { group, start } => self.outlines.append(group, start, ts, &mut ops)?,
-                Layer::Artwork => ops.push(artwork(art.next()?, ts)?),
-            }
+            let first = ops.len();
+            let group = match *layer {
+                Layer::Text { group, start } => {
+                    self.outlines.append(group, start, ts, &mut ops)?;
+                    group
+                }
+                Layer::Artwork(group) => {
+                    ops.push(artwork(art.next()?, ts, scale)?);
+                    group
+                }
+            };
+            record(group, &ops[first..]);
         }
         (art.next().is_none()).then_some(ops)
     }
 }
 
-fn artwork(node: &usvg::Node, viewport: Transform) -> Option<Command<'_>> {
+fn artwork(node: &usvg::Node, viewport: Transform, scale: Transform) -> Option<Command<'_>> {
     let usvg::Node::Group(group) = node else {
         return None;
     };
@@ -274,19 +294,31 @@ fn artwork(node: &usvg::Node, viewport: Transform) -> Option<Command<'_>> {
     if !group.id().starts_with(ART) || anchor.is_visible() {
         return None;
     }
-    // Undo exactly the translation resvg::render_node applies. If the
-    // inverse would round differently, use the original whole-page renderer.
+    // Undo the translation resvg::render_node applies. At preview scales
+    // the inversion can round differently. Require exact equality at the
+    // first visible child after composing the non-isolating wrapper.
     let origin = node.abs_layer_bounding_box()?;
     let transform = viewport.pre_translate(origin.x(), origin.y());
-    if transform.pre_translate(-origin.x(), -origin.y()) != viewport {
-        return None;
+    let actual = transform.pre_translate(-origin.x(), -origin.y());
+    if actual != viewport {
+        let usvg::Node::Group(inner) = art else {
+            return None;
+        };
+        let initial = |ts: Transform| {
+            ts.pre_concat(group.transform())
+                .pre_concat(inner.transform())
+        };
+        if scale.is_identity() || group.should_isolate() || initial(actual) != initial(viewport) {
+            return None;
+        }
     }
     // A single stroked path can have zero height before stroking. Groups
     // additionally need the bounds of their isolated layers.
     let bounds = match art {
         usvg::Node::Group(g) => g.abs_layer_bounding_box().to_rect(),
         _ => art.abs_stroke_bounding_box(),
-    };
+    }
+    .transform(scale)?;
     Some(Command {
         shape: Shape::Artwork(node),
         transform,

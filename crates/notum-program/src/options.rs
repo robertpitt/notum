@@ -172,7 +172,7 @@ pub(super) fn option_value<'a>(
     raw: &'a str,
     env: &Env,
 ) -> std::result::Result<Cow<'a, str>, String> {
-    if raw.len() <= 64
+    if crate::source::is_name(raw)
         && !field.choices().contains(&raw)
         && !matches!(raw, "on" | "off" | "true" | "false")
         && let Some(value) = env.get(raw)
@@ -336,6 +336,22 @@ impl crate::Engine<'_> {
         args: &str,
         values: &str,
     ) -> Result<()> {
+        // With no local arguments every value maps to the header. A lone
+        // style selection is likewise consumed during style resolution.
+        let generated = args.is_empty()
+            || (name == "paragraph"
+                && crate::style::single_style(args).is_some()
+                && !values.contains("style"));
+        if generated {
+            self.generated("(", header)?;
+            for (i, piece) in parts(values, false).filter(|s| !s.is_empty()).enumerate() {
+                if i != 0 {
+                    self.generated(", ", header)?;
+                }
+                self.generated(piece, header)?;
+            }
+            return self.generated(")", header);
+        }
         let spec = catalog(name, self.parent);
         let mut authored = std::collections::BTreeMap::new();
         for (key, piece, raw) in keyed(name, spec, args).take(257) {

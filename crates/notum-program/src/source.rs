@@ -36,10 +36,17 @@ impl Expansion {
     /// copied fragment can cross any number of shorthand edits, including
     /// when a loop copies the same source multiple times.
     pub(crate) fn compose(&self, next: Self) -> Result<Self> {
+        if let [piece] = self.pieces.as_slice()
+            && piece.exact
+            && piece.original == (0..self.original_len)
+        {
+            return Ok(next);
+        }
         let mut mapped = Self {
+            text: String::with_capacity(next.text.len()),
+            pieces: Vec::with_capacity(next.pieces.len()),
             original_len: self.original_len,
             paged_entries: next.paged_entries,
-            ..Default::default()
         };
         for (i, piece) in next.pieces.iter().enumerate() {
             if piece.exact {
@@ -223,12 +230,11 @@ pub(crate) fn body_end(input: &str, comments: bool) -> Option<usize> {
     let mut escaped = false;
     let mut line_start = false;
     let mut comment = false;
-    let mut skip_until = 0;
     let mut scan_headers = comments;
-    for (i, b) in input.bytes().enumerate() {
-        if i < skip_until {
-            continue;
-        }
+    let mut next = 0;
+    while let Some(&b) = input.as_bytes().get(next) {
+        let i = next;
+        next += 1;
         if b == b'\n' {
             line_start = true;
             comment = false;
@@ -252,14 +258,14 @@ pub(crate) fn body_end(input: &str, comments: bool) -> Option<usize> {
                 // Fall back to brace counting on a damaged header, without
                 // repeatedly scanning the remaining manuscript.
                 if let Some(end) = nested_end(input, i) {
-                    skip_until = end;
+                    next = next.max(end);
                 } else {
                     scan_headers = false;
                 }
             }
             b'$' if scan_headers && input[i..].starts_with("${") => {
                 if let Some(end) = delimiter(&input[i + 2..], b'}') {
-                    skip_until = i + 3 + end;
+                    next = i + 3 + end;
                 } else {
                     scan_headers = false;
                 }

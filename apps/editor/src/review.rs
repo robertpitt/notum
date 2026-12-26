@@ -129,7 +129,15 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let id = self.revision;
+        // Keep lint, palette indexing and word counting off the critical
+        // path. A delayed preview has already waited for a pause in typing.
+        let wait_for_pause = self.compile_delay == 0 && id != 0;
         self.analysis_job = Some(cx.spawn(async move |this, cx| {
+            if wait_for_pause {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+            }
             let (review, marks) = cx
                 .background_spawn(async move { Review::new(text, base, kind) })
                 .await;

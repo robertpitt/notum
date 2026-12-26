@@ -8,6 +8,7 @@ pub use display::{Formula, display, from_tree};
 pub use model::{Expression, Kind};
 pub use notum_math_expand::Definitions;
 pub use notum_math_syntax::Tree;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{borrow::Cow, collections::HashMap, path::Path, sync::Arc};
 
 /// A display can be retried at another measure without masking syntax,
@@ -62,9 +63,20 @@ struct Key<'a> {
     width: Option<u64>,
 }
 
+const MAX_PLACEMENTS: usize = 512;
+const MAX_PAYLOAD: usize = 8 << 20;
+
+struct Placement {
+    formula: Arc<Formula>,
+    bytes: usize,
+    // Shared lookup lets us borrow a non-static input without copying the key.
+    used: AtomicBool,
+}
+
 pub struct Engine {
     font: Cow<'static, [u8]>,
-    cache: HashMap<Key<'static>, Arc<Formula>>,
+    cache: HashMap<Key<'static>, Placement>,
+    revisions: bool,
     bytes: usize,
     stats: Stats,
 }
@@ -83,6 +95,7 @@ impl Engine {
         Ok(Self {
             font,
             cache: HashMap::new(),
+            revisions: false,
             bytes: 0,
             stats: Stats::default(),
         })
@@ -97,6 +110,20 @@ impl Engine {
     pub fn stats(&self) -> Stats {
         self.stats
     }
+    /// Call before each full document pass to protect unchanged placements
+    /// during long sequential scans. Retain only entries used in the previous
+    /// pass. A new document can reclaim their space on its next pass.
+    pub fn begin_revision(&mut self) {
+        self.revisions = true;
+        self.cache.retain(|_, entry| {
+            let keep = std::mem::take(entry.used.get_mut());
+            if !keep {
+                self.bytes -= entry.bytes;
+            }
+            keep
+        });
+    }
+
     pub fn typeset(&mut self, body: &str, style: Style) -> Result<Arc<Formula>> {
         if body.len() > 65536 {
             return Err("equation exceeds 64 KiB".into());
@@ -157,8 +184,9 @@ impl Engine {
             width: width.map(f64::to_bits),
         };
         if let Some(placed) = self.cache.get(&key) {
+            placed.used.store(true, Ordering::Relaxed);
             self.stats.hits += 1;
-            return Ok(Arc::clone(placed));
+            return Ok(Arc::clone(&placed.formula));
         }
         self.stats.misses += 1;
         let generated = match source_mode {
@@ -175,10 +203,14 @@ impl Engine {
             None => display::fit(&self.font, input, em, width)?,
         });
         // Limit retained serialised payload as well as the number of drawings.
-        const LIMIT: usize = 8 * 1024 * 1024;
         let bytes = input.len() + formula.mathml().len() + formula.svg.len() + formula.text.len();
-        if bytes <= LIMIT {
-            if self.cache.len() >= 512 || bytes + self.bytes > LIMIT {
+        if bytes <= MAX_PAYLOAD {
+            if self.cache.len() >= MAX_PLACEMENTS || bytes + self.bytes > MAX_PAYLOAD {
+                // Flushing here makes a document over budget miss on every
+                // display, even if only one equation changed.
+                if self.revisions {
+                    return Ok(formula);
+                }
                 self.cache.clear();
                 self.bytes = 0;
             }
@@ -188,7 +220,14 @@ impl Engine {
                 input: Cow::Owned(input.to_owned()),
                 ..key
             };
-            self.cache.insert(stored, Arc::clone(&formula));
+            self.cache.insert(
+                stored,
+                Placement {
+                    formula: Arc::clone(&formula),
+                    bytes,
+                    used: AtomicBool::new(true),
+                },
+            );
         }
         Ok(formula)
     }

@@ -62,7 +62,11 @@ fn bitmap(width: u32, height: u32, mut rgba: Vec<u8>) -> anyhow::Result<Arc<Rend
     for pixel in rgba.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
-    let pixels = image::RgbaImage::from_raw(width, height, rgba)
+    bgra_image(width, height, rgba)
+}
+
+fn bgra_image(width: u32, height: u32, bgra: Vec<u8>) -> anyhow::Result<Arc<RenderImage>> {
+    let pixels = image::RgbaImage::from_raw(width, height, bgra)
         .ok_or_else(|| anyhow::anyhow!("Invalid page bitmap"))?;
     Ok(Arc::new(RenderImage::new([image::Frame::new(pixels)])))
 }
@@ -114,10 +118,40 @@ impl EventEmitter<PageClick> for Preview {}
 #[derive(Default)]
 struct Tile {
     image: Option<Arc<RenderImage>>,
+    frame: Option<notum_svg::PreviewFrame>,
     pending: Option<Task<()>>,
     failed: bool,
     stale: bool,
     resolution: u32,
+}
+
+impl Tile {
+    fn current(&self) -> bool {
+        self.image.is_some() && !self.stale && !self.failed
+    }
+
+    fn replace(&mut self, old: &Page, next: &Page) {
+        if !Arc::ptr_eq(&old.svg, &next.svg) {
+            // During a burst let the current render finish. Restarting
+            // on every keystroke can starve a slow page indefinitely.
+            if next.aspect != old.aspect {
+                self.pending = None;
+            }
+            self.failed = false;
+            self.stale = true;
+        }
+    }
+
+    fn finish(&mut self, stale: bool, image: Option<Arc<RenderImage>>) {
+        self.pending = None;
+        // A superseded image can show progress but must not enable
+        // navigation with a newer source map. Keep old pixels on errors.
+        self.failed = image.is_none() && !stale;
+        self.stale = stale || self.failed;
+        if image.is_some() {
+            self.image = image;
+        }
+    }
 }
 
 pub struct Preview {
@@ -149,7 +183,7 @@ impl Preview {
         let row = self.highlight.as_ref()?;
         let n = row.page - 1;
         let tile = self.tiles.get(&n)?;
-        if tile.stale || tile.image.is_none() {
+        if !tile.current() {
             return None;
         }
         let item = self.list.bounds_for_item(n)?;
@@ -160,6 +194,10 @@ impl Preview {
             item.top() + INSET + BORDER + height * (row.y + row.height / 2.) as f32,
         );
         self.viewport.contains(&target).then_some(target)
+    }
+
+    pub(super) fn first_page_current(&self) -> bool {
+        self.tiles.get(&0).is_some_and(Tile::current)
     }
 
     pub(super) fn first_page_ready(&self) -> bool {
@@ -216,12 +254,7 @@ impl Preview {
             let Some(next) = pages.get(n) else {
                 return false;
             };
-            if !Arc::ptr_eq(&next.svg, &self.pages[n].svg) {
-                tile.pending = None;
-                tile.failed = false;
-                // Keep the old pixels until the replacement is ready.
-                tile.stale = true;
-            }
+            tile.replace(&self.pages[n], next);
             true
         });
         let changed = self.pages.len() != pages.len()
@@ -369,6 +402,8 @@ impl Preview {
         }
         if tile.pending.is_none() && (tile.image.is_none() || tile.stale) && !tile.failed {
             let svg = page.svg.clone();
+            let requested = svg.clone();
+            let previous = tile.frame.take().zip(tile.image.clone());
             let renderer = cx.svg_renderer();
             // Bound GPU allocations even for unusual manuscript dimensions.
             let width = (resolution as f32).min(4096. * page.aspect).max(1.);
@@ -382,27 +417,40 @@ impl Preview {
             let task = cx.background_spawn(async move {
                 #[cfg(target_os = "macos")]
                 if let Some(doc) = pdf {
-                    return doc.render(n, size.width.0 as u32, size.height.0 as u32);
+                    return doc
+                        .render(n, size.width.0 as u32, size.height.0 as u32)
+                        .map(|image| (image, None));
                 }
                 if png && png_fits(&svg) {
                     let pixels =
                         notum_svg::render(svg.as_bytes()).map_err(|e| anyhow::anyhow!("{e}"))?;
-                    return bitmap(pixels.width(), pixels.height(), pixels.take());
+                    return bitmap(pixels.width(), pixels.height(), pixels.take())
+                        .map(|image| (image, None));
+                }
+                let width = size.width.0 as u32;
+                let height = size.height.0 as u32;
+                let previous = previous
+                    .as_ref()
+                    .and_then(|(frame, image)| Some((frame, image.as_bytes(0)?)));
+                if let Some((frame, bytes)) =
+                    notum_svg::PreviewFrame::render_bgra(&svg, width, height, previous)
+                {
+                    return bgra_image(width, height, bytes).map(|image| (image, Some(frame)));
                 }
                 let parsed = renderer.parse_svg(svg.as_bytes())?;
-                Ok::<_, anyhow::Error>(renderer.render_parsed(&parsed, SvgSize::ExactSize(size))?)
+                let image = renderer.render_parsed(&parsed, SvgSize::ExactSize(size))?;
+                Ok::<_, anyhow::Error>((image, None))
             });
             tile.pending = Some(cx.spawn(async move |this, cx| {
                 let result = task.await;
                 let _ = this.update(cx, |view, cx| {
                     if let Some(tile) = view.tiles.get_mut(&n) {
-                        tile.pending = None;
-                        match result {
-                            Ok(image) => {
-                                tile.image = Some(image);
-                                tile.stale = false;
-                            }
-                            Err(_) => tile.failed = true,
+                        let stale = !Arc::ptr_eq(&view.pages[n].svg, &requested);
+                        let (image, frame) = result.ok().unzip();
+                        tile.frame = frame.flatten();
+                        tile.finish(stale, image);
+                        if stale && !view.obscured {
+                            view.request_page(n, cx);
                         }
                         cx.notify();
                     }
@@ -417,7 +465,7 @@ impl Preview {
             return div().into_any_element();
         };
         let tile = &self.tiles[&n];
-        let ready = tile.image.is_some() && !tile.stale && !tile.failed;
+        let ready = tile.current();
         let highlight = self
             .highlight
             .as_ref()
@@ -482,6 +530,7 @@ impl Preview {
                         this.cursor_pointer().on_click(cx.listener(
                             move |view, event: &ClickEvent, _, cx| {
                                 if !view.dragged
+                                    && view.tiles.get(&n).is_some_and(Tile::current)
                                     && let Some(item) = view.list.bounds_for_item(n)
                                     && let Some(hit) =
                                         PageClick::from_point(n + 1, item, event.position())
@@ -574,8 +623,39 @@ impl Render for Preview {
 
 #[cfg(test)]
 mod tests {
-    use super::PageClick;
-    use gpui_kit::{Bounds, point, px, size};
+    use super::{Page, PageClick, Tile, bitmap};
+    use gpui_kit::{Bounds, Task, point, px, size};
+    use std::sync::Arc;
+
+    #[test]
+    fn superseded_renders_show_progress_without_enabling_navigation() {
+        let old = Page {
+            svg: Arc::new("one".into()),
+            aspect: 0.75,
+        };
+        let next = Page {
+            svg: Arc::new("two".into()),
+            aspect: 0.75,
+        };
+        let mut tile = Tile {
+            pending: Some(Task::ready(())),
+            ..Default::default()
+        };
+        tile.replace(&old, &next);
+        assert!(tile.pending.is_some());
+        let image = bitmap(1, 1, vec![255; 4]).unwrap();
+        tile.finish(true, Some(image.clone()));
+        assert!(tile.pending.is_none() && tile.image.is_some() && !tile.current());
+        tile.finish(true, None);
+        assert!(!tile.failed && tile.image.is_some());
+        tile.finish(false, Some(image));
+        assert!(tile.current());
+        tile.pending = Some(Task::ready(()));
+        tile.replace(&next, &Page { aspect: 1., ..old });
+        assert!(tile.pending.is_none() && !tile.current());
+        tile.finish(false, None);
+        assert!(tile.failed && tile.image.is_some());
+    }
 
     #[test]
     fn intrinsic_png_pixels_obey_the_texture_budget_and_gpui_channel_order() {

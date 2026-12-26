@@ -188,3 +188,73 @@ fn check_edits_and_undo(edits: &[String]) {
         assert!(output == svg(input));
     }
 }
+
+#[test]
+fn resolved_fragments_reflow_and_rebase_across_edits_and_undo() {
+    let original = r#"@section(id: "start") { Results }
+The **measured** value $x_i$ appears in @ref("start").
+@graph(direction: right, caption: "Process") {
+    Ticket -> Prep -> Stove
+}
+@draw(alt: "Scale") {
+    @line((0,0), (80,0))
+    @label((40,25), "Length")
+}
+@plot(domain: -2..2, range: -1..1, height: 40mm) {
+    @function(sin(x))
+}
+@table(caption: "Times", rules: grid) {
+Name | Value
+Milk | 40
+}"#;
+    let mut cache = PageCache::default();
+    let mut shapes = ShapeCache::default();
+    let mut paragraphs = ParagraphCache::default();
+    let mut pages = Vec::new();
+    let edits = [
+        original.to_owned(),
+        format!("// shifted café\n{original}"),
+        original
+            .replace("**measured**", "*measured*")
+            .replace("x_i", "x_j"),
+        original.replace("right", "left").replace("Stove", "Plate"),
+        original
+            .replace("Scale", "Width")
+            .replace("Length", "Depth"),
+        original.replace("sin(x)", "cos(x)"),
+        original.replace("grid", "rows").replace("Milk", "**Milk**"),
+        format!("@page(A4, features: \"liga=0\", math_font: pagella)\n{original}"),
+    ];
+    for input in edits.iter().chain(edits.iter().rev()) {
+        let mut locations = Vec::new();
+        let changes = cache
+            .typeset(
+                parse_spanned(input).unwrap().paper,
+                Path::new("."),
+                Path::new(""),
+                &mut shapes,
+                &mut paragraphs,
+                Some((input, &mut locations)),
+            )
+            .unwrap();
+        pages.resize(changes.len(), String::new());
+        for (page, update) in pages.iter_mut().zip(changes) {
+            if let Some(next) = update {
+                *page = next;
+            }
+        }
+        let mut expected_locations = Vec::new();
+        let expected = notum_layout::typeset_mapped(
+            parse_spanned(input).unwrap().paper,
+            Path::new("."),
+            Path::new(""),
+            None,
+            None,
+            Some((input, &mut expected_locations)),
+        )
+        .unwrap();
+        assert!(pages == expected, "stale SVG after editing {input}");
+        assert!(!locations.is_empty());
+        assert_eq!(locations, expected_locations);
+    }
+}
