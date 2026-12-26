@@ -7,9 +7,11 @@ publish.workspace = true
 [dependencies]
 notum-assets.workspace = true
 notum-layout.workspace = true
+notum-page.workspace = true
 notum-parser.workspace = true
 png.workspace = true
 resvg.workspace = true
 svgtypes = "0.16"
 tiny-skia-path = "0.12"
+ttf-parser.workspace = true
 notum-fonts.workspace = true

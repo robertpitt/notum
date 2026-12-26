@@ -1,0 +1,14 @@
+HTML named character references
+Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
+
+The Markdown reader uses the names and Unicode values from the HTML Standard.
+https://html.spec.whatwg.org/multipage/named-characters.html
+https://html.spec.whatwg.org/entities.json
+
+The data is available under the Creative Commons Attribution 4.0 International
+license (https://creativecommons.org/licenses/by/4.0/).
+https://github.com/whatwg/html/blob/main/LICENSE
+
+Notum's generator reads these mappings through Python's html.entities.html5,
+keeps the semicolon-terminated forms, strips the delimiters and sorts the
+resulting pairs for binary search in Rust.

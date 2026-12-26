@@ -159,7 +159,9 @@ pub enum Paint {
         glyphs: Box<[Glyph]>,
         cluster: Option<String>,
     },
-    Rect(f64, f64),
+    /// Coordinates are local to the shape. Keeping the origin here preserves
+    /// the SVG writer's order of rounding when mapping a rectangle to pixels.
+    Rect(Bounds),
     Rule {
         y: f64,
         length: f64,
@@ -170,8 +172,7 @@ pub enum Paint {
     },
     Png {
         uri: String,
-        width: f64,
-        height: f64,
+        bounds: Bounds,
     },
     Vector {
         source: String,

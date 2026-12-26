@@ -8,7 +8,6 @@ publish.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
-markdown = "1.0.0"
 notum-program.workspace = true
 notum-syntax.workspace = true
 notum-schema.workspace = true

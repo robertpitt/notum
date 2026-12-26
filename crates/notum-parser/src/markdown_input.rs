@@ -1,20 +1,45 @@
 //! CommonMark input has its own grammar. Author text is never re-lexed as
 //! Notum commands. Node positions always refer to the original UTF-8 file.
 use super::*;
-use markdown::{
-    ParseOptions,
-    mdast::{AlignKind, Node},
-};
+use blocks::{Content, Form, Item, Node};
+use std::collections::HashSet;
+
+mod blocks;
+mod entities;
+mod inline;
+mod markers;
+
+#[derive(Default)]
+struct References {
+    links: HashMap<String, String>,
+    notes: HashSet<String>,
+}
+
+#[derive(Debug)]
+struct Run {
+    span: Range<usize>,
+    format: InlineFormat,
+    text: String,
+    kind: Kind,
+}
+
+#[derive(Debug)]
+enum Kind {
+    Text,
+    Literal,
+    Math,
+    Break,
+    Link(String),
+    Image(String),
+    LinkRef(String),
+    ImageRef(String),
+}
 
 /// Parse a complete Markdown manuscript, including GFM tables and dollar math.
 /// Standalone images are local asset requests, resolved by the project loader.
 pub fn parse_markdown(source: &str) -> Result<ParsedPaper, ParseError> {
     validate_source(source)?;
-    let mut options = ParseOptions::gfm();
-    options.constructs.math_flow = true;
-    options.constructs.math_text = true;
-    let root = markdown::to_mdast(source, &options)
-        .map_err(|e| ParseError::at(source, 0..0, e.to_string()))?;
+    let (nodes, refs) = blocks::scan(source)?;
     // GitHub accepts these aliases for comparison operators inside math.
     let mut defs = notum_math_expand::Definitions::default();
     for (name, value) in [("lt", "<"), ("gt", ">")] {
@@ -27,18 +52,16 @@ pub fn parse_markdown(source: &str) -> Result<ParsedPaper, ParseError> {
         serial: 0,
         groups: 0,
         destination_bytes: 0,
-        cells: 0,
+        refs: &refs,
         budget: Budget {
             work_remaining: MAX_SOURCE,
             defs,
             ..Default::default()
         },
-        definitions: HashMap::new(),
         targets: HashMap::new(),
         duplicates: HashMap::new(),
     };
-    doc.index(&root, 0)?;
-    doc.flow(&root, 0)?;
+    doc.flow(&nodes, 0)?;
     for block in &mut doc.paper.blocks {
         for run in &mut block.inlines {
             if let InlineKind::Reference {
@@ -69,22 +92,12 @@ struct Reader<'a> {
     serial: usize,
     groups: usize,
     destination_bytes: usize,
-    cells: usize,
+    refs: &'a References,
     budget: Budget,
-    definitions: HashMap<&'a str, &'a str>,
     targets: HashMap<String, (NodeId, String)>,
     duplicates: HashMap<String, usize>,
 }
 type Read<T> = Result<T, ParseError>;
-
-fn span(node: &Node) -> Range<usize> {
-    node.position()
-        .map_or(0..0, |p| p.start.offset..p.end.offset)
-}
-
-fn children(node: &Node) -> &[Node] {
-    node.children().map_or(&[], Vec::as_slice)
-}
 
 fn needs_separator(runs: &[Inline], next: &InlineKind) -> bool {
     use InlineKind::{External, Literal, Math, Reference, Text};
@@ -117,358 +130,407 @@ fn slug(title: &str) -> String {
 }
 
 impl<'a> Reader<'a> {
-    fn err(&self, node: &Node, message: &str) -> ParseError {
-        ParseError::at(self.source, span(node), message)
-    }
-
-    fn index(&mut self, node: &'a Node, depth: usize) -> Read<()> {
-        if depth > 128 {
-            return Err(self.err(node, "Markdown nesting exceeds 128 levels"));
-        }
-        if let Node::Definition(d) = node {
-            self.definitions.entry(&d.identifier).or_insert(&d.url);
-        }
-        for child in children(node) {
-            self.index(child, depth + 1)?;
-        }
-        Ok(())
-    }
-
-    fn id(&mut self, node: &Node) -> Read<NodeId> {
+    fn id(&mut self, span: &Range<usize>) -> Read<NodeId> {
         self.serial += 1;
         if self.serial > MAX_NODES {
-            return Err(self.err(node, "too many Markdown nodes"));
+            return Err(ParseError::at(
+                self.source,
+                span.clone(),
+                "too many Markdown nodes",
+            ));
         }
         Ok(NodeId(self.serial))
     }
 
-    fn block(&mut self, node: &Node, kind: &str) -> Read<Block> {
-        let id = self.id(node)?;
+    fn block(&mut self, span: &Range<usize>, line: usize, kind: &str) -> Read<Block> {
+        if self.paper.blocks.len() >= MAX_BLOCKS {
+            return Err(ParseError::at(
+                self.source,
+                span.clone(),
+                "too many Markdown blocks",
+            ));
+        }
+        let id = self.id(span)?;
         Ok(Block {
             kind: kind.to_owned(),
             node: id,
-            span: span(node),
-            line: node.position().map(|p| p.start.line),
+            span: span.clone(),
+            line: Some(line),
             id: format!("md:{}", id.0),
             ..Block::default()
         })
     }
 
-    fn push(&mut self, node: &Node, b: Block) -> Read<()> {
-        if self.paper.blocks.len() >= MAX_BLOCKS {
-            return Err(self.err(node, "too many Markdown blocks"));
+    fn flow(&mut self, nodes: &[Node], quote: usize) -> Read<()> {
+        for node in nodes {
+            match &node.form {
+                Form::Definition => continue,
+                Form::Quote(children) => self.flow(children, quote + 1)?,
+                Form::List(start, items) => {
+                    self.groups += 1;
+                    self.list(*start, items, 0, quote + 1)?;
+                }
+                _ => self.lower(node, quote)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn lower(&mut self, node: &Node, quote: usize) -> Read<()> {
+        let kind = match node.form {
+            Form::Heading(1, _) => "title",
+            Form::Heading(2, _) => "section",
+            Form::Heading(3, _) => "subsection",
+            Form::Heading(..) => "subsubsection",
+            Form::Code { math: true, .. } => "equation",
+            Form::Code { .. } => "code",
+            Form::Table(..) => "table",
+            _ => "p",
+        };
+        let mut b = self.block(&node.span, node.line, kind)?;
+        let depth = quote + 1;
+        match &node.form {
+            Form::Heading(_, body) => {
+                self.inlines(&mut b, body, depth, false, false)?;
+                let base = slug(&b.text);
+                if !base.is_empty() && base.len() <= 500 {
+                    let mut key = base.clone();
+                    let counter = self.duplicates.entry(base.clone()).or_default();
+                    while self.targets.contains_key(&key) {
+                        *counter += 1;
+                        key = format!("{base}-{counter}");
+                    }
+                    // Fixed-page destinations accept ASCII keys. Preserve the
+                    // original Unicode slug for matching the authored fragment.
+                    b.id = if key.is_ascii() {
+                        key.clone()
+                    } else {
+                        let mut id = String::from("md:u");
+                        for c in key.chars() {
+                            use std::fmt::Write;
+                            write!(id, ":{:x}", c as u32).unwrap();
+                        }
+                        id
+                    };
+                    self.targets.insert(key.clone(), (b.node, b.id.clone()));
+                    b.authored_label = Some(key);
+                }
+                b.keep_next = true;
+            }
+            Form::Code { math: true, value } => {
+                let expr = self
+                    .budget
+                    .equation(value)
+                    .map_err(|e| ParseError::at(self.source, node.span.clone(), e))?;
+                if let Ok(tree) = notum_math_syntax::display_tree(&expr, b.node.0) {
+                    b.text = tree.mathml().to_owned();
+                    b.display_tree = Some(tree);
+                } else {
+                    b.kind = "code".into();
+                    b.text.clone_from(value);
+                }
+            }
+            Form::Code { value, .. } => b.text.clone_from(value),
+            Form::Table(align, rows) => b.table = Some(self.table(rows, align, depth)?),
+            Form::Rule => {
+                b.text = "—  —  —".to_owned();
+                b.text_align = Some(TextAlign::Center);
+                b.inlines.push(Inline {
+                    id: self.id(&node.span)?,
+                    span: node.span.clone(),
+                    format: InlineFormat::default(),
+                    kind: InlineKind::Text(b.text.clone()),
+                });
+            }
+            Form::Note(id, _) => {
+                b.prefix = format!("[{id}] ");
+                b.text.clone_from(&b.prefix);
+                self.prose(&mut b, node, depth)?;
+            }
+            Form::Prose(body) => self.inlines(&mut b, body, depth, false, true)?,
+            Form::Html(_) => self.prose(&mut b, node, depth)?,
+            _ => unreachable!(),
+        }
+        if quote != 0 && b.kind == "p" {
+            b.inset_pt = Some(quote.min(4) as f64 * 12.);
+            b.prefix.insert_str(0, "│ ");
+            b.text.insert_str(0, "│ ");
         }
         self.paper.blocks.push(b);
         Ok(())
     }
 
-    fn flow(&mut self, parent: &Node, quote: usize) -> Read<()> {
-        for node in children(parent) {
-            let mut b = match node {
-                Node::Definition(_) => continue,
-                Node::Blockquote(_) => {
-                    self.flow(node, quote + 1)?;
-                    continue;
-                }
-                Node::List(_) => {
-                    self.groups += 1;
-                    self.list(node, 0)?;
-                    continue;
-                }
-                Node::Heading(h) => {
-                    let mut b = self.block(
-                        node,
-                        match h.depth {
-                            1 => "title",
-                            2 => "section",
-                            3 => "subsection",
-                            _ => "subsubsection",
-                        },
-                    )?;
-                    self.prose(&mut b, node, InlineFormat::default())?;
-                    let base = slug(&b.text);
-                    if !base.is_empty() && base.len() <= 500 {
-                        let mut key = base.clone();
-                        let counter = self.duplicates.entry(base.clone()).or_default();
-                        while self.targets.contains_key(&key) {
-                            *counter += 1;
-                            key = format!("{base}-{counter}");
-                        }
-                        // Fixed-page destinations accept ASCII keys. Preserve the
-                        // original Unicode slug for matching the authored fragment.
-                        b.id = if key.is_ascii() {
-                            key.clone()
-                        } else {
-                            let mut id = String::from("md:u");
-                            for c in key.chars() {
-                                use std::fmt::Write;
-                                write!(id, ":{:x}", c as u32).unwrap();
-                            }
-                            id
-                        };
-                        self.targets.insert(key.clone(), (b.node, b.id.clone()));
-                        b.authored_label = Some(key);
-                    }
-                    b.keep_next = true;
-                    b
-                }
-                Node::Code(c) if c.lang.as_deref() == Some("math") => {
-                    self.display(node, &c.value)?
-                }
-                Node::Math(m) => self.display(node, &m.value)?,
-                Node::Code(c) => {
-                    let mut b = self.block(node, "code")?;
-                    b.text = c.value.clone();
-                    b
-                }
-                Node::Table(t) => self.table(node, &t.align)?,
-                Node::ThematicBreak(_) => {
-                    let mut b = self.block(node, "p")?;
-                    b.text = "—  —  —".to_owned();
-                    b.text_align = Some(TextAlign::Center);
-                    b.inlines.push(Inline {
-                        id: self.id(node)?,
-                        span: span(node),
-                        format: InlineFormat::default(),
-                        kind: InlineKind::Text(b.text.clone()),
-                    });
-                    b
-                }
-                Node::FootnoteDefinition(def) => {
-                    let mut b = self.block(node, "p")?;
-                    b.prefix = format!("[{}] ", def.identifier);
-                    b.text = b.prefix.clone();
-                    self.prose(&mut b, node, InlineFormat::default())?;
-                    b
-                }
-                _ => {
-                    let mut b = self.block(node, "p")?;
-                    if let [image] = children(node)
-                        && let Some((alt, url)) = self.image(image)
-                        && let Some(path) = notum_syntax::shortcuts::image_path(url)
-                    {
-                        self.charge_destination(node, path)?;
-                        b.kind = "figure".into();
-                        b.alt = Some(alt.to_owned());
-                        b.image = Some((path.to_owned(), 1.));
-                    }
-                    self.prose(&mut b, node, InlineFormat::default())?;
-                    b
-                }
+    fn list(
+        &mut self,
+        number: Option<usize>,
+        items: &[Item],
+        depth: u8,
+        nesting: usize,
+    ) -> Read<()> {
+        let ordered = number.is_some();
+        let start = number.unwrap_or(1);
+        for (i, item) in items.iter().enumerate() {
+            let kind = if ordered {
+                "ordered-item"
+            } else {
+                "unordered-item"
             };
-            if quote != 0 && b.kind == "p" {
-                b.inset_pt = Some(quote.min(4) as f64 * 12.);
-                b.prefix.insert_str(0, "│ ");
-                b.text.insert_str(0, "│ ");
-            }
-            self.push(node, b)?;
-        }
-        Ok(())
-    }
-
-    fn list(&mut self, node: &Node, depth: u8) -> Read<()> {
-        let Node::List(list) = node else {
-            unreachable!()
-        };
-        if depth >= 8 {
-            return Err(self.err(node, "maximum eight list levels"));
-        }
-        let start = list.start.unwrap_or(1) as usize;
-        for (i, item) in list.children.iter().enumerate() {
-            let mut b = self.block(
-                item,
-                if list.ordered {
-                    "ordered-item"
-                } else {
-                    "unordered-item"
-                },
-            )?;
+            let mut b = self.block(&item.span, item.line, kind)?;
             b.id = format!("md:list:{}-item-{}", self.groups, b.node.0);
             b.item = Some(ListItem {
                 group: self.groups,
                 index: i + 1,
                 start,
                 depth,
-                ordered: list.ordered,
+                ordered,
             });
-            b.prefix = if list.ordered {
+            b.prefix = if ordered {
                 format!("{}. ", start + i)
             } else {
                 "• ".to_owned()
             };
             b.text = b.prefix.clone();
-            if let Node::ListItem(it) = item
-                && let Some(checked) = it.checked
-            {
+            if let Some(checked) = item.checked {
                 let text = if checked { "[x] " } else { "[ ] " };
                 b.text.push_str(text);
                 b.inlines.push(Inline {
-                    id: self.id(item)?,
-                    span: span(item),
+                    id: self.id(&item.span)?,
+                    span: item.span.clone(),
                     format: InlineFormat::default(),
                     kind: InlineKind::Text(text.into()),
                 });
             }
-            for child in children(item)
+            for child in item
+                .children
                 .iter()
-                .filter(|n| !matches!(n, Node::List(_)))
+                .filter(|n| !matches!(n.form, Form::List(..)))
             {
                 if b.text.len() > b.prefix.len() && !b.text.ends_with(' ') {
                     b.text.push(' ');
                     b.inlines.push(Inline {
-                        id: self.id(child)?,
-                        span: span(child),
+                        id: self.id(&child.span)?,
+                        span: child.span.clone(),
                         format: InlineFormat::default(),
                         kind: InlineKind::Text(" ".into()),
                     });
                 }
-                self.prose(&mut b, child, InlineFormat::default())?;
+                self.prose(&mut b, child, nesting + 2)?;
             }
-            self.push(item, b)?;
-            for child in children(item).iter().filter(|n| matches!(n, Node::List(_))) {
-                self.list(child, depth + 1)?;
+            self.paper.blocks.push(b);
+            for child in &item.children {
+                if let Form::List(start, items) = &child.form {
+                    self.list(*start, items, depth + 1, nesting + 2)?;
+                }
             }
         }
         Ok(())
     }
 
-    fn image<'n>(&self, node: &'n Node) -> Option<(&'n str, &'n str)>
-    where
-        'a: 'n,
-    {
-        match node {
-            Node::Image(i) => Some((&i.alt, &i.url)),
-            Node::ImageReference(i) => Some((&i.alt, self.definitions.get(i.identifier.as_str())?)),
-            _ => None,
+    // In a list item or a footnote the surrounding block owns the inline
+    // output, including math that would otherwise be a display equation.
+    fn prose(&mut self, b: &mut Block, node: &Node, depth: usize) -> Read<()> {
+        match &node.form {
+            Form::Prose(body) | Form::Heading(_, body) => {
+                self.inlines(b, body, depth, false, false)?
+            }
+            Form::Quote(nodes) | Form::Note(_, nodes) => {
+                for child in nodes {
+                    self.prose(b, child, depth + 1)?;
+                }
+            }
+            Form::List(_, items) => {
+                for item in items {
+                    for child in &item.children {
+                        self.prose(b, child, depth + 2)?;
+                    }
+                }
+            }
+            Form::Table(_, rows) => {
+                for row in rows {
+                    for cell in markers::cells(row) {
+                        self.inlines(b, &Content::new(self.source, cell), depth + 2, true, false)?;
+                    }
+                }
+            }
+            Form::Html(value) | Form::Code { value, .. } => {
+                let math = matches!(node.form, Form::Code { math: true, .. });
+                self.run(
+                    b,
+                    Run {
+                        span: node.span.clone(),
+                        format: InlineFormat::default(),
+                        text: value.clone(),
+                        kind: if math { Kind::Math } else { Kind::Literal },
+                    },
+                )?;
+            }
+            Form::Rule | Form::Definition => {
+                self.run(
+                    b,
+                    Run {
+                        span: node.span.clone(),
+                        format: InlineFormat::default(),
+                        text: String::new(),
+                        kind: Kind::Text,
+                    },
+                )?;
+            }
         }
+        Ok(())
+    }
+
+    fn inlines(
+        &mut self,
+        b: &mut Block,
+        body: &Content,
+        depth: usize,
+        cell: bool,
+        figure: bool,
+    ) -> Read<()> {
+        let runs = inline::parse(&body.text, self.refs, cell, depth)
+            .map_err(|(range, message)| ParseError::at(self.source, body.span(range), message))?;
+        if figure
+            && let [image] = runs.as_slice()
+            && image.span == (0..body.text.len())
+        {
+            let url = match &image.kind {
+                Kind::Image(url) => Some(url.as_str()),
+                Kind::ImageRef(id) => self.refs.links.get(id).map(String::as_str),
+                _ => None,
+            };
+            if let Some(path) = url.and_then(notum_syntax::shortcuts::image_path) {
+                self.charge_destination(&b.span, path)?;
+                b.kind = "figure".into();
+                b.alt = Some(image.text.clone());
+                b.image = Some((path.to_owned(), 1.));
+            }
+        }
+        for mut run in runs {
+            body.locate(&mut run);
+            self.run(b, run)?;
+        }
+        Ok(())
     }
 
     // A short reference can repeat a long definition many times.
-    fn charge_destination(&mut self, node: &Node, url: &str) -> Read<()> {
+    fn charge_destination(&mut self, span: &Range<usize>, url: &str) -> Read<()> {
         self.destination_bytes += url.len();
         if self.destination_bytes > MAX_SOURCE {
-            return Err(self.err(node, "expanded Markdown destinations exceed 16 MiB"));
+            return Err(ParseError::at(
+                self.source,
+                span.clone(),
+                "expanded Markdown destinations exceed 16 MiB",
+            ));
         }
         Ok(())
     }
 
-    fn display(&mut self, node: &Node, text: &str) -> Read<Block> {
-        let mut b = self.block(node, "equation")?;
-        let expr = self.budget.equation(text).map_err(|e| self.err(node, &e))?;
-        if let Ok(tree) = notum_math_syntax::display_tree(&expr, b.node.0) {
-            b.text = tree.mathml().to_owned();
-            b.display_tree = Some(tree);
-        } else {
-            b.kind = "code".into();
-            b.text = text.to_owned();
+    fn run(&mut self, b: &mut Block, run: Run) -> Read<()> {
+        let Run {
+            span,
+            format,
+            mut text,
+            kind,
+        } = run;
+        let id = self.id(&span)?;
+        if !matches!(
+            kind,
+            Kind::Math | Kind::Break | Kind::Image(_) | Kind::ImageRef(_)
+        ) && text.contains(['\r', '\n'])
+        {
+            text = text.replace(['\r', '\n'], " ");
         }
-        Ok(b)
-    }
-
-    fn prose(&mut self, b: &mut Block, node: &Node, mut format: InlineFormat) -> Read<()> {
-        match node {
-            Node::Strong(_) => format.bold = true,
-            Node::Emphasis(_) => format.italic = true,
-            _ => {}
-        }
-        let link = match node {
-            Node::Link(v) => Some(v.url.as_str()),
-            Node::LinkReference(v) => self.definitions.get(v.identifier.as_str()).copied(),
-            _ => None,
-        };
-        if link.is_none() && node.children().is_some() {
-            for child in children(node) {
-                self.prose(b, child, format)?;
-            }
-            return Ok(());
-        }
-        let id = self.id(node)?;
-        let mut label = match node {
-            Node::Break(_) => "\n".into(),
-            Node::FootnoteReference(r) => format!("[{}]", r.identifier),
-            _ => node.to_string().replace(['\r', '\n'], " "),
-        };
-        if let Some((alt, _)) = self.image(node) {
-            label = alt.to_owned();
-        }
-        // Block math can also occur inside a list item or a footnote.
-        let math = match node {
-            Node::InlineMath(m) => Some(&m.value),
-            Node::Math(m) => Some(&m.value),
-            Node::Code(c) if c.lang.as_deref() == Some("math") => Some(&c.value),
-            _ => None,
-        };
-        let kind = if let Some(url) = link {
-            self.charge_destination(node, url)?;
-            if valid_https(url) {
-                InlineKind::External {
-                    url: url.to_owned(),
-                    label: label.clone(),
+        let mut math_label = None;
+        let kind = match kind {
+            Kind::Link(_) | Kind::LinkRef(_) => {
+                let url = match &kind {
+                    Kind::Link(url) => url,
+                    Kind::LinkRef(name) => &self.refs.links[name],
+                    _ => unreachable!(),
+                };
+                self.charge_destination(&span, url)?;
+                if valid_https(url) {
+                    InlineKind::External {
+                        url: url.clone(),
+                        label: text,
+                    }
+                } else if let Some(key) = url.strip_prefix('#').filter(|key| key.len() <= 512) {
+                    InlineKind::Reference {
+                        target: key.into(),
+                        label: text,
+                        target_node: NodeId::default(),
+                    }
+                } else {
+                    InlineKind::Text(text)
                 }
-            } else if let Some(key) = url.strip_prefix('#').filter(|key| key.len() <= 512) {
-                InlineKind::Reference {
-                    target: key.into(),
-                    label: label.clone(),
-                    target_node: NodeId::default(),
+            }
+            Kind::Math => {
+                let expr = self
+                    .budget
+                    .equation(&text)
+                    .map_err(|e| ParseError::at(self.source, span.clone(), e))?;
+                if let Ok(tree) = notum_math_syntax::inline_tree(&expr, &id.0.to_string(), false) {
+                    math_label = Some(text);
+                    b.math.push(tree);
+                    InlineKind::Math(b.math.len() - 1)
+                } else {
+                    InlineKind::Literal(format!("${text}$"))
                 }
-            } else {
-                InlineKind::Text(label.clone())
             }
-        } else if let Some(value) = math {
-            let expr = self
-                .budget
-                .equation(value)
-                .map_err(|e| self.err(node, &e))?;
-            label = format!("${value}$");
-            if let Ok(tree) = notum_math_syntax::inline_tree(&expr, &id.0.to_string(), false) {
-                b.math.push(tree);
-                InlineKind::Math(b.math.len() - 1)
-            } else {
-                InlineKind::Literal(label.clone())
-            }
-        } else if matches!(node, Node::InlineCode(_) | Node::Html(_) | Node::Code(_)) {
-            InlineKind::Literal(label.clone())
-        } else {
-            InlineKind::Text(label.clone())
+            Kind::Literal => InlineKind::Literal(text),
+            _ => InlineKind::Text(text),
         };
         // A fixed-page word has a single link destination. Separate
         // adjacent linked runs and formulas only when they would collide.
         if needs_separator(&b.inlines, &kind) {
-            let at = span(node).start;
+            let at = span.start;
             b.inlines.push(Inline {
-                id: self.id(node)?,
+                id: self.id(&span)?,
                 span: at..at,
                 format: InlineFormat::default(),
                 kind: InlineKind::Text(" ".into()),
             });
             b.text.push(' ');
         }
-        b.text.push_str(&label);
+        match &kind {
+            InlineKind::Text(label)
+            | InlineKind::Literal(label)
+            | InlineKind::External { label, .. }
+            | InlineKind::Reference { label, .. } => b.text.push_str(label),
+            InlineKind::Math(_) => {
+                b.text.push('$');
+                b.text.push_str(&math_label.unwrap());
+                b.text.push('$');
+            }
+            _ => unreachable!(),
+        }
         b.inlines.push(Inline {
             id,
-            span: span(node),
+            span,
             format,
             kind,
         });
         Ok(())
     }
 
-    fn table(&mut self, node: &Node, alignment: &[AlignKind]) -> Read<Block> {
+    fn table(&mut self, source_rows: &[&str], alignment: &[&str], depth: usize) -> Read<Table> {
         let n = alignment.len();
-        self.cells += n * children(node).len();
-        if n == 0 || n > MAX_COLUMNS || self.cells > 65_536 {
-            return Err(self.err(node, "table exceeds column or cell limit"));
-        }
-        let mut b = self.block(node, "table")?;
-        let mut rows = vec![];
-        let mut cells = vec![];
-        for row in children(node) {
-            let mut values = vec![];
-            let mut grid = vec![];
+        let mut rows = Vec::with_capacity(source_rows.len());
+        let mut cells = Vec::with_capacity(source_rows.len());
+        for row in source_rows {
+            let mut values = Vec::with_capacity(n);
+            let mut grid = Vec::with_capacity(n);
+            let mut content = markers::cells(row);
             for column in 0..n {
                 let mut cell = Block::default();
-                if let Some(content) = children(row).get(column) {
-                    self.prose(&mut cell, content, InlineFormat::default())?;
+                if let Some(text) = content.next() {
+                    self.inlines(
+                        &mut cell,
+                        &Content::new(self.source, text),
+                        depth + 2,
+                        true,
+                        false,
+                    )?;
                 }
                 let mut math = cell.math.into_iter();
                 let runs = cell
@@ -496,21 +558,11 @@ impl<'a> Reader<'a> {
             cells.push(grid);
             rows.push(values);
         }
-        b.table = Some(Table {
+        Ok(Table {
             rows,
             cells,
             caption: String::new(),
-            align: alignment
-                .iter()
-                .map(|a| {
-                    match a {
-                        AlignKind::Center => "center",
-                        AlignKind::Right => "right",
-                        _ => "left",
-                    }
-                    .to_owned()
-                })
-                .collect(),
+            align: alignment.iter().map(|s| (*s).to_owned()).collect(),
             widths: vec![ColumnWidth::Auto; n],
             padding_pt: None,
             rules: TableRules::Rows,
@@ -521,7 +573,6 @@ impl<'a> Reader<'a> {
             header_face: None,
             cell_face: None,
             cell_color: None,
-        });
-        Ok(b)
+        })
     }
 }

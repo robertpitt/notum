@@ -262,3 +262,69 @@ fn test_unsupported_pages_keep_svg_semantics() -> Result<()> {
     assert!(render_page(b"<svg", 4).is_err());
     Ok(())
 }
+
+#[test]
+fn typed_grid_preserves_local_rectangle_rounding() -> Result<()> {
+    // A 0.4pt divider's right edge lands on an antialiasing sample at
+    // exactly 108.125px. Translating the origin first rounds one ULP lower.
+    let source = "@page(A4, margin: 15mm)\n\n@table(rules: grid, widths: [38.37405319213867pt, auto]) {\nA | B\n2 | 3\n}\n";
+    let base = Path::new(".");
+    let parsed = crate::Project::parse(source, base)?.1;
+    let (svg, report) = Document::for_output(parsed, base, true)?;
+    let raster = crate::Raster::new(&report)?;
+    assert!(
+        raster.render(1, 1)? == render_svg(svg.pages[0].as_bytes())?,
+        "grid divider moved"
+    );
+    Ok(())
+}
+
+#[test]
+fn typed_pages_match_standalone_svg_without_serialising_pages() -> Result<()> {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let source = include_str!("../../../../examples/kitchen-sync.notum");
+    let parsed = crate::Project::parse(source, &base)?.1;
+    let prepared = crate::Prepared::new(parsed.paper, &base)?;
+    let (empty, report) = prepared.typeset(&crate::font_dir(), crate::Output::Print)?;
+    assert!(empty.is_empty());
+    let raster = crate::Raster::new(&report)?;
+    let svg = Document::from_source(source, &base)?;
+    assert_eq!(raster.page_count(), svg.pages.len());
+    // Different scripts, math, charts, clipped vectors, embedded PNG and book furniture.
+    for n in [1, 3, 7, 13, 19, 21, 24] {
+        let expected = render_svg(svg.pages[n - 1].as_bytes())?;
+        for workers in [1, super::MAX_LANES] {
+            assert!(
+                raster.render(n, workers)? == expected,
+                "page {n} with {workers} workers"
+            );
+        }
+    }
+    assert!(raster.preview(0).is_err());
+    assert!(raster.preview_serial(raster.page_count() + 1).is_err());
+    Ok(())
+}
+
+#[test]
+fn typed_preview_retains_only_the_selected_page() -> Result<()> {
+    let base = Path::new(".");
+    let source = "@page(font: pagella, math_font: latin-modern)\n\nFirst.\n\n@pagebreak\n\nSecond with $x^2$.\n";
+    let layout = |page| {
+        let parsed = crate::Project::parse(source, base)?.1;
+        crate::Prepared::new(parsed.paper, base)?
+            .typeset(&crate::font_dir(), crate::Output::PrintPage(page))
+    };
+    let (svgs, report) = layout(2)?;
+    assert!(svgs.is_empty());
+    assert_eq!(report.page_count, 2);
+    let raster = crate::Raster::new(&report)?;
+    assert_eq!(raster.page_count(), 1);
+    let expected = Document::from_source(source, base)?.preview(2)?;
+    assert!(raster.preview(1)? == expected);
+    assert!(raster.preview_serial(1)? == expected);
+    for page in [0, 3] {
+        let err = layout(page).err().expect("invalid preview");
+        assert_eq!(err.to_string(), "choose a page from 1 to 2");
+    }
+    Ok(())
+}

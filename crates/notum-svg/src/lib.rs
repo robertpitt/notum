@@ -7,6 +7,7 @@ pub use notum_parser as language;
 mod project;
 mod raster;
 pub use project::Project;
+pub use raster::Raster;
 
 use resvg::{
     tiny_skia::{Color, Pixmap, Transform},
@@ -88,26 +89,30 @@ impl<P: std::borrow::Borrow<String>> Document<P> {
             return Err(format!("choose a page from 1 to {}", self.pages.len()).into());
         }
         let pix = render_page(self.pages[page - 1].borrow().as_bytes(), workers)?;
-        let mut out = Vec::new();
-        let mut encoder = png::Encoder::new(&mut out, pix.width(), pix.height());
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        // Document pages are mostly flat colours and repeating glyphs.
-        // Filtering their rows costs more and breaks useful byte matches.
-        encoder.set_filter(png::Filter::NoFilter);
-        encoder.set_deflate_compression(png::DeflateCompression::Level(2));
-        // The white background usually leaves every alpha byte at 255.
-        // Reduce the alpha channel in one vectorisable pass and avoid
-        // rewriting the entire bitmap when its RGBA bytes are already final.
-        let alpha = pix.pixels().iter().fold(255, |a, p| a & p.alpha());
-        let data = if alpha == 255 {
-            pix.take()
-        } else {
-            pix.take_demultiplied()
-        };
-        encoder.write_header()?.write_image_data(&data)?;
-        Ok(out)
+        encode(pix)
     }
+}
+
+fn encode(pix: Pixmap) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, pix.width(), pix.height());
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    // Document pages are mostly flat colours and repeating glyphs.
+    // Filtering their rows costs more and breaks useful byte matches.
+    encoder.set_filter(png::Filter::NoFilter);
+    encoder.set_deflate_compression(png::DeflateCompression::Level(2));
+    // The white background usually leaves every alpha byte at 255.
+    // Reduce the alpha channel in one vectorisable pass and avoid
+    // rewriting the entire bitmap when its RGBA bytes are already final.
+    let alpha = pix.pixels().iter().fold(255, |a, p| a & p.alpha());
+    let data = if alpha == 255 {
+        pix.take()
+    } else {
+        pix.take_demultiplied()
+    };
+    encoder.write_header()?.write_image_data(&data)?;
+    Ok(out)
 }
 
 pub fn render(svg: &[u8]) -> Result<Pixmap> {

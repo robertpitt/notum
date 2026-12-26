@@ -1,6 +1,6 @@
 //! Compile the writer's plain glyph references to draw commands. Keep each
 //! transform in SVG order, including each conversion from f64 to f32.
-use super::{Command, Shape, prepare::SVG};
+use super::{Command, prepare::SVG};
 use resvg::{
     tiny_skia::{Path, PathBuilder, Transform},
     usvg::{Color, roxmltree::Node},
@@ -64,13 +64,7 @@ impl<'a> Outlines<'a> {
             let transform = style
                 .transform
                 .pre_translate(offset(node.attribute("x")?)?, offset(node.attribute("y")?)?);
-            let bounds = path.bounds().transform(transform)?;
-            // A plain fill needs only one extra row for antialiasing.
-            ops.push(Command {
-                shape: Shape::Glyph(path, style.color),
-                transform,
-                rows: (bounds.top() - 1.) as usize..(bounds.bottom() + 1.).ceil() as usize,
-            });
+            ops.push(Command::glyph(path, style.color, transform)?);
         }
         Some(())
     }

@@ -13,5 +13,5 @@ notum-parser.workspace = true
 notum-assets.workspace = true
 notum-math-syntax.workspace = true
 notum-math-expand.workspace = true
-csv = "1.3"
+notum-csv.workspace = true
 biblatex = { version = "0.11", default-features = false }

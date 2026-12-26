@@ -90,6 +90,10 @@ impl Engine {
     pub fn font(&self) -> &[u8] {
         &self.font
     }
+    /// Release cached formulas and transfer the original face to a page renderer.
+    pub fn into_font(self) -> Cow<'static, [u8]> {
+        self.font
+    }
     pub fn stats(&self) -> Stats {
         self.stats
     }

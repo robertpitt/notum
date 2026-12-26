@@ -11,7 +11,7 @@
 use super::Result;
 use notum_fonts::Outline;
 use notum_math_syntax::Element;
-use notum_page::{Drawing, Glyph, Paint, fixed};
+use notum_page::{Bounds, Drawing, Glyph, Paint, fixed};
 use std::{
     collections::{BTreeMap, HashSet, btree_map::Entry},
     fmt::Write,
@@ -56,10 +56,12 @@ impl Frame {
             Frame {
                 w,
                 down: h,
-                ink: Drawing::one(Paint::Rect(
-                    notum_page::precision::<5>(w),
-                    notum_page::precision::<5>(h),
-                )),
+                ink: Drawing::one(Paint::Rect(Bounds {
+                    x: 0.,
+                    y: 0.,
+                    width: notum_page::precision::<5>(w),
+                    height: notum_page::precision::<5>(h),
+                })),
                 svg: format!(
                     r#"<rect width="{}" height="{}"/>"#,
                     fixed::<5>(w),

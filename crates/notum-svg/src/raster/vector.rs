@@ -35,6 +35,17 @@ pub(super) fn draw(node: &Node, ts: Transform, dst: &mut PixmapMut<'_>) -> Optio
     }
 }
 
+/// The typed renderer has already applied the page and figure transforms.
+pub(super) fn draw_tree(tree: &usvg::Tree, ts: Transform, dst: &mut PixmapMut<'_>) -> Option<()> {
+    if dst.width() > super::MAX_AA_COORD || dst.height() > super::MAX_AA_COORD {
+        return None;
+    }
+    let [node] = tree.root().children() else {
+        return None;
+    };
+    figure(node, ts, dst, MAX_DEPTH)
+}
+
 // The writer puts the viewport first, followed by labels. Validate all
 // trailing paint before descending. Only the first branch can have a clip.
 fn figure(node: &Node, t: Transform, dst: &mut PixmapMut<'_>, depth: usize) -> Option<()> {

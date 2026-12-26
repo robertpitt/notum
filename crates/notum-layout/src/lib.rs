@@ -577,15 +577,15 @@ fn diagram(
             )
         } else {
             if fonts.printing() {
-                ink.put(
-                    0.,
-                    5.,
-                    Drawing::one(Paint::Png {
-                        uri: image.uri.clone(),
+                ink.0.push(Paint::Png {
+                    uri: image.uri.clone(),
+                    bounds: Bounds {
+                        x: 0.,
+                        y: 5.,
                         width,
                         height,
-                    }),
-                );
+                    },
+                });
             }
             format!(
                 r#"<image width="{width}" height="{height}" y="5"{alt} xlink:href="{}"/>"#,
@@ -708,7 +708,13 @@ fn margin_content(
         );
         let mut tab = row("notum!tab", "tab", &text, 22., 18., tab_svg);
         if fonts.printing() {
-            tab.ink = Drawing::one(Paint::Rect(22., 18.)).fill(accent);
+            tab.ink = Drawing::one(Paint::Rect(Bounds {
+                x: 0.,
+                y: 0.,
+                width: 22.,
+                height: 18.,
+            }))
+            .fill(accent);
             tab.ink.put((22. - w) / 2., 12., glyph_ink.fill("white"));
         }
         rows.push((tab, layout.width - 22., y));
@@ -752,8 +758,11 @@ pub struct Report {
     pub warnings: Vec<String>,
     /// Number of physical pages, even when no pages are serialized.
     pub page_count: usize,
-    /// Populated only when the caller requests print output.
+    /// Populated only when the caller requests typed output.
     pub pages: Vec<FixedPage>,
+    /// Face bytes for typed pages, in text-face order followed by the math face.
+    /// Bundled faces borrow static storage. Keep custom faces fixed to this layout.
+    pub faces: Vec<std::borrow::Cow<'static, [u8]>>,
 }
 
 /// Fixed-page work required by the caller. HTML uses the logical paper directly.
@@ -765,6 +774,8 @@ pub enum Output {
     #[default]
     Svg,
     Print,
+    /// Retain only this one-based typed page after checking the whole document.
+    PrintPage(usize),
     SvgAndPrint,
 }
 
@@ -1110,8 +1121,11 @@ fn compose_pages<T>(
         prior: paragraphs.as_deref(),
         ..Default::default()
     };
-    let print = matches!(target, Output::Print | Output::SvgAndPrint);
-    let emit_svg = !matches!(target, Output::Check | Output::Print);
+    let print = matches!(
+        target,
+        Output::Print | Output::PrintPage(_) | Output::SvgAndPrint
+    );
+    let emit_svg = !matches!(target, Output::Check | Output::Print | Output::PrintPage(_));
     let layout = Layout {
         theme: Theme::from_template(&paper.template),
         width: paper.width_mm * MM,
@@ -1620,7 +1634,14 @@ fn compose_pages<T>(
     }
     reflow.next.stats.math_hits = equations.stats().hits - before.hits;
     reflow.next.stats.math_misses = equations.stats().misses - before.misses;
-    reflow.next.math = paragraphs.is_some().then_some(equations);
+    // A typed export can move the original face out of the formula cache.
+    // Interactive SVG revisions keep their engine for the next edit.
+    let print_math = if print {
+        Some(equations.into_font())
+    } else {
+        reflow.next.math = paragraphs.is_some().then_some(equations);
+        None
+    };
     reflow.next.stats.composition = composing.elapsed() - paginated;
     let paginating = std::time::Instant::now();
     let occurrences = flow.occurrences;
@@ -1689,7 +1710,7 @@ fn compose_pages<T>(
         report.page_count = pages;
     }
     let mut output = Vec::with_capacity(match target {
-        Output::Check | Output::Print => 0,
+        Output::Check | Output::Print | Output::PrintPage(_) => 0,
         Output::Preview(_) => 1,
         _ => pages,
     });
@@ -1706,6 +1727,7 @@ fn compose_pages<T>(
     for (index, rows) in page_rows.into_iter().enumerate() {
         let page = index + 1;
         let emit_svg = emit_svg && !matches!(target, Output::Preview(n) if page != n);
+        let print = print && !matches!(target, Output::PrintPage(n) if page != n);
         let settings = measures[index];
         let layout = settings.layout;
         let wide = layout.width - 2. * layout.margin;
@@ -1808,7 +1830,7 @@ fn compose_pages<T>(
         };
         output.push(publish(model, &fonts, &starts, &rows)?);
     }
-    if matches!(target, Output::Preview(_)) && output.is_empty() {
+    if matches!(target, Output::Preview(n) | Output::PrintPage(n) if n == 0 || n > pages) {
         return Err(format!("choose a page from 1 to {pages}").into());
     }
     if let Some((source, map)) = mapping {
@@ -1825,6 +1847,10 @@ fn compose_pages<T>(
     }
     reflow.next.stats.svg = writing.elapsed();
     let next = fonts.into_cache();
+    if let (Some(report), Some(math)) = (report, print_math) {
+        report.faces = data;
+        report.faces.push(math);
+    }
     if let Some(cache) = cache {
         *cache = next;
     }

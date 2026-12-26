@@ -2,9 +2,10 @@
 #![forbid(unsafe_code)]
 mod backend;
 use backend::{UNIT, Vector, pt};
+use notum_csv::{Field, Fields};
 use notum_model::{Chart, Dataset, Mark};
 use plotters::prelude::*;
-use std::path::Path;
+use std::{borrow::Cow, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub struct Label {
@@ -19,31 +20,31 @@ pub struct Graphic {
     pub rows: Vec<Vec<String>>,
 }
 pub fn rows(data: &Dataset, dir: &Path) -> Result<Vec<Vec<String>>> {
-    let bytes;
-    let mut reader = csv::ReaderBuilder::new();
-    reader
-        .flexible(true)
-        .has_headers(false)
-        .trim(csv::Trim::All);
-    let input = match data {
-        Dataset::Csv(name) => {
-            bytes = notum_assets::csv(dir, name)?;
-            bytes.as_slice()
+    match data {
+        Dataset::Csv(name) => read_rows(Fields::csv_bytes(&notum_assets::csv(dir, name)?)),
+        Dataset::Inline(body) => read_rows(Fields::pipe(body).map(Ok)),
+    }
+}
+
+fn read_rows<'a>(
+    fields: impl Iterator<Item = std::result::Result<Field<'a>, String>>,
+) -> Result<Vec<Vec<String>>> {
+    let mut table: Vec<Vec<String>> = Vec::new();
+    let mut record = Vec::new();
+    for field in fields {
+        let field = field?;
+        record.push(field.text);
+        // Stop at the first extra field, even on a row full of delimiters.
+        if !field.end_record && record.len() <= 64 {
+            continue;
         }
-        Dataset::Inline(body) => {
-            reader.delimiter(b'|').quoting(false);
-            body.as_bytes()
-        }
-    };
-    let mut table = Vec::new();
-    for record in reader.from_reader(input).records() {
-        let record = record?;
         if record.len() == 1 && record[0].is_empty() {
+            record.clear();
             continue;
         }
         if table
             .first()
-            .is_some_and(|header: &Vec<String>| header.len() != record.len())
+            .is_some_and(|header| header.len() != record.len())
         {
             return Err("inconsistent number of fields in chart data".into());
         }
@@ -58,7 +59,7 @@ pub fn rows(data: &Dataset, dir: &Path) -> Result<Vec<Vec<String>>> {
         }) {
             return Err("expected nonempty chart cells up to 128 bytes".into());
         }
-        table.push(record.iter().map(String::from).collect::<Vec<_>>());
+        table.push(record.drain(..).map(Cow::into_owned).collect());
     }
     if table.len() < 2 {
         return Err("chart requires headings and data".into());

@@ -343,11 +343,13 @@ impl<'a, 'f> Painter<'a, 'f> {
                     .run(face, *scale, positioned, cluster.as_deref())
                     .map(Some);
             }
-            Paint::Rect(w, h) => writeln!(
+            Paint::Rect(b) => writeln!(
                 self.content,
-                "{:.5} {:.5} {w:.5} {h:.5} re f",
-                p.x,
-                self.h - p.y - h
+                "{:.5} {:.5} {:.5} {:.5} re f",
+                p.x + b.x,
+                self.h - (p.y + b.y) - b.height,
+                b.width,
+                b.height
             )?,
             Paint::Rule {
                 y,
@@ -373,7 +375,12 @@ impl<'a, 'f> Painter<'a, 'f> {
                     ..p
                 },
             )?,
-            Paint::Png { uri, width, height } => self.image(Self::png(uri)?, p, *width, *height)?,
+            Paint::Png { uri, bounds: b } => self.image(
+                Self::png(uri)?,
+                Position::at(p.x + b.x, p.y + b.y),
+                b.width,
+                b.height,
+            )?,
         }
         Ok(None)
     }

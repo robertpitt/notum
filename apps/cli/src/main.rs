@@ -1,7 +1,7 @@
 mod benchmark;
 mod diagnostics;
 mod publish;
-use notum_svg::{Document, Output, Prepared, Result, font_dir, language::ParseError};
+use notum_svg::{Output, Prepared, Raster, Result, font_dir, language::ParseError};
 use sha2::{Digest, Sha256};
 use std::{
     env,
@@ -272,20 +272,23 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
         .then(|| png_workers(paper.width_mm, paper.height_mm));
     let pdf = formats.contains("pdf");
     let svg = formats.contains("svg");
-    let target = match (pdf, svg || png_limit.is_some()) {
+    let target = match (pdf || png_limit.is_some(), svg) {
         (true, false) => Output::Print,
         (true, true) => Output::SvgAndPrint,
-        (false, _) if cmd == "preview" => Output::Preview(page),
+        (false, _) if cmd == "preview" => Output::PrintPage(page),
         (false, _) => Output::Svg,
     };
     let faces = font_dir();
     let (pages, report) = prepared.typeset(&faces, target).map_err(compile_err)?;
-    let doc = Document { pages };
     for warning in &report.warnings {
         eprintln!("warning: {warning}");
     }
     match cmd {
-        "preview" => publish::file(&out, &format!("{stem}-{page}.png"), &doc.preview(1)?)?,
+        "preview" => publish::file(
+            &out,
+            &format!("{stem}-{page}.png"),
+            &Raster::new(&report)?.preview(1)?,
+        )?,
         "pdf" => publish::file(
             &out,
             &format!("{stem}.pdf"),
@@ -302,7 +305,10 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
                 )?;
             }
             if svg || png_limit.is_some() {
-                write_pages(&doc, files, stem, svg, png_limit)?;
+                let png = png_limit
+                    .map(|limit| Raster::new(&report).map(|r| (r, limit)))
+                    .transpose()?;
+                write_pages(&pages, files, stem, png)?;
             }
             Ok(())
         })?,
@@ -319,17 +325,26 @@ fn png_workers(width_mm: f64, height_mm: f64) -> usize {
 }
 
 fn write_pages(
-    doc: &Document,
+    pages: &[String],
     files: &mut publish::Files<'_>,
     stem: &str,
-    svg: bool,
-    png_limit: Option<usize>,
+    png: Option<(Raster<'_>, usize)>,
 ) -> Result<()> {
-    let count = doc.pages.len();
-    let workers = png_limit.map_or(0, |limit| {
-        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
-        limit.min(count).min(cpus)
-    });
+    let write_svg = |files: &mut publish::Files<'_>, n: usize| -> Result<()> {
+        if let Some(svg) = pages.get(n - 1) {
+            files.add(&format!("notum-{n}.svg"), svg.as_bytes())?;
+        }
+        Ok(())
+    };
+    let Some((ref raster, limit)) = png else {
+        for n in 1..=pages.len() {
+            write_svg(files, n)?;
+        }
+        return Ok(());
+    };
+    let count = raster.page_count();
+    let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+    let workers = limit.min(count).min(cpus);
     std::thread::scope(|scope| {
         // Keep one encoded page ahead per lane. A slow page or filesystem
         // sync needn't stall every painter. The writer still owns file order.
@@ -340,7 +355,7 @@ fn write_pages(
                 && std::thread::Builder::new()
                     .spawn_scoped(scope, move || {
                         for n in (first..=count).step_by(workers) {
-                            let image = doc.preview_serial(n).map_err(|e| e.to_string());
+                            let image = raster.preview_serial(n).map_err(|e| e.to_string());
                             if send.send(image).is_err() {
                                 break;
                             }
@@ -350,19 +365,15 @@ fn write_pages(
             // A single page, or a lane that failed to spawn, runs here.
             lanes.push(worker.then_some(recv));
         }
-        for (index, page) in doc.pages.iter().enumerate() {
+        for index in 0..count {
             let n = index + 1;
-            if svg {
-                files.add(&format!("notum-{n}.svg"), page.as_bytes())?;
-            }
-            if workers != 0 {
-                let image = match &lanes[index % workers] {
-                    Some(rx) => rx.recv()??,
-                    None if workers > 1 => doc.preview_serial(n)?,
-                    None => doc.preview(n)?,
-                };
-                files.add(&format!("{stem}-{n}.png"), &image)?;
-            }
+            write_svg(files, n)?;
+            let image = match &lanes[index % workers] {
+                Some(rx) => rx.recv()??,
+                None if workers > 1 => raster.preview_serial(n)?,
+                None => raster.preview(n)?,
+            };
+            files.add(&format!("{stem}-{n}.png"), &image)?;
         }
         Ok(())
     })

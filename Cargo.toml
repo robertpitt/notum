@@ -10,6 +10,7 @@ publish = false
 [workspace.dependencies]
 notum-graphs = { path = "crates/notum-graphs" }
 notum-charts = { path = "crates/notum-charts" }
+notum-csv = { path = "crates/notum-csv" }
 notum-assets = { path = "crates/notum-assets" }
 notum-model = { path = "crates/notum-model" }
 notum-page = { path = "crates/notum-page" }

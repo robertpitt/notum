@@ -2,7 +2,7 @@
 //! one indivisible row per record and a shared continuation header.
 use super::{Arc, Block, Fonts, Inline, Result, Row, Theme, compose, esc, row};
 use super::{paragraph::cell_width, words::cell_words};
-use notum_page::{Drawing, Paint};
+use notum_page::{Bounds, Drawing, Paint};
 use notum_parser::{ColumnWidth, Table, TableCell, TableRules};
 use std::{borrow::Cow, fmt::Write};
 
@@ -140,7 +140,13 @@ fn rectangle(
         r#"<rect x="{x}" y="0" width="{w}" height="{h}" fill="{color}"/>"#
     )?;
     if printing {
-        ink.put(x, 0., Drawing::one(Paint::Rect(w, h)).fill(color));
+        let rect = Paint::Rect(Bounds {
+            x,
+            y: 0.,
+            width: w,
+            height: h,
+        });
+        ink.0.push(Paint::Fill(color, Drawing::one(rect)));
     }
     Ok(())
 }

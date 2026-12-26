@@ -1,6 +1,8 @@
 //! Native text pages reuse glyph geometry within one render. Unrecognised
 //! structures take the ordinary resvg path in the caller.
 mod glyph;
+mod placed;
+pub use placed::Raster;
 mod prepare;
 mod text;
 mod vector;
@@ -29,6 +31,10 @@ pub(super) fn render(svg: &[u8], workers: usize) -> Option<Pixmap> {
     let page = Page::parse(&xml, workers)?;
     let size = page.tree.size().to_int_size();
     let ops = page.commands()?;
+    draw(size, &ops, workers)
+}
+
+fn draw(size: resvg::tiny_skia::IntSize, ops: &[Command<'_>], workers: usize) -> Option<Pixmap> {
     let mut pixels = Pixmap::new(size.width(), size.height())?;
     let bytes = pixels.data().len();
     // Match the CLI's 32 MiB canvas budget. One caller already owns the final
@@ -38,8 +44,8 @@ pub(super) fn render(svg: &[u8], workers: usize) -> Option<Pixmap> {
         .min(ops.len() / MIN_COMMANDS_PER_LANE)
         .min(size.height() as usize)
         .max(1);
-    if lanes == 1 || !parallel(&ops, &mut pixels, lanes) {
-        paint(&ops, &mut pixels, 0..size.height() as usize);
+    if lanes == 1 || !parallel(ops, &mut pixels, lanes) {
+        paint(ops, &mut pixels, 0..size.height() as usize);
     }
     Some(pixels)
 }
@@ -49,9 +55,22 @@ struct Command<'a> {
     transform: Transform,
     rows: Range<usize>,
 }
+impl<'a> Command<'a> {
+    fn glyph(path: &'a Path, color: usvg::Color, transform: Transform) -> Option<Self> {
+        let bounds = path.bounds().transform(transform)?;
+        // A plain fill needs only one extra row for antialiasing.
+        Some(Self {
+            shape: Shape::Glyph(path, color),
+            transform,
+            rows: (bounds.top() - 1.) as usize..(bounds.bottom() + 1.).ceil() as usize,
+        })
+    }
+}
+
 enum Shape<'a> {
     Glyph(&'a Path, usvg::Color),
     Artwork(&'a Node),
+    Element(placed::Element),
 }
 
 fn paint(ops: &[Command<'_>], pix: &mut Pixmap, rows: Range<usize>) {
@@ -70,6 +89,7 @@ fn paint(ops: &[Command<'_>], pix: &mut Pixmap, rows: Range<usize>) {
                     canvas.fill_path(path, &paint, FillRule::Winding, op.transform, None);
                 }
             }
+            Shape::Element(ref e) => e.paint(op.transform, &mut canvas),
             Shape::Artwork(node) => {
                 if vector::draw(node, op.transform, &mut canvas).is_none() {
                     resvg::render_node(node, op.transform, &mut canvas);
@@ -104,7 +124,7 @@ fn band_edges(ops: &[Command<'_>], height: usize, lanes: usize) -> Vec<usize> {
         // in glyphs. We never need to walk the artwork tree to schedule it.
         let cost = match op.shape {
             Shape::Glyph(..) => 1,
-            Shape::Artwork(_) => end - start,
+            Shape::Artwork(_) | Shape::Element(_) => end - start,
         };
         work[start + 1].started += cost;
         work[end].finished += cost;

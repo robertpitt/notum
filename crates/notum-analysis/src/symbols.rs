@@ -58,25 +58,17 @@ pub(super) fn bib(
 }
 
 pub(super) fn csv(out: &mut Vec<Symbol>, file: FileId, text: &str, owner: &str) {
-    let mut reader = csv::ReaderBuilder::new()
-        .trim(csv::Trim::Headers)
-        .from_reader(text.as_bytes());
-    let Ok(fields) = reader.headers() else { return };
-    let mut at = 0;
-    for field in fields {
-        let escaped = field.replace('"', "\"\"");
-        let Some(i) = text[at..].find(&escaped) else {
-            break;
-        };
-        let start = at + i;
-        at = start + escaped.len();
+    for field in notum_csv::Fields::csv(text) {
         out.push(symbol(
             Column,
-            field,
-            file.span(start..at),
+            &field.text,
+            file.span(field.span),
             Some(owner),
             None,
         ));
+        if field.end_record {
+            break;
+        }
     }
 }
 
@@ -458,6 +450,30 @@ pub(super) fn link_math(a: &mut Analysis) {
                 reference.target = Some(def.span.clone());
                 a.references.push(reference);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod csv_tests {
+    use super::*;
+
+    #[test]
+    fn column_symbols_use_original_header_spelling_only() {
+        let text = "\u{feff}\r\n\" café, á \",\"k\"\"g\", raw\"quote\nOther,1,2\n";
+        let mut symbols = Vec::new();
+        csv(&mut symbols, FileId(3), text, "values");
+        assert_eq!(symbols.len(), 3);
+        for (symbol, (name, source)) in symbols.iter().zip([
+            ("café, á", "café, á"),
+            ("k\"g", "k\"\"g"),
+            ("raw\"quote", "raw\"quote"),
+        ]) {
+            assert_eq!(symbol.kind, Column);
+            assert_eq!(symbol.name, name);
+            assert_eq!(symbol.owner.as_deref(), Some("values"));
+            assert_eq!(symbol.span.file, FileId(3));
+            assert_eq!(&text[symbol.span.range.clone()], source);
         }
     }
 }

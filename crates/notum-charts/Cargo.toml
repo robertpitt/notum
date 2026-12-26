@@ -11,4 +11,8 @@ notum-graphics = { path = "../notum-graphics" }
 plotters = { version = "0.3.7", default-features = false, features = ["line_series", "area_series"] }
 plotters-backend = "0.3.7"
 kurbo = "0.13"
-csv = "1.3"
+notum-csv.workspace = true
+
+[[bench]]
+name = "rows"
+harness = false
