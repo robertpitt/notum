@@ -6,6 +6,15 @@ use std::{collections::BTreeMap, ops::Range, rc::Rc};
 
 pub(super) type Fields = BTreeMap<String, String>;
 
+// A preset replaces the whole custom sheet. Keep orientation and margins,
+// and let the parser reject dimensions written alongside the preset itself.
+fn replace_custom_sheet(defaults: &mut BTreeMap<&str, &str>, paper: Option<&str>) {
+    if paper.is_some_and(|name| name != "custom") && defaults.get("paper") == Some(&"custom") {
+        defaults.remove("width");
+        defaults.remove("height");
+    }
+}
+
 #[derive(Clone)]
 struct Rule {
     target: String,
@@ -224,6 +233,13 @@ impl Styles {
                 .ok_or_else(|| fail(format!("unknown or non-style property {k} for @{target}")))?;
             arg.validate(v)
                 .map_err(|e| fail(format!("{name}.{k} {e}")))?;
+            if k == "paper" && v != "custom" && rule.fields.get(k).is_some_and(|s| s == "custom") {
+                for axis in ["width", "height"] {
+                    if !seen.contains(axis) {
+                        rule.fields.remove(axis);
+                    }
+                }
+            }
             rule.fields.insert(k.into(), v.into());
         }
         if master && let Some(base) = parent {
@@ -534,8 +550,13 @@ impl Styles {
                 defaults.extend(borrow_fields(nested));
             }
         } else if let Some(base) = theme(role) {
-            // Wrapper paint settings belong to their children.
-            inherit_visual(&mut defaults, base, spec, |k| !wrapper_property(name, k));
+            if page {
+                // The page role can also supply the positional paper size.
+                defaults.extend(borrow_fields(base));
+            } else {
+                // Wrapper paint settings belong to their children.
+                inherit_visual(&mut defaults, base, spec, |k| !wrapper_property(name, k));
+            }
         }
         if paragraph
             && (selection.is_none() || self.implicit)
@@ -586,6 +607,12 @@ impl Styles {
                             format!("style for @{} cannot be used on @{name}", rule.target),
                         ));
                     }
+                    if matches!(name, "page" | "pagebreak") {
+                        replace_custom_sheet(
+                            &mut defaults,
+                            rule.fields.get("paper").map(String::as_str),
+                        );
+                    }
                     if page && rule.target == "page" {
                         self.implicit = rule.implicit;
                         self.default_paragraph = rule.paragraph.clone();
@@ -596,6 +623,10 @@ impl Styles {
         }
         if defaults.is_empty() && selection.is_none() {
             return Ok(None);
+        }
+        if explicit.contains("paper") {
+            // Normalisation puts a named paper argument in the first position.
+            replace_custom_sheet(&mut defaults, rest.first().copied());
         }
         let mut result = rest.join(", ");
         for (k, v) in defaults {

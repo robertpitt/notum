@@ -557,19 +557,13 @@ The drawing comes next in the source. With `float: next`, it moves to the top of
 
 ## Check the tray {#sec:trays}
 
-@paragraph {
-    Start at the left edge. Read each row from the same side as the cook. A runner on the opposite side sees the numbers in reverse.
-}
+Start at the left edge. Read each row from the same side as the cook. A runner on the opposite side sees the numbers in reverse.
 @margin { **Left** }
 @paragraph(style: key) { A late change }
-@paragraph {
-    Seat three wants plain leaves. Ring the number on the ticket, then point to the matching bowl. Read the change back before moving the tray.
-}
+Seat three wants plain leaves. Ring the number on the ticket, then point to the matching bowl. Read the change back before moving the tray.
 @margin { No dill }
 @paragraph(style: key) { Record the time }
-@paragraph {
-    Log both departures. If the runners left separately, mark the later time on the ticket.
-}
+Log both departures. If the runners left separately, mark the later time on the ticket.
 @margin { Log }
 @eyebrow("SOURCE    /    ANCHOR A NOTE")
 ```notum
@@ -2251,9 +2245,7 @@ These bars show the same waits as the [native chart](#fig:grouped). Compare the 
         @eyebrow("CONDITION    /    PAN COUNT")
         @name("Before service")
         @if portions > base {
-            @paragraph {
-                Set out ${ceil(portions / base)} pans. Weigh the rice into separate bowls before heating the stock. Season the first batch, then taste the rest.
-            }
+            Set out ${ceil(portions / base)} pans. Weigh the rice into separate bowls before heating the stock. Season the first batch, then taste the rest.
         } @else {
             One pan is enough. Keep a little stock back for the finish.
         }
@@ -2323,9 +2315,7 @@ These bars show the same waits as the [native chart](#fig:grouped). Compare the 
 }
 
 @chapter(id: ch:supper) { Service board }
-@paragraph {
-    Follow the arrows from dispatch to the table. The hot and cold stations work in parallel. The check can send a plate back to the pass. Compare the times in [the worked calculation](#sec:dispatch).
-}
+Follow the arrows from dispatch to the table. The hot and cold stations work in parallel. The check can send a plate back to the pass. Compare the times in [the worked calculation](#sec:dispatch).
 @graph(direction: right, caption: "The two stations feed the same pass. A failed check sends a plate back.") {
     @node(dispatch, label: "Dispatch")
     @node(grill, label: "Hot station")

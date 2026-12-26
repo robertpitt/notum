@@ -134,3 +134,11 @@ pub fn visual_field(name: &str) -> Option<&'static ArgumentSpec> {
 pub fn is_visual_property(name: &str) -> bool {
     visual_field(name).is_some()
 }
+
+impl ArgumentSpec {
+    /// Theme roles accept named visual defaults and the page's paper size.
+    /// Paper stays out of general-purpose visual styles and `@with`.
+    pub fn is_theme_property(&self) -> bool {
+        self.name == "paper" || (self.position.is_none() && is_visual_property(self.name))
+    }
+}

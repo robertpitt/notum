@@ -4,7 +4,7 @@ use super::{
     Result,
     language::{ParsedPaper, parse_spanned},
 };
-use std::{borrow::Cow, ops::Range, path::Path};
+use std::{borrow::Cow, ops::Range, path::Path, sync::Arc};
 
 struct Splice {
     start: usize,
@@ -20,17 +20,26 @@ pub struct Project<'a> {
     edits: Vec<Splice>,
 }
 
-/// Optional images retain their caption if the artwork is unavailable.
-/// Explicit @figure commands still require a valid file.
+/// Only an optional image may fall back to its caption. An explicit @figure
+/// always goes through the asset loader, including when the file is absent.
+fn missing(
+    block: &super::language::Block,
+    source: &str,
+    dir: &Path,
+    kind: super::SourceKind,
+) -> bool {
+    block.image.as_ref().is_some_and(|(name, _)| {
+        (kind == super::SourceKind::Markdown
+            || source
+                .get(block.span.clone())
+                .is_some_and(|s| s.starts_with("![")))
+            && !notum_assets::has_project_file(dir, name)
+    })
+}
+
 fn resolve_images(parsed: &mut ParsedPaper, source: &str, dir: &Path, kind: super::SourceKind) {
     for block in &mut parsed.paper.blocks {
-        if let Some((name, _)) = &block.image
-            && (kind == super::SourceKind::Markdown
-                || source
-                    .get(block.span.clone())
-                    .is_some_and(|s| s.starts_with("![")))
-            && !notum_assets::has_project_file(dir, name)
-        {
+        if missing(block, source, dir, kind) {
             block.image = None;
             block.alt = None;
             block.kind = "p".into();
@@ -57,6 +66,44 @@ impl<'a> Project<'a> {
                 edits: vec![],
             },
             parsed,
+        ))
+    }
+
+    pub(super) fn resolve(
+        revision: &'a super::Revision,
+        dir: &Path,
+    ) -> Result<(Self, Arc<ParsedPaper>)> {
+        let source = revision.source();
+        let kind = revision.kind();
+        let root = match revision.parse() {
+            Ok(parsed) => parsed,
+            Err(error)
+                if error.message == super::language::INCLUDE_DIRECTIVE
+                    && kind == super::SourceKind::Notum =>
+            {
+                let (project, parsed) = Self::expand(source, dir, Some(error.clone()))?;
+                return Ok((project, Arc::new(parsed)));
+            }
+            Err(error) => return Err(error.clone().into()),
+        };
+        // Missing artwork changes the logical block. Build an owned fallback
+        // only in that case, keeping the shared AST independent of the directory.
+        if source.contains("![")
+            && root
+                .paper
+                .blocks
+                .iter()
+                .any(|b| missing(b, source, dir, kind))
+        {
+            let (project, parsed) = Self::parse_as(source, dir, kind)?;
+            return Ok((project, Arc::new(parsed)));
+        }
+        Ok((
+            Self {
+                source: Cow::Borrowed(source),
+                edits: vec![],
+            },
+            root.clone(),
         ))
     }
 
@@ -97,6 +144,14 @@ impl<'a> Project<'a> {
     }
 
     pub fn parse(source: &'a str, dir: &Path) -> Result<(Self, ParsedPaper)> {
+        Self::expand(source, dir, None)
+    }
+
+    fn expand(
+        source: &'a str,
+        dir: &Path,
+        mut first_include: Option<super::language::ParseError>,
+    ) -> Result<(Self, ParsedPaper)> {
         let mut project = Self {
             source: Cow::Borrowed(source),
             edits: vec![],
@@ -110,7 +165,10 @@ impl<'a> Project<'a> {
             if work > 256 << 20 {
                 return Err("include expansion work limit exceeded".into());
             }
-            let mut err = match parse_spanned(&project.source) {
+            let mut err = match first_include
+                .take()
+                .map_or_else(|| parse_spanned(&project.source), Err)
+            {
                 Ok(mut parsed) => {
                     resolve_images(&mut parsed, &project.source, dir, super::SourceKind::Notum);
                     if project.has_includes() {

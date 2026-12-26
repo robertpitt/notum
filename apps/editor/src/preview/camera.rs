@@ -6,23 +6,33 @@ fn margin() -> Pixels {
     INSET + BORDER
 }
 
-pub(super) fn height(width: Pixels, aspect: f32) -> Pixels {
-    ((width - INSET * 2.) / aspect - BORDER * 2.).max(px(1.))
+fn sheet_width(width: Pixels, scale: f32) -> Pixels {
+    ((width - INSET * 2.) * scale).max(BORDER * 2. + px(1.))
 }
 
-fn step(width: Pixels, aspect: f32) -> Pixels {
-    margin() + height(width, aspect) + BORDER + GAP
+// Horizontal image bounds inside the centred sheet, excluding its border.
+pub(super) fn horizontal(width: Pixels, scale: f32) -> (Pixels, Pixels) {
+    let inner = sheet_width(width, scale) - BORDER * 2.;
+    ((width - inner) * 0.5, inner)
+}
+
+pub(super) fn height(width: Pixels, page: &Page) -> Pixels {
+    (sheet_width(width, page.scale) / page.aspect - BORDER * 2.).max(px(1.))
+}
+
+fn step(width: Pixels, page: &Page) -> Pixels {
+    margin() + height(width, page) + BORDER + GAP
 }
 
 pub(super) fn normalize(mut top: ListOffset, pages: &[Page], width: Pixels) -> ListOffset {
     top.item_ix = top.item_ix.min(pages.len().saturating_sub(1));
     while top.offset_in_item < px(0.) && top.item_ix > 0 {
         top.item_ix -= 1;
-        top.offset_in_item += step(width, pages[top.item_ix].aspect);
+        top.offset_in_item += step(width, &pages[top.item_ix]);
     }
     top.offset_in_item = top.offset_in_item.max(px(0.));
     while top.item_ix + 1 < pages.len() {
-        let h = step(width, pages[top.item_ix].aspect);
+        let h = step(width, &pages[top.item_ix]);
         if top.offset_in_item < h {
             break;
         }
@@ -47,9 +57,9 @@ fn zoom_offset(
         pages,
         old_width,
     );
-    let aspect = pages[anchor.item_ix].aspect;
-    let y = (anchor.offset_in_item - margin()) / height(old_width, aspect);
-    anchor.offset_in_item = margin() + height(new_width, aspect) * y - focus;
+    let page = &pages[anchor.item_ix];
+    let y = (anchor.offset_in_item - margin()) / height(old_width, page);
+    anchor.offset_in_item = margin() + height(new_width, page) * y - focus;
     normalize(anchor, pages, new_width)
 }
 
@@ -176,15 +186,15 @@ impl Preview {
         let anchor = normalize(
             ListOffset {
                 item_ix: row.page - 1,
-                offset_in_item: margin() + height(width, page.aspect) * y
-                    - self.viewport.size.height / 2.,
+                offset_in_item: margin() + height(width, page) * y - self.viewport.size.height / 2.,
             },
             &self.pages,
             width,
         );
         if self.zoom > 1. {
             let x = (row.x + row.width / 2.) as f32;
-            self.pan = (margin() + (width - margin() * 2.) * x - self.viewport.size.width / 2.)
+            let (left, inner) = horizontal(width, page.scale);
+            self.pan = (left + inner * x - self.viewport.size.width / 2.)
                 .clamp(px(0.), width - self.viewport.size.width);
         }
         self.scroll(anchor.item_ix, anchor.offset_in_item, cx);
@@ -262,8 +272,8 @@ impl Preview {
         let mut heights = Vec::with_capacity(self.pages.len());
         for page in &self.pages {
             starts.push(y);
-            heights.push(f64::from(height(viewport.width, page.aspect)));
-            y += f64::from(step(viewport.width, page.aspect));
+            heights.push(f64::from(height(viewport.width, page)));
+            y += f64::from(step(viewport.width, page));
         }
         Paper {
             starts,
@@ -282,6 +292,8 @@ mod tests {
         [1.0, 2.0, 0.5].map(|aspect| Page {
             svg: Arc::default(),
             aspect,
+            width_pt: 600.,
+            scale: 1.,
         })
     }
 
@@ -293,7 +305,7 @@ mod tests {
         let focus = px(151.);
         let top = ListOffset {
             item_ix: 0,
-            offset_in_item: step(old, 1.) - px(40.),
+            offset_in_item: step(old, &pages[0]) - px(40.),
         };
         let after = zoom_offset(top, &pages, old, new, focus);
         let anchor = normalize(
@@ -305,8 +317,8 @@ mod tests {
             new,
         );
         assert_eq!(anchor.item_ix, 1);
-        let y = (anchor.offset_in_item - margin()) / height(new, 2.);
-        let expected = px(100.) / height(old, 2.);
+        let y = (anchor.offset_in_item - margin()) / height(new, &pages[1]);
+        let expected = px(100.) / height(old, &pages[1]);
         assert!((y - expected).abs() < 0.0001);
     }
 

@@ -426,10 +426,14 @@ fn article(p: &Paper, resources: &notum_layout::Resources) -> Result<String> {
         write!(out, r#"<aside class="sidenote">{}</aside>"#, esc(note))?;
     }
     let mut figure_fonts = None;
+    let mut sheet = p.opening_geometry();
     let mut in_book = false;
     let mut on_art = false;
     let mut list_tags = Vec::new();
     for (index, b) in p.blocks.iter().enumerate() {
+        if let Some(next) = b.page_change.as_ref().and_then(|change| change.geometry) {
+            sheet = next;
+        }
         if b.kind == "pagebreak" || b.bleed.is_some() {
             on_art = b.bleed.is_some();
         }
@@ -686,7 +690,7 @@ fn article(p: &Paper, resources: &notum_layout::Resources) -> Result<String> {
                 write!(
                     out,
                     r#"<figure id="{id}">{}"#,
-                    fonts.html_prepared(b, resources, &alt, p)?
+                    fonts.html_prepared_on(b, resources, &alt, p, sheet)?
                 )?;
                 if b.bleed.is_none() {
                     out.push_str("<figcaption>");

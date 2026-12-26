@@ -270,7 +270,7 @@ impl Tabs {
                     app.compile_delay = old.compile_delay;
                     if app.hover_help != old.hover_help {
                         app.hover_help = old.hover_help;
-                        syntax::set_hover(&app.editor, app.hover_help, cx);
+                        syntax::set_hover(&app.editor, app.hover_help, &app.revisions, cx);
                     }
                     if new {
                         app.mode = old.mode;

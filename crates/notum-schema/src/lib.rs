@@ -4,9 +4,11 @@
 #![forbid(unsafe_code)]
 
 mod catalog;
+mod paper;
 mod structured;
 mod values;
 mod visual;
+pub use paper::{DEFAULT_PAPER, PaperSize, paper_size};
 use std::sync::OnceLock;
 pub use visual::{PALETTE, THEME_ROLES, is_visual_property, theme_role, visual_field};
 

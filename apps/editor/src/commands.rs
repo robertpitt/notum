@@ -158,6 +158,7 @@ const EXPORT: &[(&str, Cmd)] = &[
     ("Export PDF…", Export("pdf")),
     ("Export HTML…", Export("html")),
     ("Export current SVG page…", Export("svg")),
+    ("Export current PNG page…", Export("png")),
 ];
 
 fn insertions() -> impl Iterator<Item = (&'static str, Cmd)> {

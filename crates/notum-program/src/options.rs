@@ -28,7 +28,7 @@ pub fn uses_options(source: &str) -> bool {
         || source.contains("@style(")
         || source.match_indices('(').any(|(i, _)| {
             source[i + 1..].trim_start().starts_with('"')
-                && ["@page", "@list", "@columns"]
+                && ["@page", "@pagebreak", "@list", "@columns"]
                     .iter()
                     .any(|name| source[..i].trim_end().ends_with(name))
         })

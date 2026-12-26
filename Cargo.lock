@@ -4502,6 +4502,7 @@ dependencies = [
  "notum-assets",
  "notum-csv",
  "notum-diagnostics",
+ "notum-document",
  "notum-math-expand",
  "notum-math-syntax",
  "notum-parser",
@@ -4557,6 +4558,7 @@ dependencies = [
  "notum-analysis",
  "notum-assets",
  "notum-diagnostics",
+ "notum-document",
  "notum-fonts",
  "notum-html",
  "notum-math-expand",
@@ -4580,6 +4582,17 @@ name = "notum-diagnostics"
 version = "0.1.0"
 
 [[package]]
+name = "notum-document"
+version = "0.1.0"
+dependencies = [
+ "notum-assets",
+ "notum-diagnostics",
+ "notum-parser",
+ "notum-program",
+ "notum-syntax",
+]
+
+[[package]]
 name = "notum-draw"
 version = "0.1.0"
 dependencies = [
@@ -4601,6 +4614,7 @@ dependencies = [
  "notum-analysis",
  "notum-assets",
  "notum-diagnostics",
+ "notum-document",
  "notum-fonts",
  "notum-html",
  "notum-ide",
@@ -4814,6 +4828,7 @@ version = "0.1.0"
 name = "notum-session"
 version = "0.1.0"
 dependencies = [
+ "notum-document",
  "notum-layout",
  "notum-svg",
 ]
@@ -4825,10 +4840,10 @@ dependencies = [
  "flate2",
  "notum-assets",
  "notum-base64",
+ "notum-document",
  "notum-fonts",
  "notum-layout",
  "notum-page",
- "notum-parser",
  "png",
  "resvg",
  "svgtypes",

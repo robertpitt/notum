@@ -11,11 +11,11 @@ default = ["raster-images"]
 raster-images = ["resvg/raster-images"]
 
 [dependencies]
+notum-document.workspace = true
 flate2 = "1"
 notum-assets.workspace = true
 notum-layout.workspace = true
 notum-page.workspace = true
-notum-parser.workspace = true
 png.workspace = true
 resvg.workspace = true
 svgtypes = "0.16"

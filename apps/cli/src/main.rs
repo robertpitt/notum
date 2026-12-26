@@ -243,7 +243,7 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
     }
     let src = notum_assets::source(&input).map_err(compile_err)?;
     let base = input.parent().unwrap_or(Path::new("."));
-    let (_, parsed) = notum_svg::Project::parse_as(
+    let (_, parsed) = notum_document::Project::parse_as(
         &src,
         base,
         notum_svg::SourceKind::for_path(&input).unwrap_or_default(),
@@ -266,13 +266,10 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
             publish::generation(&out, replace, |files| files.add(&name, article.as_bytes()))
         };
     }
-    let (paper, _) = prepared.article();
-    let png_limit = formats
-        .contains("png")
-        .then(|| png_workers(paper.width_mm, paper.height_mm));
+    let png = formats.contains("png");
     let pdf = formats.contains("pdf");
     let svg = formats.contains("svg");
-    let target = match (pdf || png_limit.is_some(), svg) {
+    let target = match (pdf || png, svg) {
         (true, false) => Output::Print,
         (true, true) => Output::SvgAndPrint,
         (false, _) if cmd == "preview" => Output::PrintPage(page),
@@ -304,9 +301,18 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
                     &notum_pdf::export_placed(&report.pages, &faces).map_err(compile_err)?,
                 )?;
             }
-            if svg || png_limit.is_some() {
-                let png = png_limit
-                    .map(|limit| Raster::new(&report).map(|r| (r, limit)))
+            if svg || png {
+                let png = png
+                    .then(|| {
+                        // The largest actual canvas can be a later sheet or a spread.
+                        let limit = report
+                            .pages
+                            .iter()
+                            .map(|p| png_workers(p.width, p.height))
+                            .min()
+                            .unwrap_or(1);
+                        Raster::new(&report).map(|r| (r, limit))
+                    })
                     .transpose()?;
                 write_pages(&pages, files, stem, png)?;
             }
@@ -318,9 +324,9 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
 
 // The default SVG viewport uses 96 pixels per inch. Budget 32 MiB for
 // concurrent RGBA canvases. Parsed trees and encoder buffers are additional.
-fn png_workers(width_mm: f64, height_mm: f64) -> usize {
-    let pixels = |mm: f64| (mm * 96. / 25.4).ceil() as usize;
-    let area = pixels(width_mm) * pixels(height_mm);
+fn png_workers(width_pt: f64, height_pt: f64) -> usize {
+    let pixels = |pt: f64| (pt * 96. / 72.).ceil() as usize;
+    let area = pixels(width_pt) * pixels(height_pt);
     ((8 << 20) / area.max(1)).clamp(1, 8)
 }
 
@@ -385,10 +391,12 @@ mod tests {
 
     #[test]
     fn parallel_pngs_fit_the_canvas_budget() {
-        assert_eq!(png_workers(215.9, 279.4), 8);
-        assert_eq!(png_workers(210., 297.), 8);
-        assert_eq!(png_workers(297., 420.), 4);
-        assert_eq!(png_workers(500., 500.), 2);
-        assert_eq!(png_workers(25., 25.), 8);
+        let mm = |w, h| png_workers(w * 72. / 25.4, h * 72. / 25.4);
+        assert_eq!(mm(215.9, 279.4), 8);
+        assert_eq!(mm(210., 297.), 8);
+        assert_eq!(mm(297., 420.), 4);
+        assert_eq!(mm(500., 500.), 2);
+        assert_eq!(mm(25., 25.), 8);
+        assert_eq!(mm(1030., 1456.), 1);
     }
 }

@@ -75,6 +75,8 @@ struct Workspace {
     analysis_job: Option<Task<()>>,
     problem_index: Option<usize>,
     pages: Vec<Arc<String>>,
+    parsed: Option<Arc<notum_document::ParsedPaper>>,
+    revisions: document::Revisions,
     recent: Vec<PathBuf>,
     exporting: bool,
     font_size: f32,
@@ -113,6 +115,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let revisions = document::Revisions::default();
+        revisions.set_kind(
+            notum_svg::SourceKind::for_path(path.as_deref().unwrap_or(Path::new(&untitled)))
+                .unwrap_or_default(),
+        );
         let editor = cx.new(|cx| {
             let mut state = EditorState::new(window, cx)
                 .language("notum")
@@ -122,7 +129,7 @@ impl Workspace {
                 .searchable(true)
                 .replaceable(true)
                 .default_value(text.clone());
-            syntax::configure(&mut state, cx);
+            syntax::configure(&mut state, revisions.clone(), cx);
             state
         });
         let source_highlight = editor.update(cx, |editor, cx| {
@@ -130,7 +137,7 @@ impl Workspace {
         });
         let preferences = preferences::current(cx);
         if !preferences.hover_help {
-            syntax::set_hover(&editor, false, cx);
+            syntax::set_hover(&editor, false, &revisions, cx);
         }
         let preview = cx.new(|cx| {
             let mut preview = Preview::new(cx);
@@ -151,7 +158,7 @@ impl Workspace {
             },
         );
         let sync = sync::ScrollSync::new(&editor, &preview, window, cx);
-        let snippets = snippets::Snippets::new(&editor, window, cx);
+        let snippets = snippets::Snippets::new(&editor, revisions.clone(), window, cx);
         let mut last = 0;
         let cursor = cx.observe(&editor, move |_: &mut Self, state, cx| {
             let at = state.read(cx).cursor();
@@ -167,7 +174,7 @@ impl Workspace {
                 this.snap_preview(hit, window, cx);
             },
         );
-        let (submit, receive) = document::worker();
+        let (submit, receive) = document::worker(revisions.clone());
         let change = cx.subscribe_in(
             &editor,
             window,
@@ -234,14 +241,16 @@ impl Workspace {
                                 );
                                 this.last_build_ms = doc.elapsed_ms;
                                 this.pages = doc.pages.iter().map(|p| p.svg.clone()).collect();
+                                this.parsed = Some(doc.parsed.clone());
                                 this.headings = doc.headings;
                                 this.sync.replace(doc.markers);
                                 this.rows = doc.rows;
                                 this.mapped_revision = Some(build.revision);
                                 this.show_preview(doc.pages, cx);
                                 #[cfg(target_os = "macos")]
-                                this.preview
-                                    .update(cx, |view, cx| view.set_article(doc.html, cx));
+                                this.preview.update(cx, |view, cx| {
+                                    view.set_article((doc.parsed, doc.base), cx)
+                                });
                             }
                             Err(message) => {
                                 this.status = "Preview paused".into();
@@ -286,6 +295,8 @@ impl Workspace {
             problem_index: None,
             analysis_job: None,
             pages: vec![],
+            parsed: None,
+            revisions,
             recent: preferences::recent(cx),
             exporting: false,
             font_size: preferences.font_size,
@@ -367,6 +378,7 @@ impl Workspace {
             .unwrap_or(Path::new("."))
             .to_owned();
         let kind = notum_svg::SourceKind::for_path(self.source_path()).unwrap_or_default();
+        self.revisions.set_kind(kind);
         self.snippets.set_base(base.clone(), kind);
         self.analyze(text.clone(), base.clone(), kind, cx);
         // The compiler rejects a manuscript without content. That is where

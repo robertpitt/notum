@@ -64,10 +64,11 @@ pub(super) struct Snippets {
 impl Snippets {
     pub(super) fn new(
         editor: &Entity<EditorState>,
+        revisions: crate::document::Revisions,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
-        let completions = Rc::new(Completions::default());
+        let completions = Rc::new(Completions::new(revisions));
         editor.update(cx, |state, _| {
             state.lsp_mut().completion_provider = Some(completions.clone());
         });

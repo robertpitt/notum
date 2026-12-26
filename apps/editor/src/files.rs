@@ -195,7 +195,9 @@ impl Workspace {
             .to_owned();
         let name = Path::new(&self.name()).with_extension(ext);
         let pick = cx.prompt_for_new_path(&base, name.to_str());
-        let text = self.editor.read(cx).text().clone();
+        let Some(parsed) = self.parsed.clone() else {
+            return;
+        };
         let pages = self.pages.clone();
         let index = self.preview.read(cx).current_page().min(pages.len() - 1);
         self.exporting = true;
@@ -204,7 +206,7 @@ impl Workspace {
             let result = match pick.await {
                 Ok(Ok(Some(dest))) => {
                     cx.background_spawn(async move {
-                        export_snapshot(dest, path, ext, text, base, pages, index)
+                        export_snapshot(dest, path, ext, parsed, base, pages, index)
                             .map(|_| true)
                             .map_err(|e| e.to_string())
                     })
@@ -231,7 +233,7 @@ fn export_snapshot(
     mut dest: PathBuf,
     path: Option<PathBuf>,
     ext: &str,
-    text: Rope,
+    paper: Arc<notum_document::ParsedPaper>,
     base: PathBuf,
     pages: Vec<Arc<String>>,
     index: usize,
@@ -254,6 +256,7 @@ fn export_snapshot(
     }
     match ext {
         "svg" => fs::write(dest, pages[index].as_bytes())?,
+        "png" => fs::write(dest, notum_svg::Document { pages }.preview(index + 1)?)?,
         "pdf" => fs::write(
             dest,
             notum_pdf::export_svg(
@@ -262,11 +265,6 @@ fn export_snapshot(
             )?,
         )?,
         "html" => {
-            let kind = path
-                .as_deref()
-                .and_then(notum_svg::SourceKind::for_path)
-                .unwrap_or_default();
-            let (_, paper) = notum_svg::Project::parse_as(&text.to_string(), &base, kind)?;
             fs::write(dest, notum_html::export(&paper, &base)?)?;
         }
         _ => return Err("Unknown export format".into()),
@@ -357,7 +355,10 @@ mod tests {
             out.clone(),
             Some("untitled.md".into()),
             "html",
-            text,
+            notum_document::Revision::new(text.to_string(), notum_svg::SourceKind::Markdown)
+                .resolve(&root)
+                .unwrap()
+                .1,
             root,
             vec![],
             0,
@@ -370,25 +371,28 @@ mod tests {
     }
 
     #[test]
-    fn exports_selected_svg_full_pdf_and_logical_html() {
-        let source = "First sheet.\n@pagebreak\nSecond sheet.";
+    fn exports_selected_svg_and_png_full_pdf_and_logical_html() {
+        let source = "First sheet.\n@pagebreak(A3)\nSecond sheet.\n@pagebreak(A4)\nThird sheet.";
         let pages: Vec<_> = notum_svg::Document::from_source(source, Path::new("."))
             .unwrap()
             .pages
             .into_iter()
             .map(Arc::new)
             .collect();
-        assert_eq!(pages.len(), 2);
+        assert_eq!(pages.len(), 3);
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../build");
         fs::create_dir_all(&root).unwrap();
-        for ext in ["svg", "pdf", "html"] {
+        for ext in ["svg", "png", "pdf", "html"] {
             let path = root.join(format!("editor-output-{}.{ext}", std::process::id()));
             assert!(!path.exists());
             export_snapshot(
                 path.clone(),
                 None,
                 ext,
-                Rope::from(source),
+                notum_document::Revision::new(source.into(), notum_svg::SourceKind::Notum)
+                    .parse()
+                    .clone()
+                    .unwrap(),
                 ".".into(),
                 pages.clone(),
                 1,
@@ -398,6 +402,11 @@ mod tests {
             fs::remove_file(path).unwrap();
             match ext {
                 "svg" => assert_eq!(output, pages[1].as_bytes()),
+                "png" => {
+                    assert!(output.starts_with(b"\x89PNG\r\n\x1a\n"));
+                    assert_eq!(&output[16..20], &1123_u32.to_be_bytes());
+                    assert_eq!(&output[20..24], &1587_u32.to_be_bytes());
+                }
                 "pdf" => {
                     assert!(output.starts_with(b"%PDF-"));
                     #[cfg(target_os = "macos")]

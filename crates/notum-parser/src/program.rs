@@ -88,16 +88,11 @@ pub(super) fn parse(
     revision: Option<&Revision<'_>>,
 ) -> Result<ParsedPaper, ParseError> {
     if source.len() > MAX_SOURCE || !uses_program(source) {
-        // Recovered delimiters are useful to the editor but never authorize a build.
-        let commands = revision
-            .map(Revision::tree)
-            .filter(|tree| tree.diagnostics.is_empty())
-            .map_or(&[][..], |tree| tree.commands.as_slice());
-        return lower(source, commands);
+        return lower(source);
     }
     let expanded = expand(source, revision)?;
     let map = |r: &mut std::ops::Range<usize>| *r = expanded.original_span(r.clone());
-    let mut parsed = lower(&expanded.text, &[]).map_err(|e| {
+    let mut parsed = lower(&expanded.text).map_err(|e| {
         let msg = if e.message == INCLUDE_DIRECTIVE {
             "cannot generate @include".to_owned()
         } else {
@@ -135,7 +130,7 @@ pub(super) fn parse(
 fn expand(
     source: &str,
     revision: Option<&Revision<'_>>,
-) -> Result<notum_program::Expansion, ParseError> {
+) -> Result<std::sync::Arc<notum_program::Expansion>, ParseError> {
     let includes = source.contains("@include");
     let local = (includes && revision.is_none())
         .then(|| Revision::parse(notum_diagnostics::FileId(0), source));
@@ -155,6 +150,9 @@ fn expand(
         }
     }
     revision
-        .map_or_else(|| notum_program::expand(source), Revision::expand)
+        .map_or_else(
+            || notum_program::expand(source).map(std::sync::Arc::new),
+            Revision::shared_expansion,
+        )
         .map_err(|e| ParseError::at(source, e.span, e.message))
 }

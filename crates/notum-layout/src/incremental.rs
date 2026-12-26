@@ -5,6 +5,8 @@ use notum_fonts::ShapeCache;
 use notum_page::Page;
 use std::{path::Path, sync::Arc};
 
+const MAX_PAGE_PAYLOAD: usize = 64 << 20;
+
 #[derive(PartialEq)]
 struct Key {
     theme: super::Theme,
@@ -80,16 +82,28 @@ impl Key {
 }
 
 /// Inputs for the preceding successful revision. Share immutable row SVG
-/// with the line cache and keep at most 32 MiB of page input payload.
+/// with the line cache and keep at most 64 MiB of page input payload.
 #[derive(Default)]
 pub struct PageCache(Vec<Key>);
 
 impl PageCache {
+    /// Keep a contiguous prefix of pages. Charge shared SVG in full so the
+    /// budget still holds when a row drops out of the paragraph cache.
+    fn record(&mut self, key: Key, prior: &Self, remaining: &mut usize) -> bool {
+        let Some(left) = remaining.checked_sub(key.payload()) else {
+            return false;
+        };
+        *remaining = left;
+        let hit = prior.0.get(self.0.len()) == Some(&key);
+        self.0.push(key);
+        hit
+    }
+
     /// Each None means keep the preceding SVG at this index. Apply the
     /// returned changes only on success and discard any trailing old pages.
     pub fn typeset(
         &mut self,
-        paper: Paper,
+        paper: impl std::borrow::Borrow<Paper>,
         assets: &Path,
         faces: &Path,
         shapes: &mut ShapeCache,
@@ -102,31 +116,59 @@ impl PageCache {
             mapping,
             ..Default::default()
         };
-        let mut next = Vec::new();
-        let mut remaining = 32usize << 20;
+        let mut next = Self::default();
+        let mut remaining = MAX_PAGE_PAYLOAD;
+        let paper = paper.borrow();
         let theme = super::Theme::from_template(&paper.template);
         let changes = compose_pages(
-            super::Prepared::new(paper, assets)?,
+            (paper, &super::Resources::load(paper, assets)?),
             faces,
             options,
             |page, fonts, starts, rows| {
                 let index = page.number - 1;
                 let write = || notum_svg_write::write(&page, fonts.paths(), starts).map(Some);
                 // Once over budget, emit the rest of the document normally.
-                let Some(font_id) = fonts.fingerprint().filter(|_| index == next.len()) else {
+                let Some(font_id) = fonts.fingerprint().filter(|_| index == next.0.len()) else {
                     return write();
                 };
                 let key = Key::new(theme, font_id, &page, rows)?;
-                let Some(left) = remaining.checked_sub(key.payload()) else {
-                    return write();
-                };
-                remaining = left;
-                let hit = self.0.get(index) == Some(&key);
-                next.push(key);
-                if hit { Ok(None) } else { write() }
+                if next.record(key, self, &mut remaining) {
+                    Ok(None)
+                } else {
+                    write()
+                }
             },
         )?;
-        self.0 = next;
+        *self = next;
         Ok(changes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_rows_can_fill_but_never_exceed_the_page_budget() {
+        // Each key accounts for 1 MiB without allocating 64 MiB in the test.
+        let row: Arc<str> = "x".repeat((64 << 10) - size_of::<Arc<str>>()).into();
+        let page = || Key {
+            theme: Default::default(),
+            fonts: [0; 32],
+            inputs: Vec::new(),
+            fragments: vec![row.clone(); 16],
+        };
+        let mut prior = PageCache::default();
+        for pass in 0..2 {
+            let mut next = PageCache::default();
+            let mut remaining = MAX_PAGE_PAYLOAD;
+            for _ in 0..64 {
+                assert_eq!(next.record(page(), &prior, &mut remaining), pass == 1);
+            }
+            assert_eq!(remaining, 0);
+            assert!(!next.record(page(), &prior, &mut remaining));
+            assert_eq!(next.0.len(), 64);
+            prior = next;
+        }
     }
 }

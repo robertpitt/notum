@@ -267,7 +267,7 @@ impl Workspace {
                     |this, value: &bool, _, cx| {
                         this.hover_help = *value;
                         preferences::change(cx, |p| p.hover_help = *value);
-                        syntax::set_hover(&this.editor, *value, cx);
+                        syntax::set_hover(&this.editor, *value, &this.revisions, cx);
                         cx.notify();
                     },
                 )),

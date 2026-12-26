@@ -17,6 +17,54 @@ fn compare(session: &mut Session, text: &str) -> Result<Update> {
 }
 
 #[test]
+fn size_and_orientation_edits_and_undo_match_clean_pages() -> Result<()> {
+    let mut session = Session::with_source_map();
+    let source = |paper: &str| format!("@page({paper})\n{BODY}\n@pagebreak\n{BODY}");
+    for paper in ["A4", "Letter", "Letter, orientation: landscape", "A4"] {
+        let text = source(paper);
+        let update = compare(&mut session, &text)?;
+        assert_eq!(update.generated_pages, 2);
+        let preview = session.preview(1)?.to_owned();
+        let locations = session.locations().to_vec();
+        assert!(session.update(&source("A11"), Path::new(".")).is_err());
+        assert_eq!(session.preview(1)?, preview);
+        assert_eq!(session.locations(), locations);
+    }
+    // Reuse depends on resolved geometry, including margins, rather than spelling.
+    let equivalent = source("custom, width: 210mm, height: 297mm");
+    assert_eq!(compare(&mut session, &equivalent)?.reused_pages, 2);
+    Ok(())
+}
+
+#[test]
+fn changing_one_sheet_preserves_its_neighbours_and_undo_restores_the_preview() -> Result<()> {
+    let mut session = Session::with_source_map();
+    let original =
+        "@page(A4)\nOne.\n@pagebreak(A3)\nTwo.\n@pagebreak(A4)\nThree.\n@pagebreak\nFour.";
+    compare(&mut session, original)?;
+    let preview = session.preview(2)?.to_owned();
+    let locations = session.locations().to_vec();
+    let changed = original.replace("A3", "Letter, orientation: landscape");
+    for source in [changed.as_str(), original] {
+        let update = compare(&mut session, source)?;
+        assert_eq!((update.generated_pages, update.reused_pages), (1, 3));
+        assert!(!session.page_unchanged(1));
+        let mut clean = Session::with_source_map();
+        clean.update(source, Path::new("."))?;
+        assert_eq!(session.locations(), clean.locations());
+        assert_eq!(session.preview(2)?, clean.preview(2)?);
+    }
+    assert!(
+        session
+            .update(&original.replace("A3", "A11"), Path::new("."))
+            .is_err()
+    );
+    assert_eq!(session.locations(), locations);
+    assert_eq!(session.preview(2)?, preview);
+    Ok(())
+}
+
+#[test]
 fn shifting_ids_and_column_regions_still_match_clean_rendering() -> Result<()> {
     let mut session = Session::default();
     let old = format!("@columns(2) {{\n{BODY}\n\n{BODY}\n}}");

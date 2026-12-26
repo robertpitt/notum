@@ -228,12 +228,9 @@ impl Plan {
         self.tracks.advance();
     }
 
-    pub(super) fn lines<'a>(&'a self, b: &'a Block) -> Option<(&'a Tracks, &'a Block)> {
-        (b.kind == "p"
-            && b.container.is_none()
-            && !b.span_all
-            && self.tracks.layout.widths.is_some())
-        .then_some((&self.tracks, b))
+    pub(super) fn lines<'a>(&'a self, b: &'a Block, span: bool) -> Option<(&'a Tracks, &'a Block)> {
+        (b.kind == "p" && b.container.is_none() && !span && self.tracks.layout.widths.is_some())
+            .then_some((&self.tracks, b))
     }
 
     /// Reserve a future track without advancing the prose cursor. A span

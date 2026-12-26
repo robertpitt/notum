@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+notum-document.workspace = true
 notum-layout.workspace = true
 notum-svg = { path = "../notum-svg" }
 

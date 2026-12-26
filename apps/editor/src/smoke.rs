@@ -7,7 +7,7 @@ const PREVIEW_EDITS: usize = 20;
 
 /// Exercise the installed editor and its font resources without a window server.
 pub(super) fn headless() -> notum_svg::Result<()> {
-    let (jobs, results) = document::worker();
+    let (jobs, results) = document::worker(Default::default());
     let compile = |id, text: &str| -> notum_svg::Result<_> {
         jobs.send_blocking(Revision {
             id,
@@ -86,6 +86,11 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
     };
     let tabs = cx.update(|cx| workspace.read(cx).tabs.upgrade().unwrap());
     let mut single_top = px(0.);
+    let mut first_sheet = Size::<Pixels>::default();
+    let mut sheet_formats = preview::Format::ALL
+        .into_iter()
+        .filter(|f| *f != preview::Format::Html);
+    let mut sheet_index = 0;
     let explorer_point = |cx: &mut AsyncApp, name: &str| {
         cx.update(|cx| tabs.read(cx).current().read(cx).explorer_point(name))
     };
@@ -954,9 +959,54 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                     assert_eq!(workspace.read(cx).mode, Mode::Split);
                     assert!(workspace.read(cx).minimap.is_none());
                 });
+                edit(
+                    cx,
+                    0..EXAMPLE.encode_utf16().count(),
+                    "@page(A4)\nOne.\n@pagebreak(A3)\nTwo.\n@pagebreak(A4)\nThree.\n@pagebreak\nFour.",
+                );
+            }
+            33 if cx.update(|cx| {
+                let app = workspace.read(cx);
+                app.pages.len() == 4 && app.mapped_revision == Some(app.revision)
+            }) =>
+            {
+                cx.update(|cx| {
+                    workspace.read(cx).preview.clone().update(cx, |view, cx| {
+                        view.set_format(sheet_formats.next().unwrap(), cx);
+                        view.set_zoom(1., cx);
+                        view.jump(0, cx);
+                    })
+                });
+            }
+            34 => {
+                let view = cx.update(|cx| workspace.read(cx).preview.clone());
+                let Some(sheet) = cx.update(|cx| view.read(cx).measured_sheet(sheet_index)) else {
+                    continue;
+                };
+                if sheet_index == 0 {
+                    first_sheet = sheet;
+                }
+                let ratio = if sheet_index == 1 { 297. / 210. } else { 1. };
+                assert!((sheet.width / first_sheet.width - ratio).abs() < 0.01);
+                assert!((sheet.height / first_sheet.height - ratio).abs() < 0.01);
+                if sheet_index < 3 {
+                    sheet_index += 1;
+                    cx.update(|cx| view.update(cx, |view, cx| view.jump(sheet_index, cx)));
+                    continue;
+                }
+                if let Some(format) = sheet_formats.next() {
+                    sheet_index = 0;
+                    cx.update(|cx| {
+                        view.update(cx, |view, cx| {
+                            view.jump(0, cx);
+                            view.set_format(format, cx);
+                        })
+                    });
+                    continue;
+                }
                 run(cx, Cmd::New(tabs::MARKDOWN));
             }
-            33 => {
+            35 => {
                 let md = cx.update(|cx| tabs.read(cx).current().clone());
                 assert_ne!(md, workspace);
                 handle.update(cx, |_, window, cx| {
@@ -969,7 +1019,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                     });
                 }).unwrap();
             }
-            34 if cx.update(|cx| {
+            36 if cx.update(|cx| {
                 let doc = tabs.read(cx).current().read(cx);
                 doc.revision > 0
                     && doc.mapped_revision == Some(doc.revision)
@@ -978,7 +1028,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
             }) =>
             {
                 println!(
-                    "GPUI smoke passed: new Markdown image preview, rendered Write minimap navigation, sidebar shortcut, bold, settings back row, Explorer clicks, three tabs in one window, selection, duplicate open, inactive close, single-tab layout, shortcut conflict, remap, clear, reset, level-fold clicks, comment and undo, palette, settings, scroll link, replace, snippet tab stops, undo, preview modes, quick fix, {status}, folds, error recovery and two-way clicks verified"
+                    "GPUI smoke passed: mixed A4/A3/A4/A4 sheets, new Markdown image preview, rendered Write minimap navigation, sidebar shortcut, bold, settings back row, Explorer clicks, three tabs in one window, selection, duplicate open, inactive close, single-tab layout, shortcut conflict, remap, clear, reset, level-fold clicks, comment and undo, palette, settings, scroll link, replace, snippet tab stops, undo, preview modes, quick fix, {status}, folds, error recovery and two-way clicks verified"
                 );
                 break;
             }

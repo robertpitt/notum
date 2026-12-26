@@ -177,6 +177,36 @@ fn test_lookup_matches_enumeration_across_contexts() {
 }
 
 #[test]
+fn paper_choices_and_dimensions_match_the_specification() {
+    let paper = command("page").unwrap().option("paper").unwrap();
+    let mut documented = BTreeSet::from(["custom".to_owned()]);
+    let mut check = |name: String, dimensions: &str| {
+        let size = notum_schema::paper_size(&name).unwrap_or_else(|| panic!("missing {name}"));
+        assert_eq!(
+            format!("{} × {}", size.width_mm, size.height_mm),
+            dimensions,
+            "{name}"
+        );
+        assert!(documented.insert(name));
+    };
+    for [number, a, b, c, jis] in rows("paperSizes") {
+        for (prefix, dimensions) in [("A", a), ("B", b), ("C", c), ("JIS-B", jis)] {
+            check(format!("{prefix}{number}"), dimensions);
+        }
+    }
+    for [name, dimensions, _] in rows("otherSizes") {
+        check(name.to_owned(), dimensions);
+    }
+    assert_eq!(documented.len(), paper.choices().len());
+    for &choice in paper.choices() {
+        assert!(
+            documented.remove(choice),
+            "unexpected or duplicate {choice}"
+        );
+    }
+}
+
+#[test]
 fn simple_values_keep_source_spelling_and_bounds() {
     for (name, option, valid, invalid) in [
         ("page", "width", "25mm", "24mm"),
@@ -237,6 +267,8 @@ fn field(arg: &notum_schema::ArgumentSpec) -> String {
     use ValueType::*;
     let kind = match arg.kind {
         Enum(["true", "false", "on", "off"]) => "Switch".into(),
+        // The paper tables above check every member of this named domain.
+        Enum(_) if arg.name == "paper" => "PaperSize".into(),
         Enum(items) => items.join("|"),
         Integer(a, b) => format!("Integer[{a}..{b}]"),
         Points(a, b) => format!("pt[{a}..{b}]"),

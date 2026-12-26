@@ -34,6 +34,39 @@ fn fold_is_self_contained_and_both_pdf_paths_agree() -> Result<()> {
 }
 
 #[test]
+fn a_spread_uses_the_new_sheet_and_a_plain_break_restores_its_width() -> Result<()> {
+    let source = r#"@page(A3)
+Opening.
+@pagebreak(A5)
+@draw(bleed: spread, alt: "Two A5 sheets") {
+    @canvas(width: 296, height: 210)
+    @rect((0,0), (296,210), fill: blue, color: none)
+}
+@pagebreak
+Closing."#;
+    let base = Path::new(".");
+    let parsed = parse_spanned(source)?;
+    let html = notum_html::export(&parsed, base)?;
+    let (doc, report) = Document::for_output(parsed, base, true)?;
+    assert_eq!(report.pages.len(), 3);
+    let spread = &report.pages[1];
+    let last = &report.pages[2];
+    assert!((last.width - 148. * 72. / 25.4).abs() < 0.001);
+    assert!((last.height - 210. * 72. / 25.4).abs() < 0.001);
+    assert_eq!(spread.width, 2. * last.width);
+    assert_eq!(spread.height, last.height);
+    assert!(html.contains(&format!(
+        r#"viewBox="0 0 {} {}""#,
+        spread.width, spread.height
+    )));
+    assert!(
+        notum_pdf::export_placed(&report.pages, &font_dir())?
+            == notum_pdf::export(&doc.pages, &font_dir())?
+    );
+    Ok(())
+}
+
+#[test]
 fn facing_pages_reassemble_the_wide_drawing() -> Result<()> {
     // A different aspect ratio exercises the centred crop as well as the shift.
     let art = r#"@draw(bleed: MODE, alt: "Bands") {

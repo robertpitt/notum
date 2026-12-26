@@ -20,6 +20,11 @@ impl Preview {
         let compact = self.viewport.size.width < px(340.);
         let narrow = self.viewport.size.width < px(280.);
         let top = self.current;
+        let dimensions = self
+            .pages
+            .get(top)
+            .filter(|_| self.format != Format::Html)
+            .map(Page::dimensions);
         let count = self.pages.len();
         let start = self.list.logical_scroll_top();
         let at_start = start.item_ix == 0 && start.offset_in_item < px(1.);
@@ -62,6 +67,15 @@ impl Preview {
                     icon("next", IconName::ChevronDown, "Next page")
                         .disabled(top + 1 >= count)
                         .on_click(cx.listener(move |view, _, _, cx| view.jump(top + 1, cx))),
+                )
+                .when_some(
+                    dimensions
+                        .as_ref()
+                        .filter(|_| self.viewport.size.width >= px(474.)),
+                    |dock, label| {
+                        dock.child(divider())
+                            .child(div().px_1().text_color(rgb(0x53546b)).child(label.clone()))
+                    },
                 );
         }
         row = row
@@ -76,7 +90,10 @@ impl Preview {
                     .xsmall()
                     .ghost()
                     .label(zoom)
-                    .tooltip("Fit width")
+                    .tooltip(dimensions.map_or_else(
+                        || "Fit width".to_owned(),
+                        |label| format!("Fit widest page · Current sheet {label}"),
+                    ))
                     .on_click(cx.listener(|view, _, _, cx| view.set_zoom(1., cx))),
             )
             .child(

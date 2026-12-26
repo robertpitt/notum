@@ -101,7 +101,7 @@
 }
 @row {
     @box {
-        @paragraph(style: [tag, milk], space_after: 4pt) { 02     /     PENCIL TEST }
+        @paragraph(style: [tag, milk], space_after: 4pt) { 02 / PENCIL TEST }
         @paragraph(style: [display, milk]) { Follow }
         @paragraph(style: [display, milk], face: italic) { the line }
         @paragraph(style: [copy, milk], space_after: 2pt) { Take a paper strip. Give one end }
@@ -124,7 +124,7 @@
     @box {
         @paragraph(style: [display, milk], face: italic, size: 29pt, leading: 34pt) { back. }
         @paragraph(style: [copy, milk], space_after: 4pt) { Mark a dot at the centre. Draw along the strip. One lap puts your pencil under the dot, on the reverse of the paper. Keep going and you hit the ink. }
-        @paragraph(style: [tag, flame]) { ONE SIDE     /     ONE EDGE }
+        @paragraph(style: [tag, flame]) { ONE SIDE / ONE EDGE }
     }
 }
 
@@ -148,7 +148,7 @@
 }
 @row {
     @box {
-        @paragraph(style: [tag, blueprint], space_after: 3pt) { 04     /     CONSTRUCTION }
+        @paragraph(style: [tag, blueprint], space_after: 3pt) { 04 / CONSTRUCTION }
         @paragraph(style: [display, inked], size: 28pt, leading: 33pt) { At the seam }
         @paragraph(style: [copy, inked], space_after: 87pt) { A half turn, written as a minus sign. }
         @paragraph(style: inked, size: 18pt, leading: 25pt, space_after: 11pt) { $(0,y) \sim (1,-y)$ }
@@ -156,11 +156,11 @@
 }
 @row(gap: 4mm) {
     @box {
-        @paragraph(style: [tag, flame], space_after: 3pt) { 01     /     MATCH }
+        @paragraph(style: [tag, flame], space_after: 3pt) { 01 / MATCH }
         @paragraph(style: [copy, inked]) { Call the ends zero and one. Measure height from the centre. The two red dots become a single point when the arrows meet. }
     }
     @box {
-        @paragraph(style: [tag, flame], space_after: 3pt) { 02     /     REPEAT }
+        @paragraph(style: [tag, flame], space_after: 3pt) { 02 / REPEAT }
         @paragraph(style: [copy, inked]) { Cross the join once and up becomes down. Cross it twice and $-(-y)=y$. Try tracing the edge with a fingertip. }
     }
 }
@@ -206,7 +206,7 @@
 }
 @row {
     @box {
-        @paragraph(style: [tag, milk], space_after: 2pt) { 05     /     EXPERIMENT I }
+        @paragraph(style: [tag, milk], space_after: 2pt) { 05 / EXPERIMENT I }
         @paragraph(style: [display, milk], size: 49pt, leading: 54pt) { Cut }
         @paragraph(style: milk, size: 14pt, face: italic) { down the middle. }
     }
@@ -233,7 +233,7 @@
 }
 @row {
     @box {
-        @paragraph(style: [tag, milk]) { 06     /     THE CENTRE CUT }
+        @paragraph(style: [tag, milk]) { 06 / THE CENTRE CUT }
         @paragraph(style: [display, milk], size: 58pt, leading: 60pt) { One. }
         @paragraph(style: milk, size: 14pt, face: italic, space_after: 89pt) { Still one piece. }
         @paragraph(style: [copy, milk], space_after: 6pt) { Cut along the pencil line until you reach the starting hole. Pull the halves apart. Each leads into the other at the tape. }
@@ -275,7 +275,7 @@
 }
 @row(gap: 0mm) {
     @box {
-        @paragraph(style: [tag, inked]) { 07     /     EXPERIMENT II }
+        @paragraph(style: [tag, inked]) { 07 / EXPERIMENT II }
         @paragraph(style: [display, inked], size: 42pt, leading: 48pt) { Linked. }
         @paragraph(style: inked, size: 12pt, leading: 20pt, space_after: 130pt, face: italic) { Move the cut off centre. }
     }
@@ -302,7 +302,7 @@
 }
 @row {
     @box {
-        @paragraph(style: [tag, milk]) { 08     /     FOLD     /     01 }
+        @paragraph(style: [tag, milk]) { 08 / FOLD / 01 }
         @paragraph(style: milk, face: italic, size: 20pt) { Turn me over. }
     }
 }

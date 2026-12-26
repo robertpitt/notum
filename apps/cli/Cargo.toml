@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 notum-analysis.workspace = true
+notum-document.workspace = true
 notum-diagnostics.workspace = true
 unicode-width = "0.2"
 notum-svg.workspace = true

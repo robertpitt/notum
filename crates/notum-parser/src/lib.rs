@@ -11,9 +11,10 @@
 pub const INCLUDE_DIRECTIVE: &str = "@include requires a project root";
 pub use notum_model::{
     Bleed, Block, CellRun, CitationKey, Cite, ColumnRegion, ColumnWidth, Container, Float, Inline,
-    InlineFormat, InlineKind, ListItem, NodeId, PageChange, Paper, ParsedPaper, Rgb, RunningText,
-    Sources, Table, TableCell, TableRules, TextAlign, TextFace, valid_https,
+    InlineFormat, InlineKind, ListItem, NodeId, PageChange, PageGeometry, Paper, ParsedPaper, Rgb,
+    RunningText, Sources, Table, TableCell, TableRules, TextAlign, TextFace, valid_https,
 };
+use notum_schema::DEFAULT_PAPER;
 use std::{
     collections::{BTreeMap, HashMap},
     fmt,
@@ -24,7 +25,7 @@ use std::{
 type Result<T, E = String> = std::result::Result<T, E>;
 
 const MAX_SOURCE: usize = 16 << 20;
-const MAX_BLOCKS: usize = 32_768;
+pub const MAX_BLOCKS: usize = 32_768;
 const MAX_NODES: usize = 262_144;
 const MAX_COLUMNS: usize = 256;
 
@@ -59,7 +60,7 @@ use notation::Notation;
 /// First syntax or reference failure. The half-open span selects a command,
 /// inline construct or token in the original source. It can be empty at EOF.
 /// Lines and columns start at 1. Columns count Unicode scalars, including tabs.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError {
     pub span: Range<usize>,
     pub line: usize,
@@ -188,7 +189,7 @@ fn quantity(value: &str, unit: &str) -> Result<f64> {
 }
 
 // A centred 345 TeX-point text block on A4 (TeX uses 72.27 points/inch).
-const DEFAULT_MARGIN_MM: f64 = (210. - 345. * 25.4 / 72.27) / 2.;
+const DEFAULT_MARGIN_MM: f64 = (DEFAULT_PAPER.width_mm - 345. * 25.4 / 72.27) / 2.;
 
 fn color(value: &str) -> Result<Rgb> {
     Rgb::parse(value)
@@ -243,8 +244,8 @@ fn track_widths(args: &mut Args<'_>, count: u8) -> Result<Option<[f64; 6]>> {
     Ok(Some(shares))
 }
 
-fn check_columns(paper: &Paper, columns: u8, gap: f64) -> Result<()> {
-    if 2. * paper.margin_mm + f64::from(columns - 1) * gap >= paper.width_mm {
+fn check_columns(paper: PageGeometry, columns: u8, gap: f64) -> Result<()> {
+    if 2. * paper.margin_x_mm + f64::from(columns - 1) * gap >= paper.width_mm {
         return Err("no room for columns after margins and gap".into());
     }
     Ok(())
@@ -444,14 +445,15 @@ enum BlockContext {
 mod book;
 mod graph;
 mod inline;
+mod paper;
 use notum_model::Dataset;
 
 struct Parser<'a> {
-    commands: &'a [notum_syntax::Command],
     datasets: BTreeMap<&'a str, (Dataset, Range<usize>)>,
     rest: &'a str,
     line: usize,
     paper: Paper,
+    setup: paper::PageSetup,
     source: &'a str,
     bodies: Vec<&'a str>,
     numbered_equations: usize,
@@ -773,20 +775,14 @@ impl<'a> Parser<'a> {
     }
 
     fn command(&mut self) -> Result<(&'a str, Args<'a>)> {
-        let at = self.source.len() - self.rest.len();
-        let i = self.commands.partition_point(|c| c.span.start < at);
-        self.commands = &self.commands[i..];
-        let node = self.commands.first().filter(|c| c.span.start == at);
+        // The recoverable editor grammar also accepts component identifiers
+        // and incomplete options. Always use the strict block grammar here.
         self.advance(1);
-        let end = node.map_or_else(
-            || {
-                self.rest
-                    .bytes()
-                    .take_while(u8::is_ascii_alphabetic)
-                    .count()
-            },
-            |c| c.name.len(),
-        );
+        let end = self
+            .rest
+            .bytes()
+            .take_while(u8::is_ascii_alphabetic)
+            .count();
         let name = &self.rest[..end];
         if name == "include" {
             return Err(INCLUDE_DIRECTIVE.into());
@@ -796,25 +792,7 @@ impl<'a> Parser<'a> {
         }
         self.advance(end);
         self.trim();
-        let args = if let Some(c) = node
-            && let Some(range) = &c.arguments
-            && !c.args.is_empty()
-            && self.source.as_bytes().get(range.end) == Some(&b')')
-        {
-            let mut args = Args::default();
-            for (i, arg) in c.args.iter().enumerate() {
-                let value = &self.source[arg.value.clone()];
-                if let Some(key) = &arg.name {
-                    args.option(&self.source[key.clone()], value)?;
-                } else if i == 0 {
-                    args.first = Some(value);
-                } else {
-                    return Err("expected name: value".into());
-                }
-            }
-            self.advance(range.end + 1 - (self.source.len() - self.rest.len()));
-            args
-        } else if self.rest.starts_with('(') {
+        let args = if self.rest.starts_with('(') {
             let (a, consumed) = Args::parse(&self.rest[1..])?;
             self.advance(1 + consumed);
             a
@@ -840,19 +818,6 @@ impl<'a> Parser<'a> {
     }
 
     fn page(&mut self, mut args: Args<'a>) -> Result<()> {
-        (self.paper.width_mm, self.paper.height_mm) = match args.first.take().unwrap_or("A4") {
-            "A4" => (210., 297.),
-            "A3" => (297., 420.),
-            "custom" => {
-                let width = quantity(args.take("width", ""), "mm")?;
-                let height = quantity(args.take("height", ""), "mm")?;
-                if !(25.0..=500.0).contains(&width) || !(25.0..=500.0).contains(&height) {
-                    return Err("custom width and height must each be 25mm to 500mm".into());
-                }
-                (width, height)
-            }
-            _ => return Err("expected A4, A3 or custom paper".into()),
-        };
         self.paper.side_note = args.quoted("side_note")?.map(str::to_owned);
         if let Some(letter) = args.quoted("tab")? {
             if letter.len() != 1 || !letter.as_bytes()[0].is_ascii_uppercase() {
@@ -915,35 +880,7 @@ impl<'a> Parser<'a> {
             }
             self.paper.grid_pt = Some(grid);
         }
-        self.paper.margin_mm = match args.options.remove("margin") {
-            Some(raw) => quantity(raw, "mm")?,
-            None if self.paper.template == "default"
-                && self.paper.width_mm == 210.
-                && self.paper.height_mm == 297. =>
-            {
-                DEFAULT_MARGIN_MM
-            }
-            None => 20.,
-        };
-        self.paper.margin_y_mm = args
-            .options
-            .remove("margin_y")
-            .map(|s| quantity(s, "mm"))
-            .transpose()?;
-        if let Some(v) = args.options.remove("margin_x") {
-            self.paper.margin_y_mm.get_or_insert(self.paper.margin_mm);
-            self.paper.margin_mm = quantity(v, "mm")?;
-        }
-        if 2. * self.paper.margin_mm >= self.paper.width_mm
-            || 2. * self.paper.margin_y_mm.unwrap_or(self.paper.margin_mm) >= self.paper.height_mm
-        {
-            return Err("no room for columns after margins and gap".into());
-        }
-        if (self.paper.tab.is_some() || self.paper.side_note.is_some())
-            && self.paper.margin_mm < 12.
-        {
-            return Err("tabs and side notes require at least 12mm margins".into());
-        }
+        self.setup.set_opening(&mut args, &mut self.paper)?;
         args.finish()
     }
 
@@ -1169,7 +1106,7 @@ impl<'a> Parser<'a> {
                     }
                     b.bleed = Some(match mode {
                         "page" => Bleed::Page,
-                        "spread" if self.paper.width_mm > 250. => {
+                        "spread" if self.setup.size.width_mm > 250. => {
                             return Err("a double-width spread exceeds 500mm".into());
                         }
                         "spread" => Bleed::Spread,
@@ -1364,7 +1301,7 @@ impl<'a> Parser<'a> {
                 let gap_mm = quantity(args.take("gap", "6mm"), "mm")?;
                 let balance =
                     !args.options.contains_key("balance") || args.switch("balance", "on")?;
-                check_columns(&self.paper, columns, gap_mm)?;
+                check_columns(self.setup.geometry(&self.paper), columns, gap_mm)?;
                 args.finish()?;
                 self.open_body("columns")?;
                 self.active_columns = Some((columns, gap_mm));
@@ -1450,7 +1387,10 @@ impl<'a> Parser<'a> {
                         .remove("columns")
                         .map(column_count)
                         .transpose()?;
+                    let before = self.setup.geometry(&self.paper);
+                    let sheet = self.setup.apply(&mut args, &self.paper)?;
                     let change = PageChange {
+                        geometry: (sheet != before).then_some(sheet),
                         running: args.running_regions()?,
                         widths: track_widths(&mut args, b.new_columns.unwrap_or(columns))?,
                         gap_mm: args
@@ -1468,7 +1408,7 @@ impl<'a> Parser<'a> {
                     };
                     let columns = b.new_columns.unwrap_or(columns);
                     let gap = change.gap_mm.unwrap_or(gap);
-                    check_columns(&self.paper, columns, gap)?;
+                    check_columns(sheet, columns, gap)?;
                     self.active_columns = Some((columns, gap));
                     b.page_change = Some(Box::new(change));
                 }
@@ -1555,7 +1495,12 @@ pub fn parse_spanned(source: &str) -> Result<ParsedPaper, ParseError> {
 
 /// Strict grammar for text already expanded by notum-program.
 pub fn parse_expanded(source: &str) -> Result<ParsedPaper, ParseError> {
-    lower(source, &[])
+    lower(source)
+}
+
+/// Lower the exact authored snapshot, sharing its syntax and program expansion.
+pub fn parse_revision(revision: &notum_program::Revision<'_>) -> Result<ParsedPaper, ParseError> {
+    program::parse(revision.syntax().source(), Some(revision))
 }
 
 /// Keep the recoverable tree even when strict lowering fails. Construct both
@@ -1565,7 +1510,7 @@ pub fn parse_with_syntax(
     source: &str,
 ) -> (notum_syntax::Tree, Result<ParsedPaper, ParseError>) {
     let revision = notum_program::Revision::parse(file, source);
-    let result = program::parse(source, Some(&revision));
+    let result = parse_revision(&revision);
     (revision.into_tree(), result)
 }
 
@@ -1575,8 +1520,8 @@ pub use markdown_input::parse_markdown;
 fn default_paper() -> Paper {
     Paper {
         column_regions: vec![],
-        width_mm: 210.,
-        height_mm: 297.,
+        width_mm: DEFAULT_PAPER.width_mm,
+        height_mm: DEFAULT_PAPER.height_mm,
         side_note: None,
         tab: None,
         grid_pt: None,
@@ -1639,10 +1584,9 @@ fn validate_source(source: &str) -> Result<(), ParseError> {
     Ok(())
 }
 
-fn lower(source: &str, commands: &[notum_syntax::Command]) -> Result<ParsedPaper, ParseError> {
+fn lower(source: &str) -> Result<ParsedPaper, ParseError> {
     validate_source(source)?;
     let mut p = Parser {
-        commands,
         datasets: BTreeMap::new(),
         budget: Budget {
             work_remaining: 16 << 20,
@@ -1655,6 +1599,7 @@ fn lower(source: &str, commands: &[notum_syntax::Command]) -> Result<ParsedPaper
         rest: source,
         line: 1,
         active_columns: None,
+        setup: Default::default(),
         numbered_equations: 0,
         book: book::Book::default(),
         counts: BTreeMap::new(),

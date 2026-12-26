@@ -63,8 +63,10 @@ struct Key<'a> {
     width: Option<u64>,
 }
 
-const MAX_PLACEMENTS: usize = 512;
-const MAX_PAYLOAD: usize = 8 << 20;
+// Maximum placements and serialised bytes. Only revision passes reuse
+// placements across full-document scans, so give those scans more room.
+const STANDALONE_LIMITS: (usize, usize) = (512, 8 << 20);
+const REVISION_LIMITS: (usize, usize) = (1024, 32 << 20);
 
 struct Placement {
     formula: Arc<Formula>,
@@ -113,6 +115,8 @@ impl Engine {
     /// Call before each full document pass to protect unchanged placements
     /// during long sequential scans. Retain only entries used in the previous
     /// pass. A new document can reclaim their space on its next pass.
+    /// The cache grows on demand up to 1,024 placements or 32 MiB of
+    /// serialised payload, whichever comes first.
     pub fn begin_revision(&mut self) {
         self.revisions = true;
         self.cache.retain(|_, entry| {
@@ -204,8 +208,13 @@ impl Engine {
         });
         // Limit retained serialised payload as well as the number of drawings.
         let bytes = input.len() + formula.mathml().len() + formula.svg.len() + formula.text.len();
-        if bytes <= MAX_PAYLOAD {
-            if self.cache.len() >= MAX_PLACEMENTS || bytes + self.bytes > MAX_PAYLOAD {
+        let (max_placements, max_payload) = if self.revisions {
+            REVISION_LIMITS
+        } else {
+            STANDALONE_LIMITS
+        };
+        if bytes <= max_payload {
+            if self.cache.len() >= max_placements || bytes + self.bytes > max_payload {
                 // Flushing here makes a document over budget miss on every
                 // display, even if only one equation changed.
                 if self.revisions {

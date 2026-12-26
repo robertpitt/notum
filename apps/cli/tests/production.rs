@@ -9,6 +9,98 @@ use print::compare;
 const CONTROL: &str = include_str!("../../../examples/kitchen-sync.notum");
 
 #[test]
+fn paper_dimensions_reach_svg_and_both_pdf_adapters() {
+    for (args, width, height) in [
+        ("Letter, orientation: landscape", 792., 612.),
+        ("A10", 26. * 72. / 25.4, 37. * 72. / 25.4),
+        ("JIS-B0", 1030. * 72. / 25.4, 1456. * 72. / 25.4),
+    ] {
+        let pages = compare(&format!("@page({args})\nHi."));
+        assert_eq!(pages.len(), 1);
+        let svg = roxmltree::Document::parse(&pages[0]).unwrap();
+        for (axis, points) in [("width", width), ("height", height)] {
+            let raw = svg.root_element().attribute(axis).unwrap();
+            let actual = raw.strip_suffix("pt").unwrap().parse::<f64>().unwrap();
+            assert!((actual - points).abs() < 0.001, "{args} {axis}: {raw}");
+        }
+    }
+}
+
+#[test]
+fn mixed_sheets_agree_in_both_pdf_paths_and_both_png_paths() {
+    use notum_svg::{Raster, font_dir};
+    let source = r#"@page(A4, tab: "Z", side_note: "Map")
+# Opening {#start}
+See [the plate](#plate).
+@pagebreak(A3)
+# Plate {#plate}
+@columns(2) {
+    Wide.
+    @pagebreak(A4)
+    Narrow.
+}
+Return to [the start](#start).
+@margin { Note }
+@pagebreak
+Still A4."#;
+    let pages = compare(source);
+    let report = Document::for_print(parse_spanned(source).unwrap(), Path::new(".")).unwrap();
+    let bytes = notum_pdf::export_placed(&report.pages, &font_dir()).unwrap();
+    let pdf = lopdf::Document::load_mem(&bytes).unwrap();
+    let ids = pdf.get_pages();
+    let raster = Raster::new(&report).unwrap();
+    let doc = Document { pages };
+    assert_eq!(ids.len(), 4);
+    for (index, sheet) in report.pages.iter().enumerate() {
+        let (w, h) = if index == 1 {
+            (297., 420.)
+        } else {
+            (210., 297.)
+        };
+        let id = ids[&(index as u32 + 1)];
+        let page = pdf.get_dictionary(id).unwrap();
+        let bounds = page.get(b"MediaBox").unwrap().as_array().unwrap();
+        for (axis, mm, points) in [(2, w, sheet.width), (3, h, sheet.height)] {
+            assert!((points - mm * 72. / 25.4).abs() < 0.001);
+            assert!((f64::from(bounds[axis].as_float().unwrap()) - points).abs() < 0.001);
+        }
+        let png = raster.preview(index + 1).unwrap();
+        assert!(
+            png == doc.preview(index + 1).unwrap(),
+            "PNG page {}",
+            index + 1
+        );
+        assert_eq!(
+            &png[16..20],
+            &((w * 96. / 25.4).round() as u32).to_be_bytes()
+        );
+        assert_eq!(
+            &png[20..24],
+            &((h * 96. / 25.4).round() as u32).to_be_bytes()
+        );
+    }
+}
+
+#[test]
+fn automatic_pages_keep_the_new_sheet_until_the_next_size_change() {
+    let source = format!(
+        "Opening.\n@pagebreak(A6)\n{}\n@pagebreak(A4)\nClosing.",
+        "A line on the smaller sheet.\n\n".repeat(80)
+    );
+    let print = Document::for_print(parse_spanned(&source).unwrap(), Path::new(".")).unwrap();
+    assert!(print.pages.len() > 3);
+    for (i, sheet) in print.pages.iter().enumerate() {
+        let (width, height) = if i == 0 || i + 1 == print.pages.len() {
+            (210., 297.)
+        } else {
+            (105., 148.)
+        };
+        assert!((sheet.width - width * 72. / 25.4).abs() < 0.001);
+        assert!((sheet.height - height * 72. / 25.4).abs() < 0.001);
+    }
+}
+
+#[test]
 fn repeated_pngs_match_both_pdf_adapters_with_independent_captions() {
     // A translucent red pixel and an opaque blue one.
     let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP6z8DQwMDw/z8ADZADgPIJ8T0AAAAASUVORK5CYII=";

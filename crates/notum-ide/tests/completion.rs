@@ -32,6 +32,28 @@ fn apply(input: &str, label: &str) -> String {
 }
 
 #[test]
+fn paper_completions_show_dimensions_and_leave_the_margin_to_the_theme() {
+    assert_eq!(pick("@pag¦", "@page").expand("").text, "@page(A4)");
+    assert_eq!(pick("@page(Le¦)", "Letter").detail, "215.9 × 279.4 mm");
+    assert_eq!(pick("@page(paper: B¦)", "B5").detail, "176 × 250 mm");
+    pick("@theme(default) { page { pa¦ } }", "paper");
+    pick("@theme(default) { page { paper: Le¦ } }", "Letter");
+    assert_eq!(pick("@pagebreak(A¦)", "A3").detail, "297 × 420 mm");
+    assert_eq!(
+        apply("@pagebreak(paper: Le¦)", "Legal"),
+        "@pagebreak(paper: Legal)"
+    );
+    assert_eq!(
+        pick("@style booklet for page { paper: JIS-B¦ }", "JIS-B5").detail,
+        "182 × 257 mm"
+    );
+    assert_eq!(
+        apply("@page(A5, orientation: la¦)", "landscape"),
+        "@page(A5, orientation: landscape)"
+    );
+}
+
+#[test]
 fn commands_respect_body_and_existing_delimiters() {
     let root = pick("@col¦", "@columns");
     assert_eq!(root.replace, 0..4);

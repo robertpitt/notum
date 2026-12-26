@@ -1,5 +1,11 @@
 //! Anchor notes only after pagination. They consume no space in the text frame.
-use super::{Placement, Result, Row, regions::Settings};
+use super::{Layout, Placement, Result, Row, regions::Settings};
+
+pub(super) type Furniture = std::collections::BTreeMap<[u64; 4], Vec<(Row, f64, f64)>>;
+
+pub(super) fn sheet_key(layout: Layout) -> [u64; 4] {
+    [layout.width, layout.height, layout.margin, layout.margin_y].map(f64::to_bits)
+}
 
 #[derive(Default)]
 pub(super) struct Notes<'a>(Vec<(&'a str, Vec<Row>)>);
@@ -26,16 +32,13 @@ impl<'a> Notes<'a> {
         &'r self,
         placed: &mut Vec<Placement<'r>>,
         measures: &[Settings],
-        furniture: &[(Row, f64, f64)],
+        furniture: &Furniture,
     ) -> Result<()> {
         if self.0.is_empty() {
             return Ok(());
         }
-        let tab = furniture.iter().find(|(r, _, _)| r.kind == "tab");
-        let layout = measures[0].layout;
-        let bottom = layout.height - layout.margin_y;
         let mut current = 0;
-        let mut free = layout.margin_y;
+        let mut free = 0.;
         // Deferring artwork never reorders paragraphs. Walk the anchors once.
         let mut pending = self.0.iter().peekable();
         let mut body = std::mem::take(placed).into_iter().peekable();
@@ -52,6 +55,11 @@ impl<'a> Notes<'a> {
             while let Some(line) = body.next_if(|r| r.page == page && r.line.id == id) {
                 placed.push(line);
             }
+            let layout = measures[page - 1].layout;
+            let bottom = layout.height - layout.margin_y;
+            let tab = furniture
+                .get(&sheet_key(layout))
+                .and_then(|rows| rows.iter().find(|(r, _, _)| r.kind == "tab"));
             if current != page {
                 free = layout.margin_y;
                 current = page;
@@ -81,7 +89,7 @@ impl<'a> Notes<'a> {
                     page,
                     col: 0,
                     measure: 0.,
-                    x: measures[page - 1].layout.width - layout.margin + 6.,
+                    x: layout.width - layout.margin + 6.,
                     y,
                     line,
                 });

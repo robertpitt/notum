@@ -17,6 +17,8 @@
 @style tokens for table { widths: [74pt, auto, 69pt], padding: 4pt }
 @style grammar for table { widths: [103pt, auto], escaped: true }
 @style signatures for table { widths: [123pt, 135pt, 47%], padding: 2.5pt, escaped: true, header_fill: "#DDEEEB", header_color: "#124E4D" }
+@style paperSizes for table { widths: [60pt, auto, auto, auto, auto], align: [center, left, left, left, left], padding: 3pt }
+@style otherSizes for table { widths: [100pt, 145pt, auto], padding: 3pt }
 @style lookup for table { widths: [109pt, auto], header_fill: "#DDEEEB", header_color: "#124E4D" }
 @style reserved for table { widths: [49pt, auto], padding: 3pt }
 @style libraries for table { widths: [96pt, auto], padding: 3pt }
@@ -544,25 +546,104 @@ See [#tea].
     **Running** | — | Heads, footer: StringOrOff, footer_left: StringOrOff, footer_center: StringOrOff, footer_right: StringOrOff
     **Furniture** | — | running_size: pt[6..64], running_face: regular / italic / bold, running_gap: pt[0..144]
     **Families** | — | font: Identifier, math_font: Identifier, link_color: Color
-    **Paper** | — | width: mm[25..500], height: mm[25..500], margin: mm[0..], margin_x: mm[0..], margin_y: mm[0..]
+    **Paper** | — | orientation: portrait / landscape, width: mm[25..500], height: mm[25..500], margin: mm[0..], margin_x: mm[0..], margin_y: mm[0..]
     **Margins** | — | side_note: String, tab: String, headwords: auto / off = off
     **Type** | — | optical: Switch = off, face: regular / italic / bold = regular, byline_face: regular / italic / bold = regular, dropcap: 2 / 3, grid: pt[1..842]
     **Language** | — | language: LanguageTag, features: FeatureMap, hyphenate: en-us / off = off
-    **@page** | paper: A4 / A3 / custom = A4 | master: Identifier, style: StyleList, template: article / article-v1, Paper, Margins, Running, Type, Language, Furniture, Families
+    **@page** | paper: PaperSize = A4 | master: Identifier, style: StyleList, template: article / article-v1, Paper, Margins, Running, Type, Language, Furniture, Families
     **@columns** | count!: 1 / 2 / 3 / 4 / 5 / 6 | Flow, gap: mm[0..] = 6mm
-    **@pagebreak** | — | Flow, columns: 1 / 2 / 3 / 4 / 5 / 6, gap: mm[0..], Running
+    **@pagebreak** | paper: PaperSize | Paper, Flow, columns: 1 / 2 / 3 / 4 / 5 / 6, gap: mm[0..], Running
     **Paragraph** | — | Text, keep_next: Switch, widows: Integer[1..16], orphans: Integer[1..16], lang: LanguageTag, span: column / all = column
     **@paragraph** | — | Paragraph
 }
 
-**Paper.** A4 is 210 by 297 mm and A3 is 297 by 420 mm. Only **`custom`** accepts width and
-height and requires both. Margins must leave positive space. The default theme on A4 uses
-a measure of 345 TeX points at 72.27 per inch. Other pages default to 20 mm margins.
-A side note or single uppercase A–Z tab needs margins of at least 12 mm.
+**Paper.** A bare manuscript uses A4 portrait and the **`default`** theme. Select the sheet
+with **`@page`** and the design with **`@theme`**. Either theme can use any [paper size](#paper).
+The theme’s page role can supply a default sheet. For example, **`@theme(default) { page { paper: Letter } }`**
+starts on Letter unless a page style or an explicit page selects another sheet.
+
+**Margins.** The default theme centres a 345 TeX point measure (72.27 points per inch)
+on a 210 × 297 mm page. Otherwise the margin is 20 mm, capped at one sixth of the
+shorter edge on named sheets. Explicit margins must leave positive space. A side note
+or single uppercase A–Z tab needs at least 12 mm on each side.
 
 **Columns.** Start with one column. A region must have content, cannot nest and restores
 prior settings at its end. Widths, a style or a master can supply the count. Gaps must leave
 positive widths. Balance the last page unless tracks differ or a float is deferred.
+
+**Changing sheets.** A page break starts a new sheet. Choose a size to use from that page
+onward, including automatic overflows and plain page breaks. Omit the size to keep the active
+sheet. Naming a size restores its listed orientation unless the break specifies another.
+An orientation alone turns the active sheet. Explicit margins persist across size changes.
+A new uniform margin resets both axes. Changes to the physical sheet outlast a column scope.
+
+@pagebreak
+## Paper sizes and orientation {#paper}
+
+**PaperSize.** Use the case-sensitive names below or **`custom`**. Dimensions are width × height
+in millimetres. Join a column prefix and a number to form a name. For example, **`B5`**
+selects 176 × 250 mm and **`JIS-B5`** selects 182 × 257 mm.
+
+@table(style: paperSizes) {
+    Number | A | B | C | JIS-B
+    0 | 841 × 1189 | 1000 × 1414 | 917 × 1297 | 1030 × 1456
+    1 | 594 × 841 | 707 × 1000 | 648 × 917 | 728 × 1030
+    2 | 420 × 594 | 500 × 707 | 458 × 648 | 515 × 728
+    3 | 297 × 420 | 353 × 500 | 324 × 458 | 364 × 515
+    4 | 210 × 297 | 250 × 353 | 229 × 324 | 257 × 364
+    5 | 148 × 210 | 176 × 250 | 162 × 229 | 182 × 257
+    6 | 105 × 148 | 125 × 176 | 114 × 162 | 128 × 182
+    7 | 74 × 105 | 88 × 125 | 81 × 114 | 91 × 128
+    8 | 52 × 74 | 62 × 88 | 57 × 81 | 64 × 91
+    9 | 37 × 52 | 44 × 62 | 40 × 57 | 45 × 64
+    10 | 26 × 37 | 31 × 44 | 28 × 40 | 32 × 45
+}
+
+@table(style: otherSizes) {
+    Name | Millimetres | Inches or use
+    Letter | 215.9 × 279.4 | 8.5 × 11
+    Legal | 215.9 × 355.6 | 8.5 × 14
+    Tabloid | 279.4 × 431.8 | 11 × 17
+    Ledger | 431.8 × 279.4 | 17 × 11
+    Executive | 184.15 × 266.7 | 7.25 × 10.5
+    Statement | 139.7 × 215.9 | 5.5 × 8.5
+    DL | 110 × 220 | Envelope for A4 folded in thirds
+}
+
+**Orientation.** Omit this field to keep the listed or supplied order. Portrait puts the long
+edge vertically and landscape puts it horizontally. Square pages stay square. Apply the
+horizontal and vertical margins after choosing the orientation.
+
+@row(gap: 7mm) {
+    @box(width: 50%) {
+        @source("A wide letter sheet")
+~~~notum
+@page(Letter, orientation: landscape)
+Meeting agenda
+~~~
+    }
+    @box {
+        @source("An invitation")
+~~~notum
+@page(custom, width: 150mm,
+      height: 95mm, margin: 8mm)
+Please join us.
+~~~
+    }
+}
+
+Only **`custom`** accepts width and height. It requires both, each from 25 to 500 mm.
+Small custom sheets may need an explicit margin.
+
+@source("An A3 plate between A4 pages")
+~~~notum
+@page(A4)
+Introduction
+@pagebreak(A3)
+Wide diagram
+@pagebreak(A4)
+Discussion
+~~~
 
 @pagebreak
 ## Running text and page typography {#running}
@@ -860,7 +941,8 @@ its parent's target. Inheritance requires an earlier compatible rule.
 **Templates.** A template supplies page properties and an optional paragraph style for explicit paragraphs.
 A page style also affects bare prose. A master supplies *`columns`*, *`widths`*, *`gap`*, *`balance`*,
 *`regions`*, *`header`* and *`footer`* to the commands that accept them. Named templates extend
-the choices for **`@page(template: …)`**. A master overrides a template. Local settings win.
+the choices for **`@page(template: …)`**. A master can also supply paper and margins to
+pages and page breaks. A master overrides a template. Local settings win.
 
 @row(gap: 7mm) {
     @box(width: 56%) {

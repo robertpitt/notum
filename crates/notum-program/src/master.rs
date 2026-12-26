@@ -29,6 +29,8 @@ pub(super) fn inherit(local: &mut Fields, base: &Fields) {
         if alias(key).is_some_and(|other| local.contains_key(other))
             || (key == "columns" && widths)
             || (key == "widths" && !fits(value, local.get("columns").map(String::as_str)))
+            || (matches!(key.as_str(), "width" | "height")
+                && local.get("paper").is_some_and(|p| p != "custom"))
         {
             continue;
         }
@@ -63,6 +65,8 @@ pub(super) fn resolve(
             explicit.insert(key.trim(), value.trim());
         } else if name == "columns" {
             explicit.insert("columns", part);
+        } else {
+            explicit.insert("paper", part);
         }
         values.push(part.to_string());
     }
@@ -89,6 +93,10 @@ pub(super) fn resolve(
     }
     for (key, value) in fields {
         let applies = match key.as_str() {
+            "paper" | "orientation" | "margin" | "margin_x" | "margin_y" => name != "columns",
+            "width" | "height" => {
+                name != "columns" && explicit.get("paper").is_none_or(|&size| size == "custom")
+            }
             "gap" | "balance" => name != "page",
             "widths" => name != "page" && fits(value, explicit.get("columns").copied()),
             "header" | "footer" => name != "columns",
@@ -99,7 +107,12 @@ pub(super) fn resolve(
             && !explicit.contains_key(key.as_str())
             && !alias(key).is_some_and(|other| explicit.contains_key(other))
         {
-            values.push(format!("{key}: {value}"));
+            if key == "paper" {
+                // Style resolution receives a normalised header with paper first.
+                values.insert(0, value.clone());
+            } else {
+                values.push(format!("{key}: {value}"));
+            }
         }
     }
     Ok(Some(values.join(", ")))

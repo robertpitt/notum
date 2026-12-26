@@ -236,9 +236,20 @@ impl RunningText {
     }
 }
 
+/// Resolved physical sheet and margins in millimetres, before a bleed spread.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageGeometry {
+    pub width_mm: f64,
+    pub height_mm: f64,
+    pub margin_x_mm: f64,
+    pub margin_y_mm: f64,
+}
+
 /// Optional overrides on a page boundary, stored separately from ordinary prose.
 #[derive(Debug, Default)]
 pub struct PageChange {
+    /// Remains in effect until another sheet change, including across automatic breaks.
+    pub geometry: Option<PageGeometry>,
     pub running: [RunningText; 6],
     /// Fractions of usable width after gaps, in reading order.
     pub widths: Option<[f64; 6]>,
@@ -441,6 +452,18 @@ pub struct Paper {
     pub style: String,
     pub blocks: Vec<Block>,
     pub full_width_references: bool,
+}
+
+impl Paper {
+    /// The opening sheet. Later changes are stored on page break blocks.
+    pub fn opening_geometry(&self) -> PageGeometry {
+        PageGeometry {
+            width_mm: self.width_mm,
+            height_mm: self.height_mm,
+            margin_x_mm: self.margin_mm,
+            margin_y_mm: self.margin_y_mm.unwrap_or(self.margin_mm),
+        }
+    }
 }
 
 /// A deliberately narrow absolute HTTPS subset for URI actions in every

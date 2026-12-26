@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+notum-document.workspace = true
 notum-program.workspace = true
 notum-diagnostics.workspace = true
 notum-schema.workspace = true

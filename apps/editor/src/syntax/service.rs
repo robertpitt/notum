@@ -7,20 +7,28 @@ use lsp_types::{
     HoverContents, MarkedString, TextEdit,
 };
 
+use notum_diagnostics::FileId;
 use std::path::{Path, PathBuf};
 
-pub(super) struct Service;
+pub(super) struct Service(pub Revisions);
 
 // Kit inserts plain TextEdits. Retain their tab stops beside the menu and
 // match the accepted edit against the exact original UTF-8 replacement.
 #[derive(Default)]
 pub(crate) struct Completions {
+    revisions: Revisions,
     base: RefCell<PathBuf>,
     kind: std::cell::Cell<notum_svg::SourceKind>,
     pending: Rc<RefCell<Candidates>>,
 }
 
 impl Completions {
+    pub(crate) fn new(revisions: Revisions) -> Self {
+        Self {
+            revisions,
+            ..Default::default()
+        }
+    }
     pub(crate) fn set_base(&self, base: PathBuf, kind: notum_svg::SourceKind) {
         self.kind.set(kind);
         self.base.replace(base);
@@ -50,14 +58,20 @@ fn positions(rope: &Rope, range: Range<usize>) -> lsp_types::Range {
     )
 }
 
-fn suggestions(rope: &Rope, offset: usize, base: &Path) -> (Vec<CompletionItem>, Candidates) {
-    let source = rope.to_string();
+fn suggestions(
+    revisions: &Revisions,
+    rope: &Rope,
+    offset: usize,
+    base: &Path,
+) -> (Vec<CompletionItem>, Candidates) {
+    let revision = revisions.snapshot(rope, notum_svg::SourceKind::Notum);
+    let source = revision.source();
     let Some(prefix) = source.get(..offset) else {
         return (vec![], vec![]);
     };
     let line = prefix.rsplit('\n').next().unwrap_or_default();
     let indent = &line[..line.len() - line.trim_start().len()];
-    let analysis = notum_analysis::analyze_project(&source, base);
+    let analysis = notum_analysis::inspect_revision(&revision, base, false);
     let mut candidates = vec![];
     let items = notum_ide::complete(&analysis, FileId(0), offset)
         .into_iter()
@@ -84,14 +98,14 @@ fn suggestions(rope: &Rope, offset: usize, base: &Path) -> (Vec<CompletionItem>,
     (items, candidates)
 }
 
-fn help(rope: &Rope, offset: usize) -> Option<Hover> {
-    let source = rope.to_string();
-    let analysis = notum_analysis::analyze(&source);
-    let command = analysis.trees.first()?.command_at(offset)?;
+fn help(revisions: &Revisions, rope: &Rope, offset: usize) -> Option<Hover> {
+    let revision = revisions.snapshot(rope, revisions.kind());
+    let command = revision.tree()?.command_at(offset)?;
     let name = command.span.start..command.name.end;
     if !name.contains(&offset) {
         return None;
     }
+    let analysis = notum_analysis::analyze_revision(&revision);
     let docs = notum_ide::command_help(&analysis, FileId(0), offset)?;
     let mut content = format!("`{}`\n\n{}", docs.signature, docs.description);
     if let Some(body) = docs.body {
@@ -124,7 +138,9 @@ impl CompletionProvider for Completions {
         }
         let base = self.base.borrow().clone();
         let pending = self.pending.clone();
-        let task = cx.background_spawn(async move { suggestions(&text, offset, &base) });
+        let revisions = self.revisions.clone();
+        let task =
+            cx.background_spawn(async move { suggestions(&revisions, &text, offset, &base) });
         cx.spawn(async move |_| {
             let (items, candidates) = task.await;
             pending.replace(candidates);
@@ -142,10 +158,11 @@ impl HoverProvider for Service {
         cx: &mut App,
     ) -> Task<anyhow::Result<Option<Hover>>> {
         let text = rope.clone();
+        let revisions = self.0.clone();
         let wait = cx.background_executor().timer(Duration::from_millis(1850));
         cx.background_spawn(async move {
             wait.await;
-            Ok(help(&text, offset))
+            Ok(help(&revisions, &text, offset))
         })
     }
 }
@@ -157,7 +174,7 @@ mod tests {
     fn kitchen_sync_name_hover_includes_the_local_definition() {
         let source = crate::EXAMPLE;
         let at = source.find("@name(").unwrap();
-        let result = help(&Rope::from(source), at + 2).unwrap();
+        let result = help(&Revisions::default(), &Rope::from(source), at + 2).unwrap();
         let HoverContents::Scalar(MarkedString::String(content)) = result.contents else {
             panic!()
         };
@@ -169,7 +186,8 @@ mod tests {
     fn completion_translates_utf8_spans_to_editor_positions_and_expands_fields() {
         let source = "🎉 Café.\n@par";
         let rope = Rope::from(source);
-        let (items, candidates) = suggestions(&rope, source.len(), Path::new("."));
+        let (items, candidates) =
+            suggestions(&Revisions::default(), &rope, source.len(), Path::new("."));
         let (range, fields) = candidates
             .iter()
             .find(|(_, e)| e.text.starts_with("@paragraph"))
@@ -200,7 +218,10 @@ mod tests {
         assert!(edit.new_text.starts_with("@paragraph"));
         assert!(!edit.new_text.contains("${"));
         let source = Rope::from("🎉 @link(\"https://example.com\") { Hi }");
-        let hover = help(&source, 6).unwrap().range.unwrap();
+        let hover = help(&Revisions::default(), &source, 6)
+            .unwrap()
+            .range
+            .unwrap();
         assert_eq!(source.position_to_offset(&hover.start), "🎉 ".len());
         assert_eq!(source.position_to_offset(&hover.end), "🎉 @link".len());
     }

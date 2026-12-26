@@ -3,7 +3,7 @@
 //! values, including values that will never be used.
 use crate::{Error, Result, source::body_end, style::Fields};
 use notum_expr::Env;
-use notum_schema::{ArgumentSpec, theme_role, visual_field};
+use notum_schema::{ArgumentSpec, DEFAULT_PAPER, theme_role};
 use std::{collections::BTreeMap, ops::Range};
 
 #[derive(Default)]
@@ -104,7 +104,7 @@ impl Theme {
                 .unwrap_or("");
             let arg = role
                 .and_then(|r| r.option(name))
-                .filter(|a| a.position.is_none() && visual_field(name).is_some())
+                .filter(|a| a.is_theme_property())
                 .ok_or_else(|| {
                     fail(format!(
                         "unknown visual property {name} for theme role {path}"
@@ -135,9 +135,14 @@ pub(super) fn insert_page(
     let mut output = crate::Expansion::default();
     output.original_len = input.original_len;
     input.copy_into(0..offset, &mut output)?;
-    let mut header = String::from("\n@page(A4");
+    let paper = fields
+        .get("paper")
+        .map_or(DEFAULT_PAPER.name, String::as_str);
+    let mut header = format!("\n@page({paper}");
     for (key, value) in fields {
-        header.push_str(&format!(", {key}: {value}"));
+        if key != "paper" {
+            header.push_str(&format!(", {key}: {value}"));
+        }
     }
     header.push_str(")\n");
     output.write(&header, at, false)?;

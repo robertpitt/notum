@@ -288,16 +288,31 @@ impl FigureFonts {
         alt: &str,
         paper: &Paper,
     ) -> Result<String> {
+        self.html_prepared_on(b, resources, alt, paper, paper.opening_geometry())
+    }
+
+    /// Preserve the active sheet's crop for full-page artwork in a logical article.
+    pub fn html_prepared_on(
+        &self,
+        b: &Block,
+        resources: &Resources,
+        alt: &str,
+        paper: &Paper,
+        sheet: notum_parser::PageGeometry,
+    ) -> Result<String> {
         let graph = resources.graph(b);
         let set = FontSet::from_bytes(&self.data)?;
         let mut fonts = set.cached_session(None, &paper.features)?;
         fonts.set_language(paper.language.as_deref())?;
         let (width, space) = match b.bleed {
             Some(mode) => (
-                paper.width_mm * MM * if mode == Bleed::Spread { 2. } else { 1. },
-                paper.height_mm * MM,
+                sheet.width_mm * MM * if mode == Bleed::Spread { 2. } else { 1. },
+                sheet.height_mm * MM,
             ),
-            None => ((paper.width_mm - 2. * paper.margin_mm) * MM, f64::INFINITY),
+            None => (
+                (sheet.width_mm - 2. * sheet.margin_x_mm) * MM,
+                f64::INFINITY,
+            ),
         };
         let d = diagram(&mut fonts, &self.math, b, graph, width, space)?;
         let prefix = format!("graph!{}-", b.node.0);

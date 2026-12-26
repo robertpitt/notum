@@ -3,7 +3,7 @@
 use notum_diagnostics::{Diagnostic, FileId};
 use std::ops::Range;
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tree {
     pub tokens: Vec<Token>,
     /// Preorder. Every parent precedes its descendants.
@@ -34,7 +34,7 @@ impl Tree {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Command {
     /// The entire command including its @ and any delimiters.
     pub span: Range<usize>,
@@ -46,14 +46,14 @@ pub struct Command {
     pub parent: Option<usize>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Argument {
     pub name: Option<Range<usize>>,
     /// Trimmed, retaining quotes if present.
     pub value: Range<usize>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Token {
     pub kind: TokenKind,
     pub mode: Mode,
@@ -106,6 +106,8 @@ pub enum TokenKind {
     Missing,
 }
 
+mod snapshot;
+pub use snapshot::Snapshot;
 mod arguments;
 pub mod program;
 pub mod shortcuts;
@@ -116,18 +118,7 @@ const MAX_ERRORS: usize = 64;
 
 /// Parses without copying the source, performing I/O or requiring a valid document.
 pub fn parse(file: FileId, source: &str) -> Tree {
-    let mut parser = Parser {
-        file,
-        source,
-        pos: 0,
-        mode: Mode::Document,
-        tree: Tree {
-            // Prose averages about three UTF-8 bytes per token. Cap the
-            // reservation for large documents and opaque literal blocks.
-            tokens: Vec::with_capacity((source.len() / 3).min(65536)),
-            ..Tree::default()
-        },
-    };
+    let mut parser = Parser::new(file, source, 0..source.len(), false);
     parser.content(None, 0);
     parser.tree
 }
@@ -138,9 +129,28 @@ struct Parser<'a> {
     pos: usize,
     mode: Mode,
     tree: Tree,
+    end: usize,
+    record: bool,
+    starts: Vec<usize>,
 }
 
 impl<'a> Parser<'a> {
+    fn new(file: FileId, source: &'a str, scan: Range<usize>, record: bool) -> Self {
+        Self {
+            file,
+            source,
+            pos: scan.start,
+            end: scan.end,
+            record,
+            starts: vec![],
+            mode: Mode::Document,
+            tree: Tree {
+                tokens: Vec::with_capacity((scan.len() / 3).min(65536)),
+                ..Tree::default()
+            },
+        }
+    }
+
     fn rest(&self) -> &'a str {
         &self.source[self.pos..]
     }
@@ -315,7 +325,7 @@ impl<'a> Parser<'a> {
         let prose =
             matches!(self.mode, Mode::Document | Mode::Inline | Mode::Table) && !plain_table;
         let raw = matches!(self.mode, Mode::Code | Mode::Data | Mode::Bibliography) || plain_table;
-        while self.available() {
+        while self.pos < self.end && self.available() {
             let rest = self.rest();
             let byte = rest.as_bytes()[0];
             if byte == b'['
@@ -410,7 +420,16 @@ impl<'a> Parser<'a> {
                     ));
                     self.emit(Text, 1);
                 }
-                _ if (byte <= b' ' || !byte.is_ascii()) && self.space() => {}
+                _ if (byte <= b' ' || !byte.is_ascii()) && self.space() => {
+                    if self.record
+                        && parent.is_none()
+                        && braces == 0
+                        && self.pos < self.source.len()
+                        && self.source[self.tree.tokens.last().unwrap().span.clone()].contains('\n')
+                    {
+                        self.starts.push(self.pos);
+                    }
+                }
                 _ => self.text(),
             }
         }

@@ -62,9 +62,15 @@ pub(super) fn count(n: usize, noun: &str) -> String {
 }
 
 impl Review {
-    fn new(rope: Rope, base: PathBuf, kind: notum_svg::SourceKind) -> (Self, Vec<Diagnostic>) {
-        let source = rope.to_string();
-        let mut analysis = notum_analysis::inspect(&source, &base, kind, true);
+    fn new(
+        rope: Rope,
+        base: PathBuf,
+        kind: notum_svg::SourceKind,
+        revisions: &document::Revisions,
+    ) -> (Self, Vec<Diagnostic>) {
+        let snapshot = revisions.snapshot(&rope, kind);
+        let source = snapshot.source();
+        let mut analysis = notum_analysis::inspect_revision(&snapshot, &base, true);
         if source.trim().is_empty() {
             // A document that has not been started is not a mistake.
             analysis
@@ -132,6 +138,7 @@ impl Workspace {
         // Keep lint, palette indexing and word counting off the critical
         // path. A delayed preview has already waited for a pause in typing.
         let wait_for_pause = self.compile_delay == 0 && id != 0;
+        let revisions = self.revisions.clone();
         self.analysis_job = Some(cx.spawn(async move |this, cx| {
             if wait_for_pause {
                 cx.background_executor()
@@ -139,7 +146,7 @@ impl Workspace {
                     .await;
             }
             let (review, marks) = cx
-                .background_spawn(async move { Review::new(text, base, kind) })
+                .background_spawn(async move { Review::new(text, base, kind, &revisions) })
                 .await;
             let _ = this.update(cx, |app, cx| {
                 if app.revision != id {
@@ -413,7 +420,8 @@ mod tests {
             notum_svg::SourceKind::Markdown,
         ] {
             for (text, clean) in [("", true), ("\n  \n", true), ("@sectoin { Two }", false)] {
-                let (review, _) = Review::new(Rope::from(text), ".".into(), kind);
+                let (review, _) =
+                    Review::new(Rope::from(text), ".".into(), kind, &Default::default());
                 let expected = clean || kind == notum_svg::SourceKind::Markdown;
                 assert_eq!(review.errors == 0, expected, "{kind:?} {text:?}");
             }

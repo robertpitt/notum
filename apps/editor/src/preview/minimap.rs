@@ -100,7 +100,7 @@ impl Preview {
             return;
         };
         let page = (position as usize).min(self.pages.len() - 1);
-        let item_height = camera::height(viewport.width, self.pages[page].aspect);
+        let item_height = camera::height(viewport.width, &self.pages[page]);
         let top = camera::normalize(
             ListOffset {
                 item_ix: page,

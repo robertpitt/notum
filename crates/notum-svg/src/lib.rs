@@ -1,14 +1,12 @@
 //! Compile a Notum manuscript into standalone SVG pages or a bitmap.
 // Preserve existing library imports while the implementation lives in leaf crates.
 pub use notum_assets::SourceKind;
+pub use notum_document::{Project, language};
 pub use notum_fonts::{ShapeCache, ShapeStats};
 pub use notum_layout::{Output, ParagraphCache, ParagraphStats, Prepared, Report};
-pub use notum_parser as language;
 mod encode;
-mod project;
 mod raster;
 use encode::encode;
-pub use project::Project;
 #[cfg(feature = "raster-images")]
 pub use raster::PreviewFrame;
 pub use raster::Raster;

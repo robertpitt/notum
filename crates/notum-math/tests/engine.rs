@@ -219,20 +219,37 @@ fn native_and_reimported_mathml_have_identical_geometry() -> Result<()> {
     Ok(())
 }
 
+fn display(number: usize) -> Style {
+    Style {
+        number,
+        ..Style::display()
+    }
+}
+
+#[test]
+fn standalone_cache_clears_after_512_placements() -> Result<()> {
+    let mut engine = Engine::new()?;
+    let first = engine.typeset("x", display(1))?;
+    for number in 2..=512 {
+        engine.typeset("x", display(number))?;
+    }
+    assert!(Arc::ptr_eq(&first, &engine.typeset("x", display(1))?));
+    let next = engine.typeset("x", display(513))?;
+    assert!(!Arc::ptr_eq(&first, &engine.typeset("x", display(1))?));
+    assert!(Arc::ptr_eq(&next, &engine.typeset("x", display(513))?));
+    Ok(())
+}
+
 #[test]
 fn sequential_scans_keep_a_bounded_prefix_and_release_old_documents() -> Result<()> {
     let mut engine = Engine::new()?;
-    let display = |number| Style {
-        number,
-        ..Style::display()
-    };
     for pass in 0..2 {
         engine.begin_revision();
         let before = engine.stats();
-        for number in 1..=520 {
+        for number in 1..=1032 {
             engine.typeset("x", display(number))?;
         }
-        assert_eq!(engine.stats().hits - before.hits, pass * 512);
+        assert_eq!(engine.stats().hits - before.hits, pass * 1024);
     }
 
     // A completely new document gets the whole budget back after one pass.
@@ -252,37 +269,37 @@ fn sequential_scans_keep_a_bounded_prefix_and_release_old_documents() -> Result<
 }
 
 #[test]
-fn revision_cache_stops_at_the_serialised_payload_budget() -> Result<()> {
-    let mut engine = Engine::new()?;
+fn cache_respects_the_serialised_payload_budget_for_each_mode() -> Result<()> {
     let body = r"\frac{x}{y}+".repeat(32) + "z";
-    let mut bytes = 0;
-    let mut retained = 0;
-    engine.begin_revision();
-    for number in 1..=512 {
-        let formula = engine.typeset(
-            &body,
-            Style {
-                number,
-                ..Style::display()
-            },
-        )?;
-        bytes += body.len() + formula.mathml().len() + formula.svg.len() + formula.text.len();
-        if bytes > 8 << 20 {
-            break;
+    for (revisions, budget, count) in [(false, 8 << 20, 512), (true, 32 << 20, 1024)] {
+        let mut engine = Engine::new()?;
+        if revisions {
+            engine.begin_revision();
         }
-        retained += 1;
+        let mut bytes = 0;
+        let mut retained = 0;
+        for number in 1..=count {
+            let formula = engine.typeset(&body, display(number))?;
+            bytes += body.len() + formula.mathml().len() + formula.svg.len() + formula.text.len();
+            if bytes > budget {
+                break;
+            }
+            retained += 1;
+        }
+        assert!((1..count).contains(&retained));
+        if revisions {
+            engine.begin_revision();
+            for number in 1..=retained + 1 {
+                engine.typeset(&body, display(number))?;
+            }
+            assert_eq!(engine.stats().hits, retained);
+        } else {
+            // Standalone overflow replaces the old entries with the latest one.
+            engine.typeset(&body, display(retained + 1))?;
+            assert_eq!(engine.stats().hits, 1);
+            engine.typeset(&body, display(1))?;
+            assert_eq!(engine.stats().hits, 1);
+        }
     }
-    assert!((1..512).contains(&retained));
-    engine.begin_revision();
-    for number in 1..=retained + 1 {
-        engine.typeset(
-            &body,
-            Style {
-                number,
-                ..Style::display()
-            },
-        )?;
-    }
-    assert_eq!(engine.stats().hits, retained);
     Ok(())
 }

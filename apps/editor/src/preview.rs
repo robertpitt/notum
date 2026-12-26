@@ -92,12 +92,17 @@ pub struct PageClick {
 }
 
 impl PageClick {
-    fn from_point(page: usize, item: Bounds<Pixels>, point: Point<Pixels>) -> Option<Self> {
+    fn from_point(
+        page: usize,
+        scale: f32,
+        item: Bounds<Pixels>,
+        point: Point<Pixels>,
+    ) -> Option<Self> {
         // The list's item includes the paper gutter and border. Only the
         // image inside that border corresponds to Notum's page coordinates.
-        let left = item.left() + INSET + BORDER;
+        let (offset, width) = camera::horizontal(item.size.width, scale);
+        let left = item.left() + offset;
         let top = item.top() + INSET + BORDER;
-        let width = item.right() - INSET - BORDER - left;
         let height = item.bottom() - GAP - BORDER - top;
         let x = f64::from((point.x - left) / width);
         let y = f64::from((point.y - top) / height);
@@ -178,6 +183,23 @@ pub struct Preview {
 }
 
 impl Preview {
+    /// Native smoke check of the laid-out list row after its image arrives.
+    pub(super) fn measured_sheet(&self, index: usize) -> Option<Size<Pixels>> {
+        let page = self.pages.get(index)?;
+        let item = self.list.bounds_for_item(index)?;
+        if !self.tiles.get(&index)?.current() {
+            return None;
+        }
+        let h = item.size.height - INSET - GAP;
+        let w = camera::horizontal(item.size.width, page.scale).1 + BORDER * 2.;
+        assert!(
+            (h - w / page.aspect).abs() < px(2.),
+            "sheet {} has the wrong height",
+            index + 1
+        );
+        Some(size(w, h))
+    }
+
     // The native smoke check dispatches mouse events to the painted page.
     pub(super) fn highlight_center(&self) -> Option<Point<Pixels>> {
         let row = self.highlight.as_ref()?;
@@ -187,10 +209,10 @@ impl Preview {
             return None;
         }
         let item = self.list.bounds_for_item(n)?;
-        let width = item.size.width - (INSET + BORDER) * 2.;
+        let (left, width) = camera::horizontal(item.size.width, self.pages[n].scale);
         let height = item.size.height - INSET - GAP - BORDER * 2.;
         let target = point(
-            item.left() + INSET + BORDER + width * (row.x + row.width / 2.) as f32,
+            item.left() + left + width * (row.x + row.width / 2.) as f32,
             item.top() + INSET + BORDER + height * (row.y + row.height / 2.) as f32,
         );
         self.viewport.contains(&target).then_some(target)
@@ -262,7 +284,7 @@ impl Preview {
                 .pages
                 .iter()
                 .zip(&pages)
-                .any(|(old, new)| old.aspect != new.aspect);
+                .any(|(old, new)| old.aspect != new.aspect || old.scale != new.scale);
         #[cfg(target_os = "macos")]
         if self.pdf.is_some()
             && (changed
@@ -472,6 +494,9 @@ impl Preview {
             .filter(|row| ready && row.page == n + 1);
         div()
             .w_full()
+            .flex()
+            .flex_col()
+            .items_center()
             .px(INSET)
             .pt(INSET)
             .pb(GAP)
@@ -486,7 +511,9 @@ impl Preview {
                 div()
                     .id(("paper", n))
                     .relative()
-                    .w_full()
+                    .w(relative(page.scale))
+                    .min_w(BORDER * 2. + px(1.))
+                    .min_h(BORDER * 2. + px(1.))
                     .aspect_ratio(page.aspect)
                     .bg(rgb(0xffffff))
                     .shadow_sm()
@@ -532,8 +559,12 @@ impl Preview {
                                 if !view.dragged
                                     && view.tiles.get(&n).is_some_and(Tile::current)
                                     && let Some(item) = view.list.bounds_for_item(n)
-                                    && let Some(hit) =
-                                        PageClick::from_point(n + 1, item, event.position())
+                                    && let Some(hit) = PageClick::from_point(
+                                        n + 1,
+                                        view.pages[n].scale,
+                                        item,
+                                        event.position(),
+                                    )
                                 {
                                     cx.emit(hit);
                                 }
@@ -632,10 +663,12 @@ mod tests {
         let old = Page {
             svg: Arc::new("one".into()),
             aspect: 0.75,
+            width_pt: 600.,
+            scale: 1.,
         };
         let next = Page {
             svg: Arc::new("two".into()),
-            aspect: 0.75,
+            ..old.clone()
         };
         let mut tile = Tile {
             pending: Some(Task::ready(())),
@@ -670,10 +703,13 @@ mod tests {
     #[test]
     fn page_click_removes_border_and_gutter_after_scrolling() {
         let item = Bounds::new(point(px(610.), px(-200.)), size(px(622.), px(815.)));
-        let hit = PageClick::from_point(7, item, point(px(771.), px(211.))).unwrap();
+        let hit = PageClick::from_point(7, 1., item, point(px(771.), px(211.))).unwrap();
         assert_eq!(hit.page, 7);
         assert_eq!((hit.x, hit.y, hit.aspect), (0.25, 0.5, 0.75));
-        assert!(PageClick::from_point(7, item, point(px(615.), px(8.))).is_none());
-        assert!(PageClick::from_point(7, item, point(px(710.), px(614.))).is_none());
+        assert!(PageClick::from_point(7, 1., item, point(px(615.), px(8.))).is_none());
+        assert!(PageClick::from_point(7, 1., item, point(px(710.), px(614.))).is_none());
+        assert!(PageClick::from_point(7, 0.5, item, point(px(740.), px(8.))).is_none());
+        let hit = PageClick::from_point(7, 0.5, item, point(px(921.), px(211.))).unwrap();
+        assert_eq!((hit.x, hit.y), (0.5, 0.5));
     }
 }

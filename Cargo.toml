@@ -8,6 +8,7 @@ version = "0.1.0"
 publish = false
 
 [workspace.dependencies]
+notum-document = { path = "crates/notum-document" }
 notum-base64 = { path = "crates/notum-base64" }
 tiny-skia = "0.12"
 notum-graphs = { path = "crates/notum-graphs" }

@@ -1,7 +1,7 @@
 //! Split logical flow at explicit page changes and lexical column boundaries.
 //! A boundary starts a new measure, but only @pagebreak forces a new page.
 use super::{Block, Layout, MM, Placement, Result, Row};
-use notum_parser::ColumnRegion;
+use notum_parser::{ColumnRegion, PageGeometry};
 use std::ops::Range;
 
 #[derive(Clone, Copy)]
@@ -9,6 +9,15 @@ pub(super) struct Settings<'a> {
     pub layout: Layout,
     pub running: [Option<&'a str>; 6],
     pub automatic_notum: bool,
+}
+
+impl Layout {
+    fn set_sheet(&mut self, sheet: PageGeometry) {
+        self.width = sheet.width_mm * MM;
+        self.height = sheet.height_mm * MM;
+        self.margin = sheet.margin_x_mm * MM;
+        self.margin_y = sheet.margin_y_mm * MM;
+    }
 }
 
 pub(super) struct Region<'a> {
@@ -71,6 +80,14 @@ pub(super) fn split<'a>(
                 layout.widths = None;
             }
             if let Some(change) = &b.page_change {
+                if let Some(sheet) = change.geometry {
+                    layout.set_sheet(sheet);
+                    // A column scope can end partway down the new page.
+                    // Restore its outer tracks without changing sheets.
+                    if let Some((_, prior)) = &mut outer {
+                        prior.layout.set_sheet(sheet);
+                    }
+                }
                 if let Some(gap) = change.gap_mm {
                     layout.gap = gap * MM;
                 }

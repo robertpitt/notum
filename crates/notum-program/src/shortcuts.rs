@@ -13,29 +13,43 @@ use notum_syntax::{
 /// An authored revision and its recoverable syntax. Keeping both together
 /// prevents expansion from interpreting token offsets from an earlier edit.
 pub struct Revision<'s> {
-    source: &'s str,
-    tree: Tree,
+    syntax: notum_syntax::Snapshot<'s>,
+    expansion: std::sync::OnceLock<Result<std::sync::Arc<Expansion>>>,
 }
 
-/// Share the editor's syntax pass with shortcut expansion.
 impl<'s> Revision<'s> {
     pub fn parse(file: FileId, source: &'s str) -> Self {
+        Self::new(notum_syntax::Snapshot::new(file, source))
+    }
+
+    pub fn new(syntax: notum_syntax::Snapshot<'s>) -> Self {
         Self {
-            source,
-            tree: notum_syntax::parse(file, source),
+            syntax,
+            expansion: Default::default(),
         }
     }
 
+    pub fn syntax(&self) -> &notum_syntax::Snapshot<'s> {
+        &self.syntax
+    }
+
     pub fn tree(&self) -> &Tree {
-        &self.tree
+        self.syntax.tree()
     }
 
     pub fn expand(&self) -> Result<Expansion> {
-        expand(self.source, Some(&self.tree))
+        expand(self.syntax.source(), Some(self.tree()))
+    }
+
+    /// Share the immutable expansion and inverse map with validation.
+    pub fn shared_expansion(&self) -> Result<std::sync::Arc<Expansion>> {
+        self.expansion
+            .get_or_init(|| self.expand().map(std::sync::Arc::new))
+            .clone()
     }
 
     pub fn into_tree(self) -> Tree {
-        self.tree
+        self.syntax.into_tree()
     }
 }
 

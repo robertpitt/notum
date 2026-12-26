@@ -264,8 +264,10 @@ fn column_ends(rows: &mut [Row], avail: f64, ends: &mut [usize], balanced: bool)
     let mut lo = 0.;
     let mut hi = avail;
     let mut trial = [0; 6];
-    // Eighteen probes resolve even a 500 mm page to within 0.01 pt.
-    for _ in 0..18 {
+    // Keep the existing splits up to 500 mm. One more bisection resolves
+    // even the largest named sheet (1456 mm) to within 0.01 pt.
+    let probes = if avail > 500. * MM { 19 } else { 18 };
+    for _ in 0..probes {
         let height = (lo + hi) / 2.;
         let mut offset = 0;
         for end in &mut trial[..ends.len()] {
@@ -753,7 +755,7 @@ pub fn typeset_mapped(
     mapping: Option<(&str, &mut Vec<SourceLocation>)>,
 ) -> Result<Vec<String>> {
     compose_pages(
-        Prepared::new(paper, assets)?,
+        Prepared::new(paper, assets)?.article(),
         faces,
         Options {
             cache,
@@ -1108,10 +1110,7 @@ fn write_page(
 }
 
 fn compose_pages<T>(
-    Prepared {
-        mut paper,
-        resources,
-    }: Prepared,
+    (paper, resources): (&Paper, &Resources),
     faces: &Path,
     Options {
         cache,
@@ -1151,11 +1150,10 @@ fn compose_pages<T>(
         grid: paper.grid_pt,
     };
     layout.validate_columns()?;
-    let (mut blocks, mode, full_width_references) = (
-        std::mem::take(&mut paper.blocks),
-        std::mem::take(&mut paper.style),
-        paper.full_width_references,
-    );
+    let blocks = paper.blocks.as_slice();
+    let full_width_references = paper.full_width_references;
+    // Keep derived geometry out of the shared logical document.
+    let mut spans: Vec<_> = blocks.iter().map(|block| block.span_all).collect();
     // Flow an attached heading or paragraph at the width of a following span.
     // Work backwards to propagate the measure through a chain of keep requests.
     let mut followed_by_span = false;
@@ -1171,7 +1169,7 @@ fn compose_pages<T>(
             || b.container.as_ref().is_some_and(|c| c.span)
             || (followed_by_span && attached && b.container.is_none());
         if followed_by_span && attached {
-            blocks[i].span_all = true;
+            spans[i] = true;
         }
     }
 
@@ -1210,7 +1208,7 @@ fn compose_pages<T>(
     let composing = std::time::Instant::now();
     let mut paginated = std::time::Duration::ZERO;
     let mut regions = regions::split(
-        &blocks,
+        blocks,
         &paper.column_regions,
         regions::Settings {
             layout,
@@ -1232,17 +1230,15 @@ fn compose_pages<T>(
     let mut pages = 0usize;
     // Keep each region's rows alive through export. A following region can
     // depend on the last balanced baseline even during width-aware reflow.
-    let mut sheet_width = layout.width;
+    let mut spread = false;
     for region in &mut regions {
         let first_block = &blocks[region.blocks.start];
         if region.fresh_page {
-            sheet_width = if first_block.bleed == Some(Bleed::Spread) {
-                2. * layout.width
-            } else {
-                layout.width
-            };
+            spread = first_block.bleed == Some(Bleed::Spread);
         }
-        region.settings.layout.width = sheet_width;
+        if spread {
+            region.settings.layout.width *= 2.;
+        }
         let layout = region.settings.layout;
         let wide = layout.width - 2. * layout.margin;
         if first_block.bleed.is_some() {
@@ -1286,7 +1282,7 @@ fn compose_pages<T>(
                     format!("line {line}: expected column content before @columnbreak")
                 })?;
                 if blocks.get(index + 1).is_none_or(|next| {
-                    next.span_all
+                    spans[index + 1]
                         || next.container.as_ref().is_some_and(|c| c.span)
                         || (next.kind == "bibliography" && full_width_references)
                 }) {
@@ -1301,7 +1297,7 @@ fn compose_pages<T>(
                 }
                 continue;
             }
-            let span = b.span_all || b.container.as_ref().is_some_and(|c| c.span);
+            let span = spans[index] || b.container.as_ref().is_some_and(|c| c.span);
             let available = if let Some(p) = &mut plan {
                 p.begin(b, head, span, body)?
             } else if span {
@@ -1351,7 +1347,7 @@ fn compose_pages<T>(
                     leading_pt: b.leading_pt,
                     reservations: None,
                     skip_svg: !emit_svg,
-                    tracks: plan.as_ref().and_then(|p| p.lines(b)),
+                    tracks: plan.as_ref().and_then(|p| p.lines(b, spans[index])),
                     language,
                     link_color: paper.link_color,
                     font: equations.font(),
@@ -1389,7 +1385,8 @@ fn compose_pages<T>(
                         .filter(|n| n.kind == "footnote" && !n.inline_note && b.kind == "p")
                         .map(|n| (n.id.as_str(), n.note.as_str())),
                 };
-                if inline.tracks.is_none()
+                if !spans[index]
+                    && inline.tracks.is_none()
                     && reflow.append_paragraph(b, cw, &inline, &mut fonts, &mut flow, body)?
                 {
                     return Ok(());
@@ -1461,7 +1458,7 @@ fn compose_pages<T>(
                         &inline,
                         &mut fonts,
                         words,
-                        Some((&resources, layout.height - 2. * layout.margin_y)),
+                        Some((resources, layout.height - 2. * layout.margin_y)),
                     )?),
                     "p" | "theorem" | "proof" => {
                         body.extend(reflow.fragment(b, cw, &inline, &mut fonts, words, None)?)
@@ -1564,7 +1561,7 @@ fn compose_pages<T>(
                     }
                 }
                 r.line = line;
-                r.span_all |= b.span_all;
+                r.span_all |= spans[index];
                 r.anchored = b.float == Float::Here;
             }
             if let Some(c) = &b.container {
@@ -1583,7 +1580,11 @@ fn compose_pages<T>(
                     body.extend(pending_notes);
                     regions::attach_notes(body)?;
                 }
-                p.record(first, &mut body[first..], p.lines(b).is_some())?;
+                p.record(
+                    first,
+                    &mut body[first..],
+                    p.lines(b, spans[index]).is_some(),
+                )?;
             } else if b.inline_note && blocks.get(index + 1).is_none_or(|next| !next.inline_note) {
                 regions::attach_notes(body)?;
             }
@@ -1681,24 +1682,39 @@ fn compose_pages<T>(
             placed[*at].line = row;
         }
     }
-    let furniture = margin_content(&mut fonts, layout, paper.side_note.as_deref(), paper.tab)?;
+    // Reuse repeated notes and tabs once per distinct sheet. A shorter page
+    // can change the wrapping or vertical position of the same content.
+    let mut furniture = margins::Furniture::default();
+    if paper.side_note.is_some() || paper.tab.is_some() {
+        for settings in &measures {
+            let layout = settings.layout;
+            if let std::collections::btree_map::Entry::Vacant(slot) =
+                furniture.entry(margins::sheet_key(layout))
+            {
+                slot.insert(margin_content(
+                    &mut fonts,
+                    layout,
+                    paper.side_note.as_deref(),
+                    paper.tab,
+                )?);
+            }
+        }
+    }
     margins.place(&mut placed, &measures, &furniture)?;
-    for (line, x, y) in &furniture {
-        let index = order.len();
-        order.entry(line.id.as_str()).or_insert(index);
-        for page in 1..=pages {
-            placed.push(Placement {
-                page,
-                col: 0,
-                measure: 0.,
-                x: if line.kind == "tab" {
-                    *x + (measures[page - 1].layout.width - layout.width)
-                } else {
-                    *x
-                },
-                y: *y,
-                line,
-            });
+    for (index, settings) in measures.iter().enumerate() {
+        if let Some(rows) = furniture.get(&margins::sheet_key(settings.layout)) {
+            for (line, x, y) in rows {
+                let next = order.len();
+                order.entry(line.id.as_str()).or_insert(next);
+                placed.push(Placement {
+                    page: index + 1,
+                    col: 0,
+                    measure: 0.,
+                    x: *x,
+                    y: *y,
+                    line,
+                });
+            }
         }
     }
     let mut starts = BTreeMap::new();
@@ -1710,7 +1726,7 @@ fn compose_pages<T>(
         starts.entry(r.line.id.as_str()).or_insert(r.page);
     }
     let headwords = if paper.headwords {
-        headword_ranges(&blocks, &starts)
+        headword_ranges(blocks, &starts)
     } else {
         BTreeMap::new()
     };
@@ -1726,7 +1742,7 @@ fn compose_pages<T>(
     });
     let context = PageContext {
         pages,
-        style: mode.trim(),
+        style: paper.style.trim(),
         language: paper.language.as_deref().unwrap_or("en"),
         order: &order,
         starts: &starts,
@@ -1750,7 +1766,7 @@ fn compose_pages<T>(
                 settings,
                 page,
                 pages,
-                &paper,
+                paper,
                 headwords.get(&page).copied(),
             )?
         };
@@ -1846,7 +1862,7 @@ fn compose_pages<T>(
     if let Some((source, map)) = mapping {
         *map = source::locations(
             source,
-            &blocks,
+            blocks,
             &placed,
             &measures,
             match &paper.sources {

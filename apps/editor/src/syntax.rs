@@ -4,6 +4,7 @@ mod colors;
 mod gutter;
 pub use gutter::Assets;
 pub(crate) mod service;
+use crate::document::Revisions;
 use colors::Ink;
 use gpui_kit::{
     App, Context, HighlightStyle, SharedString, Task, Window,
@@ -12,8 +13,7 @@ use gpui_kit::{
         InputHighlighter, Rope, RopeExt, language_config::LanguageConfig, set_language_config,
     },
 };
-use notum_diagnostics::FileId;
-use notum_syntax::{TokenKind, parse};
+use notum_syntax::TokenKind;
 use std::{cell::RefCell, ops::Range, rc::Rc, time::Duration};
 
 pub fn install(cx: &mut App) {
@@ -27,8 +27,8 @@ pub fn install(cx: &mut App) {
     );
 }
 
-pub fn configure(state: &mut EditorState, cx: &mut Context<EditorState>) {
-    state.lsp_mut().hover_provider = Some(Rc::new(service::Service));
+pub fn configure(state: &mut EditorState, revisions: Revisions, cx: &mut Context<EditorState>) {
+    state.lsp_mut().hover_provider = Some(Rc::new(service::Service(revisions.clone())));
     let syntax = Rc::new(RefCell::new(Syntax::default()));
     state.create_line_decorations_collection(Rc::new(gutter::Dots(syntax.clone())), cx);
     state.set_highlighter_factory(
@@ -37,6 +37,7 @@ pub fn configure(state: &mut EditorState, cx: &mut Context<EditorState>) {
                 return None;
             }
             Some(Box::new(Highlighter {
+                revisions: revisions.clone(),
                 syntax: syntax.clone(),
                 pending: None,
             }))
@@ -45,10 +46,15 @@ pub fn configure(state: &mut EditorState, cx: &mut Context<EditorState>) {
     );
 }
 
-pub fn set_hover(editor: &gpui_kit::Entity<EditorState>, enabled: bool, cx: &mut App) {
+pub fn set_hover(
+    editor: &gpui_kit::Entity<EditorState>,
+    enabled: bool,
+    revisions: &Revisions,
+    cx: &mut App,
+) {
     editor.update(cx, |state, cx| {
         state.lsp_mut().hover_provider = if enabled {
-            Some(Rc::new(service::Service))
+            Some(Rc::new(service::Service(revisions.clone())))
         } else {
             None
         };
@@ -65,11 +71,36 @@ struct Syntax {
     folds: Vec<FoldRange>,
 }
 
-fn analyze(rope: &Rope, folding: bool) -> Syntax {
-    let source = rope.to_string();
-    let tree = parse(FileId(0), &source);
+fn analyze(rope: &Rope, folding: bool, revisions: &Revisions) -> Syntax {
+    let revision = revisions.snapshot(rope, revisions.kind());
+    let source = revision.source();
+    let Some(tree) = revision.tree() else {
+        let mut syntax = Syntax::default();
+        if let Ok(doc) = revision.parse() {
+            for block in &doc.paper.blocks {
+                let span = block.span.clone();
+                match block.kind.as_str() {
+                    "title" | "section" | "subsection" | "subsubsection" => {
+                        syntax.runs.push((span, Ink::Heading))
+                    }
+                    "code" | "equation" => {
+                        if folding {
+                            let start = rope.offset_to_point(span.start).row;
+                            let end = rope.offset_to_point(span.end).row;
+                            if start < end {
+                                syntax.folds.push(FoldRange::new(start, end));
+                            }
+                        }
+                        syntax.runs.push((span, Ink::String));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        return syntax;
+    };
     let mut syntax = Syntax {
-        dots: gutter::collect(&source),
+        dots: gutter::collect(source),
         ..Default::default()
     };
     if folding {
@@ -102,7 +133,7 @@ fn analyze(rope: &Rope, folding: bool) -> Syntax {
             .sort_unstable_by_key(|f| (f.start_line, std::cmp::Reverse(f.end_line)));
         syntax.folds.dedup_by_key(|f| f.start_line);
     }
-    colors::collect(&mut syntax.runs, &source, &tree, 0, true);
+    colors::collect(&mut syntax.runs, source, tree, 0, true);
     syntax
 }
 
@@ -160,6 +191,7 @@ impl Syntax {
 
 #[derive(Default)]
 struct Highlighter {
+    revisions: Revisions,
     syntax: Rc<RefCell<Syntax>>,
     pending: Option<Task<()>>,
 }
@@ -176,13 +208,14 @@ impl Highlighter {
         // publication, even when the worker is already processing the snapshot.
         let text = text.clone();
         let current = self.syntax.clone();
+        let revisions = self.revisions.clone();
         self.pending = Some(cx.spawn_in(window, async move |entity, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(16))
                 .await;
             let next = cx
                 .background_executor()
-                .spawn(async move { analyze(&text, folding) })
+                .spawn(async move { analyze(&text, folding, &revisions) })
                 .await;
             let folds = next.folds.clone();
             *current.borrow_mut() = next;
@@ -242,9 +275,21 @@ impl InputHighlighter for Highlighter {
 mod tests {
     use super::*;
     #[test]
+    fn markdown_uses_its_own_headings_and_folds_without_command_help() {
+        let revisions = Revisions::default();
+        revisions.set_kind(notum_svg::SourceKind::Markdown);
+        let text = Rope::from("# Sample\n\n@pagebreak\n\n~~~\n@section { Code }\n~~~");
+        let syntax = analyze(&text, true, &revisions);
+        assert!(syntax.runs.iter().any(|(_, ink)| *ink == Ink::Heading));
+        assert!(!syntax.runs.iter().any(|(_, ink)| *ink == Ink::Command));
+        assert_eq!(syntax.folds.len(), 1);
+        assert!(revisions.snapshot(&text, revisions.kind()).tree().is_none());
+    }
+
+    #[test]
     fn kitchen_sync_uses_original_spans_and_literal_examples() {
         let source = include_str!("../../../examples/kitchen-sync.notum");
-        let syntax = analyze(&Rope::from(source), true);
+        let syntax = analyze(&Rope::from(source), true, &Revisions::default());
         assert!(syntax.folds.len() > 35);
         assert_eq!(
             syntax.runs.iter().filter(|(_, s)| *s == Ink::Fence).count(),
@@ -256,7 +301,11 @@ mod tests {
                 .iter()
                 .any(|(r, s)| *s == Ink::Command && &source[r.clone()] == "theme")
         );
-        assert!(syntax.dots.contains(&(889, 0xff754b)));
+        let swatch = source
+            .lines()
+            .position(|line| line.contains("@rect((387,0),(510,64)"))
+            .unwrap();
+        assert!(syntax.dots.contains(&(swatch, 0xff754b)));
         let hash = source.find("#FF754B").unwrap();
         let hash_style = syntax.visible(&(hash..hash + 1))[0].1;
         assert_eq!(hash_style, Ink::String.style());

@@ -1,6 +1,6 @@
 //! Editor queries for ordinary property headers and nested theme defaults.
 use super::{Completion, CompletionKind, Query};
-use notum_schema::{Context, commands, theme_role, visual_field};
+use notum_schema::{Context, commands, theme_role};
 use notum_syntax::{Command, program::theme_cursor};
 
 impl Query<'_> {
@@ -23,9 +23,7 @@ impl Query<'_> {
                 "chart" | "plot" | "draw" => commands(notum_analysis::context(Some(role), true))
                     .filter(|s| {
                         theme_role(&format!("{role}.{}", s.name)).is_some()
-                            && s.arguments
-                                .iter()
-                                .any(|a| a.position.is_none() && visual_field(a.name).is_some())
+                            && s.arguments.iter().any(|a| a.is_theme_property())
                     })
                     .map(|s| s.name)
                     .collect(),
@@ -50,20 +48,14 @@ impl Query<'_> {
         };
         let Some(spec) = spec else { return out };
         if let Some((key, value)) = field.split_once(':') {
-            if let Some(arg) = spec
-                .option(key.trim())
-                .filter(|a| a.position.is_none() && visual_field(a.name).is_some())
-            {
+            if let Some(arg) = spec.option(key.trim()).filter(|a| a.is_theme_property()) {
                 let start = self.offset - value.trim_start().len();
                 return self.values(cmd, arg, start..word.end);
             }
             return vec![];
         }
         for arg in spec.arguments {
-            if !arg.name.starts_with(prefix)
-                || arg.position.is_some()
-                || visual_field(arg.name).is_none()
-            {
+            if !arg.name.starts_with(prefix) || !arg.is_theme_property() {
                 continue;
             }
             let mut item = Completion::new(

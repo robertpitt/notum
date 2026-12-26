@@ -1,8 +1,9 @@
 //! Analyse a revision without loading fonts, paginating or starting a renderer.
 #![forbid(unsafe_code)]
 use notum_diagnostics::{Diagnostic, FileId, SourceMap, Span};
+use notum_document::{Revision, SourceKind};
 use notum_syntax::Tree;
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 mod context;
 mod lint;
 mod math;
@@ -39,7 +40,7 @@ pub struct Symbol {
 #[derive(Debug, Default)]
 pub struct Analysis {
     pub files: SourceMap,
-    pub trees: Vec<Tree>,
+    pub trees: Vec<Arc<Tree>>,
     pub symbols: Vec<Symbol>,
     pub references: Vec<Reference>,
     pub diagnostics: Vec<Diagnostic>,
@@ -186,10 +187,15 @@ pub fn inspect(
     kind: notum_assets::SourceKind,
     lint: bool,
 ) -> Analysis {
-    if kind == notum_assets::SourceKind::Markdown {
-        return analyze_markdown(source);
+    inspect_revision(&Revision::new(source.into(), kind), base, lint)
+}
+
+/// Inspect the same root as layout. Dependencies are read afresh for this project.
+pub fn inspect_revision(revision: &Revision, base: &std::path::Path, lint: bool) -> Analysis {
+    if revision.kind() == SourceKind::Markdown {
+        return markdown(revision);
     }
-    let mut result = analyze_project(source, base);
+    let mut result = project::inspect_root(revision, base);
     if lint {
         let warnings = result.lint();
         result.diagnostics.extend(warnings);
@@ -202,35 +208,43 @@ pub fn inspect(
 
 /// Inspect standalone Markdown without interpreting commands or reading files.
 pub fn analyze_markdown(source: &str) -> Analysis {
+    markdown(&Revision::new(source.into(), SourceKind::Markdown))
+}
+
+fn markdown(revision: &Revision) -> Analysis {
     let mut result = Analysis::default();
-    let file = result.files.add("main.md", source);
-    result.trees.push(Tree::default());
-    match notum_parser::parse_markdown(source) {
-        Ok(doc) => {
-            for block in doc.paper.blocks {
-                if matches!(
-                    block.kind.as_str(),
-                    "title" | "section" | "subsection" | "subsubsection"
-                ) {
-                    result
-                        .headings
-                        .push((block.span.start, block.kind, block.text));
-                }
-            }
-        }
-        Err(e) => result
-            .diagnostics
-            .push(Diagnostic::error("F0501", file, e.span, e.message)),
+    let file = result.files.add("main.md", revision.source());
+    result.trees.push(Arc::default());
+    match revision.parse() {
+        Ok(doc) => result.headings.extend(
+            notum_document::markdown_headings(doc)
+                .map(|(at, name, title)| (at, name.to_owned(), title.to_owned())),
+        ),
+        Err(e) => result.diagnostics.push(Diagnostic::error(
+            "F0501",
+            file,
+            e.span.clone(),
+            e.message.clone(),
+        )),
     }
     result
 }
 
 /// Inspect unsaved text without reading any project dependencies.
 pub fn analyze(source: &str) -> Analysis {
+    analyze_revision(&Revision::new(source.into(), SourceKind::Notum))
+}
+
+/// Inspect this buffer without reading project dependencies.
+pub fn analyze_revision(revision: &Revision) -> Analysis {
+    if revision.kind() == SourceKind::Markdown {
+        return markdown(revision);
+    }
+    let source = revision.source();
     let mut result = Analysis::default();
     let id = result.files.add("main.notum", source);
-    if source.len() > notum_assets::MAX_SOURCE {
-        result.trees.push(Tree::default());
+    let Some(native) = revision.native() else {
+        result.trees.push(Arc::default());
         result.diagnostics.push(Diagnostic::error(
             "F0603",
             id,
@@ -238,21 +252,23 @@ pub fn analyze(source: &str) -> Analysis {
             "manuscript exceeds 16 MiB",
         ));
         return result;
-    }
+    };
+    result.trees.push(native.syntax().tree().clone());
     if notum_parser::uses_program(source) {
-        let revision = notum_program::Revision::parse(id, source);
-        let expansion = revision.expand();
-        result.trees.push(revision.into_tree());
-        result.program(source, expansion, |range| id.span(range));
+        result.program(
+            source,
+            native.shared_expansion(),
+            revision.parse().is_ok(),
+            |range| id.span(range),
+        );
         return result;
     }
-    let (tree, parsed) = notum_parser::parse_with_syntax(id, source);
-    result.trees.push(tree);
+    let parsed = revision.parse();
     result.finish();
     symbols::link_math(&mut result);
     if let Err(err) = parsed {
         math::recover(id, source, &result.trees[id.0], &mut result.diagnostics);
-        result.strict_error(id, err.span, err.message);
+        result.strict_error(id, err.span.clone(), err.message.clone());
     }
     result
 }

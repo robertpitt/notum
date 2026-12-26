@@ -7,16 +7,18 @@ impl Analysis {
     pub(super) fn program(
         &mut self,
         source: &str,
-        expansion: Result<Expansion, Error>,
+        expansion: Result<std::sync::Arc<Expansion>, Error>,
+        verified: bool,
         origin: impl Fn(Range<usize>) -> Span,
     ) {
-        self.expanded_analysis(expansion, &origin);
+        self.expanded_analysis(expansion, verified, &origin);
         self.link_styles(source, origin);
     }
 
     fn expanded_analysis(
         &mut self,
-        expansion: Result<Expansion, Error>,
+        expansion: Result<std::sync::Arc<Expansion>, Error>,
+        verified: bool,
         origin: impl Fn(Range<usize>) -> Span,
     ) {
         let expanded = match expansion {
@@ -61,13 +63,13 @@ impl Analysis {
         generated.trees.push(if unchanged {
             std::mem::take(&mut self.trees[root.0])
         } else {
-            notum_syntax::parse(root, text)
+            notum_syntax::parse(root, text).into()
         });
         // Imported bibliography and CSV definitions keep their real file IDs.
         generated.symbols = std::mem::take(&mut self.symbols);
         generated.finish();
         symbols::link_math(&mut generated);
-        if let Err(error) = notum_parser::parse_expanded(text) {
+        if !verified && let Err(error) = notum_parser::parse_expanded(text) {
             math::recover(root, text, &generated.trees[0], &mut generated.diagnostics);
             generated.strict_error(root, error.span, error.message);
         }

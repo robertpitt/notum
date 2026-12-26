@@ -94,7 +94,7 @@ impl Prepared {
     pub fn typeset(self, faces: &Path, output: Output) -> Result<(Vec<String>, Report)> {
         let mut report = Report::default();
         let pages = compose_pages(
-            self,
+            self.article(),
             faces,
             Options {
                 report: Some(&mut report),

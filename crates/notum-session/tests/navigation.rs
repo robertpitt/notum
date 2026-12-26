@@ -97,6 +97,30 @@ fn display_placements_survive_unrelated_edits() -> Result<()> {
 }
 
 #[test]
+fn a_prose_edit_and_undo_reuse_a_long_run_of_equations() -> Result<()> {
+    let dir = Path::new(".");
+    let mut source = String::from("Opening.\n@pagebreak\n");
+    for n in 1..=513 {
+        source.push_str(&format!("@equation {{ x = {n} }}\n"));
+    }
+    let edited = source.replacen("Opening", "Résumé", 1);
+    let mut session = Session::with_source_map();
+    session.update(&source, dir)?;
+    for text in [&edited, &source] {
+        let update = session.update(text, dir)?;
+        assert_eq!(update.paragraphs.math_hits, 513);
+        assert_eq!(update.paragraphs.math_misses, 0);
+        assert_eq!(update.generated_pages, 1);
+        assert!(!session.page_unchanged(0));
+        let mut clean = Session::with_source_map();
+        clean.update(text, dir)?;
+        assert!(session.document().unwrap().pages == clean.document().unwrap().pages);
+        assert_eq!(session.locations(), clean.locations());
+    }
+    Ok(())
+}
+
+#[test]
 fn generated_style_edit_and_undo_match_clean_pages() -> Result<()> {
     let src = r##"@style callout { color: "#008877", size: 14pt }
 @template lab extends article-v1 { paragraph: callout, footer: "Test {page}/{pages}" }

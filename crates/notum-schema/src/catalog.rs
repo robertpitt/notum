@@ -80,6 +80,34 @@ const DATA: Arg = arg("data", Dataset, "Name of a preceding @data declaration");
 const GRID: Arg = arg("grid", SWITCH, "Show grid lines").default("on");
 
 const MASTER: Arg = arg("master", Identifier, "Name of a declared page master");
+const PAPER: Arg = arg(
+    "paper",
+    Enum(super::paper::CHOICES),
+    "Paper size or custom dimensions",
+)
+.pos(0);
+const ORIENTATION: Arg = arg(
+    "orientation",
+    Enum(&["portrait", "landscape"]),
+    "Set the long edge vertically or horizontally",
+);
+const PAPER_WIDTH: Arg = arg(
+    "width",
+    Millimetres(25, 500),
+    "Required for custom paper only",
+);
+const PAPER_HEIGHT: Arg = arg(
+    "height",
+    Millimetres(25, 500),
+    "Required for custom paper only",
+);
+const MARGIN: Arg = arg(
+    "margin",
+    MM,
+    "Uniform page margin. The default depends on paper and theme",
+);
+const MARGIN_X: Arg = arg("margin_x", MM, "Left and right margins");
+const MARGIN_Y: Arg = arg("margin_y", MM, "Top and bottom margins");
 const WIDTHS: Arg = arg(
     "widths",
     TrackWidths,
@@ -345,35 +373,22 @@ pub(super) const BLOCKS: &[Cmd] = &[
         "page",
         None,
         "Set paper size and document typography",
-        "(${1:A4}, margin: ${2:20mm})",
+        "(${1:A4})",
         MASTER,
         NAMED_STYLE,
-        arg("paper", Enum(&["A4", "A3", "custom"]), "Paper format")
-            .pos(0)
-            .default("A4"),
-        arg(
-            "width",
-            Millimetres(25, 500),
-            "Required for custom paper only"
-        ),
-        arg(
-            "height",
-            Millimetres(25, 500),
-            "Required for custom paper only"
-        ),
-        arg(
-            "margin",
-            MM,
-            "Uniform page margin. The default depends on paper and theme"
-        ),
+        PAPER.default(super::DEFAULT_PAPER.name),
+        ORIENTATION,
+        PAPER_WIDTH,
+        PAPER_HEIGHT,
+        MARGIN,
+        MARGIN_X,
+        MARGIN_Y,
         arg("header_left", StringOrOff, "Running header left region"),
         arg("header_center", StringOrOff, "Running header center region"),
         arg("header_right", StringOrOff, "Running header right region"),
         arg("footer_left", StringOrOff, "Running footer left region"),
         arg("footer_center", StringOrOff, "Running footer center region"),
         arg("footer_right", StringOrOff, "Running footer right region"),
-        arg("margin_x", MM, "Left and right margins"),
-        arg("margin_y", MM, "Top and bottom margins"),
         arg("font", Identifier, "Text family"),
         arg("math_font", Identifier, "Mathematics family"),
         arg("link_color", Color, "Hyperlink text colour"),
@@ -509,8 +524,15 @@ pub(super) const BLOCKS: &[Cmd] = &[
     cmd!(
         "pagebreak",
         None,
-        "Begin a page, optionally changing column count",
+        "Begin a page and optionally change paper, margins, columns or running text",
         "",
+        PAPER,
+        ORIENTATION,
+        PAPER_WIDTH,
+        PAPER_HEIGHT,
+        MARGIN,
+        MARGIN_X,
+        MARGIN_Y,
         NAMED_STYLE,
         MASTER,
         WIDTHS,

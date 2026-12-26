@@ -1,12 +1,12 @@
-//! A single WebKit child per preview. The compiler snapshot is a cheap Rope
-//! clone. Parse and fetch local assets only when the article is requested.
+//! A single WebKit child per preview. Reuse the logical document from
+//! the successful preview and defer HTML rendering until requested.
 use super::*;
-use gpui_kit::component::input::Rope;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(super) struct Article {
-    source: Option<(Rope, PathBuf, notum_svg::SourceKind)>,
+    source: Option<(Arc<notum_document::ParsedPaper>, PathBuf)>,
     pending: Option<Task<()>>,
     html: Option<String>,
     view: Option<notum_macos::Article>,
@@ -56,7 +56,7 @@ impl Preview {
     }
     pub(crate) fn set_article(
         &mut self,
-        source: (Rope, PathBuf, notum_svg::SourceKind),
+        source: (Arc<notum_document::ParsedPaper>, PathBuf),
         cx: &mut Context<Self>,
     ) {
         self.article.pending = None;
@@ -70,12 +70,10 @@ impl Preview {
 
     pub(super) fn article(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if !self.obscured
-            && let Some((text, base, kind)) = self.article.source.take()
+            && let Some((paper, base)) = self.article.source.take()
         {
             let render = cx.background_spawn(async move {
-                notum_svg::Project::parse_as(&text.to_string(), &base, kind)
-                    .and_then(|(_, paper)| notum_html::export(&paper, &base))
-                    .map_err(|e| e.to_string())
+                notum_html::export(&paper, &base).map_err(|e| e.to_string())
             });
             self.article.pending = Some(cx.spawn(async move |this, cx| {
                 let result = render.await;

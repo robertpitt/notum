@@ -3,6 +3,7 @@
 //! at the same position can retain their rendered preview. Call update on every
 //! source, font or asset change, even if the manuscript itself did not change.
 #![forbid(unsafe_code)]
+use notum_document::{ParsedPaper, Revision};
 pub use notum_layout::SourceLocation;
 use notum_svg::{
     Document, ParagraphCache, Result, ShapeCache,
@@ -40,7 +41,9 @@ pub type SharedSession = EditSession<Arc<String>>;
 #[derive(Default)]
 pub struct EditSession<P> {
     locations: Option<Vec<SourceLocation>>,
-    cacheable_source: Option<String>,
+    revision: Option<Arc<Revision>>,
+    parsed: Option<Arc<ParsedPaper>>,
+    cacheable: bool,
     shapes: ShapeCache,
     paragraphs: ParagraphCache,
     page_cache: notum_layout::PageCache,
@@ -104,9 +107,28 @@ impl<P: Default + From<String> + Borrow<String>> EditSession<P> {
         assets: &Path,
         kind: notum_svg::SourceKind,
     ) -> Result<Update> {
+        let revision = Revision::update(self.revision.as_ref(), source, kind);
+        self.update_revision(revision, assets)
+    }
+
+    /// Last successfully compiled source and syntax, even after a failed edit.
+    pub fn revision(&self) -> Option<&Revision> {
+        self.revision.as_deref()
+    }
+
+    /// The resolved logical document used to generate the current pages.
+    pub fn parsed(&self) -> Option<&Arc<ParsedPaper>> {
+        self.parsed.as_ref()
+    }
+
+    /// Compile the same immutable revision used by the editor's language services.
+    pub fn update_revision(&mut self, revision: Arc<Revision>, assets: &Path) -> Result<Update> {
+        let source = revision.source();
+        let kind = revision.kind();
         let pinned = pinned_fonts() && kind == notum_svg::SourceKind::Notum;
         if pinned
-            && self.cacheable_source.as_deref() == Some(source)
+            && self.cacheable
+            && self.revision().is_some_and(|old| old.source() == source)
             && let Some(doc) = &self.document
         {
             let pages = doc.pages.len();
@@ -130,7 +152,7 @@ impl<P: Default + From<String> + Borrow<String>> EditSession<P> {
                 reused_previews: self.previews.len(),
             });
         }
-        let (project, parsed) = notum_svg::Project::parse_as(source, assets, kind)?;
+        let (project, parsed) = revision.resolve(assets)?;
         // A missing image shortcut is plain text in the resolved paper.
         // Recheck the asset even when the source has not changed.
         let cacheable = pinned
@@ -138,7 +160,7 @@ impl<P: Default + From<String> + Borrow<String>> EditSession<P> {
             && !source.contains("![")
             && self_contained(&parsed.paper);
         let changes = self.page_cache.typeset(
-            parsed.paper,
+            &parsed.paper,
             assets,
             &notum_svg::font_dir(),
             &mut self.shapes,
@@ -176,7 +198,9 @@ impl<P: Default + From<String> + Borrow<String>> EditSession<P> {
         self.previews
             .retain(|(i, _)| self.unchanged.get(*i) == Some(&true));
         let reused_pages = self.unchanged.iter().filter(|&&same| same).count();
-        self.cacheable_source = cacheable.then(|| source.to_owned());
+        self.cacheable = cacheable;
+        self.revision = Some(revision);
+        self.parsed = Some(parsed);
         Ok(Update {
             recompiled: true,
             shapes: self.shapes.stats(),

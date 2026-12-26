@@ -208,12 +208,19 @@ impl Query<'_> {
                 .iter()
                 .filter(|choice| choice.starts_with(prefix))
                 .map(|choice| {
-                    Completion::new(
+                    let mut item = Completion::new(
                         CompletionKind::Value,
                         *choice,
                         arg.description,
                         range.clone(),
-                    )
+                    );
+                    if arg.name == "paper" {
+                        item.detail = match notum_schema::paper_size(choice) {
+                            Some(size) => format!("{} × {} mm", size.width_mm, size.height_mm),
+                            None => "Specify width and height in mm (25–500 each)".into(),
+                        };
+                    }
+                    item
                 })
                 .collect(),
         }

@@ -3,7 +3,8 @@
 use crate::{ParseError, Result, USAGE};
 use notum_analysis::{Analysis, inspect};
 use notum_diagnostics::{Diagnostic, Encoding, FileId, Severity, SourceMap, Span};
-use notum_svg::{Output, Prepared, Project, SourceKind, font_dir};
+use notum_document::{Project, SourceKind};
+use notum_svg::{Output, Prepared, font_dir};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{

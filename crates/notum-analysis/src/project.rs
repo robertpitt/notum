@@ -12,10 +12,18 @@ use std::{
 
 /// Analyze an in-memory root revision and its local text dependencies.
 pub fn analyze_project(source: &str, dir: &Path) -> Analysis {
+    inspect_root(
+        &notum_document::Revision::new(source.into(), notum_assets::SourceKind::Notum),
+        dir,
+    )
+}
+
+pub(super) fn inspect_root(shared: &notum_document::Revision, dir: &Path) -> Analysis {
+    let source = shared.source();
     let mut result = Analysis::default();
     let root = result.files.add("main.notum", source);
     if source.len() > MAX_SOURCE {
-        result.trees.push(Tree::default());
+        result.trees.push(Default::default());
         result.diagnostics.push(Diagnostic::error(
             "F0603",
             root,
@@ -26,8 +34,8 @@ pub fn analyze_project(source: &str, dir: &Path) -> Analysis {
     }
     // Reserve file zero while the revision owns its tree. Expansion can
     // borrow that tree unless includes produce a different manuscript.
-    let revision = notum_program::Revision::parse(root, source);
-    result.trees.push(Tree::default());
+    let revision = shared.native().unwrap();
+    result.trees.push(Default::default());
     let mut project = Project {
         dir,
         result,
@@ -46,22 +54,27 @@ pub fn analyze_project(source: &str, dir: &Path) -> Analysis {
         .iter()
         .any(|p| notum_parser::uses_program(project.result.files.slice(p).unwrap()));
     let expansion = (program && project.includes == 0 && project.result.diagnostics.is_empty())
-        .then(|| revision.expand());
-    project.result.trees[root.0] = revision.into_tree();
+        .then(|| revision.shared_expansion());
+    project.result.trees[root.0] = revision.syntax().tree().clone();
     if program {
         if project.result.diagnostics.is_empty() {
             let mut result = std::mem::take(&mut project.result);
             if let Some(expansion) = expansion {
-                result.program(source, expansion, |range| root.span(range));
+                result.program(source, expansion, shared.parse().is_ok(), |range| {
+                    root.span(range)
+                });
             } else {
                 let text: String = project
                     .pieces
                     .iter()
                     .map(|p| result.files.slice(p).unwrap())
                     .collect();
-                result.program(&text, notum_program::expand(&text), |range| {
-                    project.origin(range)
-                });
+                result.program(
+                    &text,
+                    notum_program::expand(&text).map(std::sync::Arc::new),
+                    false,
+                    |range| project.origin(range),
+                );
             }
             return result;
         }
@@ -74,7 +87,7 @@ pub fn analyze_project(source: &str, dir: &Path) -> Analysis {
         .iter()
         .any(|d| d.code.starts_with("F06"))
     {
-        project.strict(source);
+        project.strict(shared);
     }
     symbols::link_math(&mut project.result);
     project.result
@@ -297,7 +310,7 @@ impl Project<'_> {
                 }
                 Tree::default()
             };
-            self.result.trees.push(tree);
+            self.result.trees.push(tree.into());
             id
         };
         if let Kind::Csv(owner) = &dep.kind {
@@ -376,7 +389,8 @@ impl Project<'_> {
         self.result.symbols.extend(imported);
     }
 
-    fn strict(&mut self, source: &str) {
+    fn strict(&mut self, shared: &notum_document::Revision) {
+        let source = shared.source();
         let mut expanded = String::new();
         let manuscript = if self.includes == 0 {
             source
@@ -390,11 +404,10 @@ impl Project<'_> {
         // The unmerged root was already checked for program syntax. Joins
         // between files can introduce syntax that no single piece contains.
         let error = if self.includes == 0 {
-            notum_parser::parse_expanded(manuscript)
+            shared.parse().as_ref().err().cloned()
         } else {
-            notum_parser::parse_spanned(manuscript)
-        }
-        .err();
+            notum_parser::parse_spanned(manuscript).err()
+        };
         let flat = (self.includes > 0
             && (error.is_some()
                 || self

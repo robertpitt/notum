@@ -4,6 +4,43 @@ use gpui_kit::component::input::Rope;
 use notum_session::{SharedSession, SourceLocation};
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
+/// Per-tab reuse shared by background workers. Only source and grammar
+/// participate in this cache. No file reads, layout or rendering under the lock.
+#[derive(Clone, Default)]
+pub(crate) struct Revisions {
+    latest: Arc<std::sync::Mutex<Option<Arc<notum_document::Revision>>>>,
+    markdown: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Revisions {
+    pub fn set_kind(&self, kind: notum_svg::SourceKind) {
+        self.markdown.store(
+            kind == notum_svg::SourceKind::Markdown,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+
+    pub fn kind(&self) -> notum_svg::SourceKind {
+        if self.markdown.load(std::sync::atomic::Ordering::Relaxed) {
+            notum_svg::SourceKind::Markdown
+        } else {
+            notum_svg::SourceKind::Notum
+        }
+    }
+
+    pub fn snapshot(
+        &self,
+        text: &Rope,
+        kind: notum_svg::SourceKind,
+    ) -> Arc<notum_document::Revision> {
+        let source = text.to_string();
+        let mut slot = self.latest.lock().unwrap();
+        let next = notum_document::Revision::update(slot.as_ref(), source, kind);
+        *slot = Some(next.clone());
+        next
+    }
+}
+
 pub struct Revision {
     pub id: u64,
     pub kind: notum_svg::SourceKind,
@@ -15,23 +52,46 @@ pub struct Revision {
 pub struct Page {
     pub svg: Arc<String>,
     pub aspect: f32,
+    pub width_pt: f32,
+    /// Fraction of the widest physical sheet in this revision.
+    pub scale: f32,
 }
 
 impl Page {
     // Read only the dimensions emitted by Notum. The preview parses paths
     // on demand when a page enters the viewport.
+    pub(crate) fn from_svgs(svgs: &[Arc<String>]) -> Result<Vec<Self>, String> {
+        let mut pages = svgs.iter().map(Self::new).collect::<Result<Vec<_>, _>>()?;
+        let widest = pages.iter().map(|p| p.width_pt).fold(0., f32::max);
+        for page in &mut pages {
+            page.scale = page.width_pt / widest;
+        }
+        Ok(pages)
+    }
+
     fn new(svg: &Arc<String>) -> Result<Self, String> {
-        let aspect = svg
+        let (width_pt, height_pt) = svg
             .split_once("viewBox=\"0 0 ")
             .and_then(|(_, dims)| dims.split_once('"'))
             .and_then(|(dims, _)| dims.split_once(' '))
-            .and_then(|(w, h)| Some(w.parse::<f32>().ok()? / h.parse::<f32>().ok()?))
-            .filter(|n| n.is_finite() && *n > 0.)
+            .and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?)))
+            .filter(|(w, h)| w.is_finite() && *w > 0. && h.is_finite() && *h > 0.)
             .ok_or_else(|| "Invalid page geometry".to_owned())?;
         Ok(Self {
             svg: svg.clone(),
-            aspect,
+            width_pt,
+            aspect: width_pt / height_pt,
+            scale: 1.,
         })
+    }
+
+    pub fn dimensions(&self) -> String {
+        let mm = |pt: f32| (pt * 2540. / 72.).round() / 100.;
+        format!(
+            "{} × {} mm",
+            mm(self.width_pt),
+            mm(self.width_pt / self.aspect)
+        )
     }
 }
 
@@ -45,7 +105,8 @@ pub struct Heading {
 
 pub struct Document {
     #[cfg(target_os = "macos")]
-    pub html: (Rope, PathBuf, notum_svg::SourceKind),
+    pub base: PathBuf,
+    pub parsed: Arc<notum_document::ParsedPaper>,
     pub pages: Vec<Page>,
     pub headings: Vec<Heading>,
     pub rows: Vec<SourceLocation>,
@@ -104,19 +165,16 @@ fn group(before: &str) -> Option<&str> {
     Some(label.trim())
 }
 
-fn outline(source: &str, rows: &[SourceLocation], kind: notum_svg::SourceKind) -> Vec<Heading> {
-    // Outline entries refer to authored text. Expanding and validating
-    // the whole project here would duplicate the diagnostics worker.
-    let file = notum_diagnostics::FileId(0);
-    let (tree, markdown);
-    let mut entries: Vec<_> = match kind {
-        notum_svg::SourceKind::Markdown => {
-            markdown = notum_analysis::analyze_markdown(source);
-            markdown.markdown_headings(file).collect()
-        }
-        notum_svg::SourceKind::Notum => {
-            tree = notum_syntax::parse(file, source);
-            let mut entries: Vec<_> = notum_analysis::authored_headings(source, &tree).collect();
+fn outline(revision: &notum_document::Revision, rows: &[SourceLocation]) -> Vec<Heading> {
+    let source = revision.source();
+    let mut entries: Vec<_> = match revision.tree() {
+        None => revision
+            .parse()
+            .iter()
+            .flat_map(|paper| notum_document::markdown_headings(paper))
+            .collect(),
+        Some(tree) => {
+            let mut entries: Vec<_> = notum_analysis::authored_headings(source, tree).collect();
             for command in &tree.commands {
                 let byte = command.span.start;
                 let name = &source[command.name.clone()];
@@ -184,31 +242,31 @@ fn outline(source: &str, rows: &[SourceLocation], kind: notum_svg::SourceKind) -
 }
 
 impl Document {
-    fn compile(session: &mut SharedSession, revision: &Revision) -> Result<Self, String> {
+    fn compile(
+        session: &mut SharedSession,
+        revision: &Revision,
+        revisions: &Revisions,
+    ) -> Result<Self, String> {
         let start = Instant::now();
-        let source = revision.text.to_string();
+        let snapshot = revisions.snapshot(&revision.text, revision.kind);
+        let source = snapshot.source();
         if source.len() > notum_assets::MAX_SOURCE {
             return Err("Source exceeds 16 MiB".into());
         }
         session
-            .update_as(&source, &revision.base, revision.kind)
+            .update_revision(snapshot.clone(), &revision.base)
             .map_err(|err| err.to_string())?;
-        let pages = session
-            .document()
-            .unwrap()
-            .pages
-            .iter()
-            .map(Page::new)
-            .collect::<Result<_, _>>()?;
+        let pages = Page::from_svgs(&session.document().unwrap().pages)?;
         let mut rows = session.locations().to_vec();
         rows.sort_by_key(|row| (row.span.start, row.page));
-        let headings = outline(&source, &rows, revision.kind);
+        let headings = outline(&snapshot, &rows);
         Ok(Self {
             #[cfg(target_os = "macos")]
-            html: (revision.text.clone(), revision.base.clone(), revision.kind),
+            base: revision.base.clone(),
+            parsed: session.parsed().unwrap().clone(),
             pages,
             headings,
-            markers: markers(&source, &rows),
+            markers: markers(source, &rows),
             rows,
             elapsed_ms: start.elapsed().as_millis(),
         })
@@ -220,13 +278,13 @@ pub struct Build {
     pub result: Result<Document, String>,
 }
 
-pub fn worker() -> (Sender<Revision>, Receiver<Build>) {
+pub fn worker(revisions: Revisions) -> (Sender<Revision>, Receiver<Build>) {
     let (submit, jobs) = async_channel::bounded::<Revision>(1);
     let (complete, results) = async_channel::bounded(1);
     std::thread::spawn(move || {
         let mut session = SharedSession::with_source_map();
         while let Ok(revision) = jobs.recv_blocking() {
-            let result = Document::compile(&mut session, &revision);
+            let result = Document::compile(&mut session, &revision, &revisions);
             if complete
                 .force_send(Build {
                     revision: revision.id,
@@ -312,6 +370,34 @@ fn markers(source: &str, rows: &[SourceLocation]) -> Vec<Marker> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_fits_the_widest_sheet_and_preserves_relative_physical_sizes() {
+        let source = "One.\n@pagebreak(A3)\nTwo.\n@pagebreak(A4)\nThree.\n@pagebreak\nFour.";
+        let revisions = Revisions::default();
+        let mut session = SharedSession::with_source_map();
+        let mut revision = Revision {
+            id: 1,
+            text: Rope::from(source),
+            base: ".".into(),
+            kind: notum_svg::SourceKind::Notum,
+        };
+        let mixed = Document::compile(&mut session, &revision, &revisions).unwrap();
+        assert_eq!(mixed.pages.len(), 4);
+        assert_eq!(mixed.pages[1].scale, 1.);
+        assert_eq!(mixed.pages[1].dimensions(), "297 × 420 mm");
+        for n in [0, 2, 3] {
+            assert_eq!(mixed.pages[n].dimensions(), "210 × 297 mm");
+            assert!((mixed.pages[n].scale - 210. / 297.).abs() < 1e-6);
+            assert!(mixed.rows.iter().any(|row| row.page == n + 1));
+        }
+        revision.text = Rope::from(source.replace("A3", "A4"));
+        revision.id += 1;
+        let uniform = Document::compile(&mut session, &revision, &revisions).unwrap();
+        assert!(uniform.pages.iter().all(|p| p.scale == 1.));
+        assert!(Arc::ptr_eq(&mixed.pages[0].svg, &uniform.pages[0].svg));
+    }
+
     #[test]
     fn outline_nests_markdown_and_notum_under_named_groups() {
         let source = concat!(
@@ -322,7 +408,10 @@ mod tests {
             "```notum\n# A literal heading\n```\n",
             "@section { Last }\n",
         );
-        let entries = outline(source, &[], notum_svg::SourceKind::Notum);
+        let entries = outline(
+            &notum_document::Revision::new(source.into(), notum_svg::SourceKind::Notum),
+            &[],
+        );
         let labels = entries
             .iter()
             .map(|heading| (heading.title.as_str(), heading.depth))
@@ -399,6 +488,7 @@ mod tests {
 
     #[test]
     fn markdown_preview_tracks_original_bytes_and_ignores_directives() {
+        let revisions = Revisions::default();
         let mut session = SharedSession::with_source_map();
         let original = "# Café\n\n@include(\"absent.notum\")\n\n## Second\n\n**Body**";
         let mut rev = Revision {
@@ -407,7 +497,7 @@ mod tests {
             base: ".".into(),
             kind: notum_svg::SourceKind::Markdown,
         };
-        let parsed = Document::compile(&mut session, &rev).unwrap();
+        let parsed = Document::compile(&mut session, &rev, &revisions).unwrap();
         assert_eq!(parsed.headings.len(), 2);
         assert!(
             at_byte(&parsed.rows, original.find("Body").unwrap())
@@ -416,17 +506,18 @@ mod tests {
                 .contains(&original.find("Body").unwrap())
         );
         rev.text = Rope::from("# Replacement\n\nNew body");
-        let changed = Document::compile(&mut session, &rev).unwrap();
+        let changed = Document::compile(&mut session, &rev, &revisions).unwrap();
         assert_ne!(changed.pages[0].svg, parsed.pages[0].svg);
         rev.text = Rope::from(original);
-        let restored = Document::compile(&mut session, &rev).unwrap();
+        let restored = Document::compile(&mut session, &rev, &revisions).unwrap();
         assert_eq!(restored.pages[0].svg, parsed.pages[0].svg);
         rev.kind = notum_svg::SourceKind::Notum;
-        assert!(Document::compile(&mut session, &rev).is_err());
+        assert!(Document::compile(&mut session, &rev, &revisions).is_err());
     }
 
     #[test]
     fn kitchen_sync_compiles_and_keeps_its_pages_on_failure() {
+        let revisions = Revisions::default();
         let mut session = SharedSession::with_source_map();
         let mut revision = Revision {
             kind: notum_svg::SourceKind::Notum,
@@ -434,7 +525,7 @@ mod tests {
             text: Rope::from(crate::EXAMPLE),
             base: ".".into(),
         };
-        let first = Document::compile(&mut session, &revision).unwrap();
+        let first = Document::compile(&mut session, &revision, &revisions).unwrap();
         assert!(first.pages.len() > 1);
         assert!(first.headings.iter().any(|h| h.page > 0));
         assert!(
@@ -459,9 +550,9 @@ mod tests {
             assert!(back.span.contains(&byte), "{needle}");
         }
         revision.text = Rope::from("@unknown");
-        assert!(Document::compile(&mut session, &revision).is_err());
+        assert!(Document::compile(&mut session, &revision, &revisions).is_err());
         revision.text = Rope::from(crate::EXAMPLE);
-        let restored = Document::compile(&mut session, &revision).unwrap();
+        let restored = Document::compile(&mut session, &revision, &revisions).unwrap();
         assert!(Arc::ptr_eq(&first.pages[0].svg, &restored.pages[0].svg));
         assert_eq!(first.rows, restored.rows);
     }

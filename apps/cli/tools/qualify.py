@@ -147,7 +147,7 @@ def main():
         record["geometry_sha256"] = geometry_digest(svg)
         host = record["warm"]["platform"]
         expected = {
-            "source": "6b95489f2398a7d09b27870ee19a1f3c47c01e5d221b464767919647110b159a",
+            "source": "c5be7c951aaa2de1acb22ab2b2dd3e7898bd8f7e594f9878a1347178a131d92c",
             "labels_sha256": "9a231f092c61beab9e7b6afc7f9d8fef47241118e8f08b24762662f6f72b3784",
             "geometry_sha256": "339538fb1fd0e4da9fd15b999a98c72cea3b8b25747ad9331d76b420500c9cd0",
         }

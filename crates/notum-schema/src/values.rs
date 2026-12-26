@@ -73,6 +73,11 @@ impl ArgumentSpec {
         let expected = match self.kind {
             Enum(items) => {
                 if !items.contains(&raw) {
+                    if self.name == "paper" {
+                        return Err(
+                            "expected a named size such as A4, B5 or Letter, or custom".into()
+                        );
+                    }
                     return Err(format!("expected one of {}", items.join(", ")));
                 }
                 return Ok(());
