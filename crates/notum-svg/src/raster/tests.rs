@@ -1,5 +1,9 @@
-use super::render;
+use super::{Command, Shape, band_edges, prepare, render};
 use crate::{Document, Result, render_page, render_svg};
+use resvg::{
+    tiny_skia::{PathBuilder, Rect, Transform},
+    usvg::Color,
+};
 use std::path::Path;
 
 const GLYPH: &str = r##"<use href="#f0-1" x="0" y="0"/>"##;
@@ -41,17 +45,79 @@ fn test_page_matches_unmodified_resvg() -> Result<()> {
 #[test]
 fn test_overlapping_paint_crosses_worker_boundaries() -> Result<()> {
     let mut uses = String::new();
-    for i in 0..420 {
+    for i in 0..840 {
         let x = i % 35 * 5;
-        let y = i / 35 * 10;
+        let y = i / 35 * 5;
         uses.push_str(&format!(r##"<use href="#f0-1" x="{x}" y="{y}"/>"##));
     }
     let svg = page(&format!(
         r##"<g transform="translate(-7.317 -2.83)" fill="#272f44">{uses}</g>
         <g opacity="0.57"><rect width="120" height="81" fill="#ff0000"/></g>
+        <g><path d="M5 60L142 60" stroke="#241470" stroke-width="23"/></g>
         <g transform="translate(61.83 99.37)"><a href="#dest" fill="#00ff00"><g transform="scale(0.8 -1.1)">{GLYPH}</g></a></g>"##
     ));
     compare(svg.as_bytes())
+}
+
+#[test]
+fn test_caption_after_artwork_keeps_order_and_inherits_fill() -> Result<()> {
+    let svg = page(&format!(
+        r##"<g id="figure" data-kind="figure" transform="translate(12.123 32.1)">
+            <g opacity=".6"><rect width="90" height="70" fill="#447788"/>{GLYPH}</g>
+            <g fill="#207060"><a href="#figure"><g transform="rotate(7) scale(.75 -.38)">{GLYPH}</g></a></g>
+            <g transform="translate(15.65 8.49)">{GLYPH}</g>
+        </g><g opacity=".4"><rect width="90" height="70"/><g>{GLYPH}</g></g>"##
+    ));
+    let xml = prepare::document(svg.as_bytes()).unwrap();
+    let prepared = prepare::Page::parse(&xml, 1).unwrap();
+    let commands = prepared.commands().unwrap();
+    // The first two labels are native. The last group composites as a unit.
+    assert_eq!(commands.len(), 4);
+    assert!(matches!(commands[0].shape, Shape::Artwork(_)));
+    assert!(matches!(commands[1].shape, Shape::Glyph(_, c) if c == Color::new_rgb(32,112,96)));
+    assert!(matches!(commands[2].shape, Shape::Glyph(_, c) if c == Color::black()));
+    assert!(matches!(commands[3].shape, Shape::Artwork(_)));
+    compare(svg.as_bytes())
+}
+
+#[test]
+fn test_band_cost_counts_every_intersecting_glyph() {
+    let path = PathBuilder::from_rect(Rect::from_xywh(0., 0., 2., 4.).unwrap());
+    let glyph = |rows| Command {
+        shape: Shape::Glyph(&path, Color::black()),
+        transform: Transform::identity(),
+        rows,
+    };
+    let ops = [
+        glyph(0..2),
+        glyph(0..3),
+        glyph(1..4),
+        glyph(2..4),
+        glyph(3..8),
+        glyph(4..5),
+        glyph(5..9),
+        glyph(6..12),
+        glyph(100..120),
+    ];
+    let cost = |a, b| {
+        ops.iter()
+            .filter(|op| op.rows.start < b && op.rows.end > a)
+            .count()
+    };
+    // Check the busiest worker against every possible pair of cuts.
+    let mut best = ops.len();
+    for a in 1..9 {
+        for b in a + 1..10 {
+            best = best.min(cost(0, a).max(cost(a, b)).max(cost(b, 10)));
+        }
+    }
+    let edges = band_edges(&ops, 10, 3);
+    assert_eq!(edges.first(), Some(&0));
+    assert_eq!(edges.last(), Some(&10));
+    assert!(edges.len() <= 4 && edges.windows(2).all(|w| w[0] < w[1]));
+    assert_eq!(edges.windows(2).map(|w| cost(w[0], w[1])).max(), Some(best));
+    assert_eq!(band_edges(&[glyph(0..10)], 10, 8), [0, 10]);
+    assert_eq!(band_edges(&[], 16_384, 2), [0, 8192, 16_384]);
 }
 
 #[test]
@@ -66,6 +132,10 @@ fn test_unsupported_pages_keep_svg_semantics() -> Result<()> {
         plain.replace("lang=\"en\"", r#"lang="en" stroke="green""#),
         plain.replace("<g>", r#"<g transform-origin="center">"#),
         plain.replace("<g>", r#"<g fill="none">"#),
+        plain.replace("<g>", r#"<g fill="rgba(0,0,0,0.5)">"#),
+        plain.replace("<g>", r#"<g transform="scale(0)">"#),
+        plain.replace("<defs>", r#"<defs transform="scale(2)">"#),
+        plain.replace("Q40 55", "Qbroken 55"),
         plain.replace("<g>", r#"<g><style>use {fill: red}</style>"#),
         plain.replace(
             "<g>",

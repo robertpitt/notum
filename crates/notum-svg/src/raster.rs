@@ -1,19 +1,18 @@
 //! Native text pages reuse glyph geometry within one render. Unrecognised
 //! structures take the ordinary resvg path in the caller.
 mod prepare;
+mod text;
 
-use prepare::{ART, OUTLINES, Page, RUN};
+use prepare::Page;
 use resvg::{
     tiny_skia::{FillRule, Paint, Path, Pixmap, Transform},
-    usvg::{self, Group, Node},
+    usvg::{self, Node},
 };
 use std::{ops::Range, thread};
 
-const MAX_LANES: usize = 6;
+const MAX_LANES: usize = 8;
 const CANVAS_BUDGET: usize = 32 << 20;
 const MIN_COMMANDS_PER_LANE: usize = 96;
-// Allow for subpixel coverage and resvg's layer padding.
-const PADDING: f32 = 4.;
 
 pub(super) fn workers() -> usize {
     thread::available_parallelism()
@@ -22,9 +21,10 @@ pub(super) fn workers() -> usize {
 }
 
 pub(super) fn render(svg: &[u8], workers: usize) -> Option<Pixmap> {
-    let page = Page::parse(svg)?;
+    let xml = prepare::document(svg)?;
+    let page = Page::parse(&xml, workers)?;
     let size = page.tree.size().to_int_size();
-    let ops = commands(&page)?;
+    let ops = page.commands()?;
     let mut pixels = Pixmap::new(size.width(), size.height())?;
     let bytes = pixels.data().len();
     // Match the CLI's 32 MiB canvas budget. One caller already owns the final
@@ -43,117 +43,11 @@ pub(super) fn render(svg: &[u8], workers: usize) -> Option<Pixmap> {
 struct Command<'a> {
     shape: Shape<'a>,
     transform: Transform,
-    top: f32,
-    bottom: f32,
+    rows: Range<usize>,
 }
 enum Shape<'a> {
     Glyph(&'a Path, usvg::Color),
     Artwork(&'a Node),
-}
-
-fn commands(page: &Page) -> Option<Vec<Command<'_>>> {
-    let root = page.tree.root();
-    // usvg adds a group for a non-identity viewBox transform.
-    let (body, ts) = match root.children() {
-        [Node::Group(g)] if !g.should_isolate() => (g.as_ref(), g.transform()),
-        _ => (root, Transform::identity()),
-    };
-    let (Node::Group(outlines), content) = body.children().split_first()? else {
-        return None;
-    };
-    if outlines.id() != OUTLINES || outlines.children().len() != page.outlines.len() {
-        return None;
-    }
-    let mut paths = Vec::with_capacity(page.outlines.len());
-    for (node, name) in outlines.children().iter().zip(&page.outlines) {
-        let Node::Path(p) = node else { return None };
-        let bounds = p.data().bounds();
-        if p.id() != name || bounds.width() == 0. || bounds.height() == 0. {
-            return None;
-        }
-        paths.push(p.data());
-    }
-    let mut ops = Vec::with_capacity(page.glyphs.len() + content.len());
-    let mut next = 0;
-    for node in content {
-        let Node::Group(group) = node else {
-            return None;
-        };
-        if group.id().starts_with(ART) {
-            let [Node::Path(anchor), art] = group.children() else {
-                return None;
-            };
-            if anchor.is_visible() {
-                return None;
-            }
-            let origin = node.abs_layer_bounding_box()?;
-            let transform = ts.pre_translate(origin.x(), origin.y());
-            // Undo exactly the translation resvg::render_node applies. If
-            // floating point rounding would move the artwork, use full resvg.
-            if transform.pre_translate(-origin.x(), -origin.y()) != ts {
-                return None;
-            }
-            let bounds = art.abs_layer_bounding_box()?;
-            ops.push(Command {
-                shape: Shape::Artwork(node),
-                transform,
-                top: bounds.top(),
-                bottom: bounds.bottom(),
-            });
-        } else {
-            text(group, ts, &paths, page, &mut next, &mut ops)?;
-        }
-    }
-    (next == page.runs.len()).then_some(ops)
-}
-
-fn text<'a>(
-    group: &Group,
-    parent: Transform,
-    paths: &[&'a Path],
-    page: &Page,
-    next: &mut usize,
-    ops: &mut Vec<Command<'a>>,
-) -> Option<()> {
-    if group.should_isolate() {
-        return None;
-    }
-    let ts = parent.pre_concat(group.transform());
-    for child in group.children() {
-        match child {
-            Node::Group(g) => text(g, ts, paths, page, next, ops)?,
-            Node::Path(p) => {
-                let idx = p.id().strip_prefix(RUN)?.parse::<usize>().ok()?;
-                let fill = p.fill()?;
-                if idx != *next
-                    || !p.is_visible()
-                    || p.stroke().is_some()
-                    || fill.opacity().get() != 1.
-                    || fill.rule() != usvg::FillRule::NonZero
-                    || !p.rendering_mode().use_shape_antialiasing()
-                {
-                    return None;
-                }
-                let usvg::Paint::Color(color) = fill.paint() else {
-                    return None;
-                };
-                *next += 1;
-                for glyph in &page.glyphs[page.runs.get(idx)?.clone()] {
-                    let path = paths[glyph.outline];
-                    let transform = ts.pre_translate(glyph.x, glyph.y);
-                    let bounds = path.bounds().transform(transform)?;
-                    ops.push(Command {
-                        shape: Shape::Glyph(path, *color),
-                        transform,
-                        top: bounds.top(),
-                        bottom: bounds.bottom(),
-                    });
-                }
-            }
-            _ => return None,
-        }
-    }
-    Some(())
 }
 
 fn paint(ops: &[Command<'_>], pix: &mut Pixmap, rows: Range<usize>) {
@@ -162,7 +56,7 @@ fn paint(ops: &[Command<'_>], pix: &mut Pixmap, rows: Range<usize>) {
     let mut canvas = pix.as_mut();
     let mut paint = Paint::default();
     for op in ops {
-        if op.bottom + PADDING < rows.start as f32 || op.top - PADDING > rows.end as f32 {
+        if op.rows.end <= rows.start || op.rows.start >= rows.end {
             continue;
         }
         match op.shape {
@@ -177,39 +71,73 @@ fn paint(ops: &[Command<'_>], pix: &mut Pixmap, rows: Range<usize>) {
     }
 }
 
-// A shape that crosses a boundary is painted by both workers. Prefer a
-// nearby gap in the text, especially if it avoids repeating a whole figure.
+// Equal-height bands leave workers waiting on dense text and can paint a
+// whole figure twice. Charge each band for every command it intersects.
+// For rows a..b that is work[b].started minus work[a].finished.
+#[derive(Clone, Copy, Default)]
+struct Work {
+    started: usize,
+    finished: usize,
+}
+
 fn band_edges(ops: &[Command<'_>], height: usize, lanes: usize) -> Vec<usize> {
-    let mut edges: Vec<_> = (0..=lanes).map(|i| height * i / lanes).collect();
-    // Bound the row table to 64 KiB even for unusually tall viewports.
+    // Bound the table even for unusually tall viewports.
     if height >= 16_384 {
-        return edges;
+        return (0..=lanes).map(|i| height * i / lanes).collect();
     }
-    // Accumulate changes at the two ends of each interval, then a single
-    // prefix sum gives the estimated duplication cost at each possible cut.
-    let mut cost = vec![0_i32; height + 1];
+    let mut work = vec![Work::default(); height + 1];
     for op in ops {
-        let weight = match op.shape {
+        let start = op.rows.start;
+        let end = op.rows.end.min(height);
+        if start >= end {
+            continue;
+        }
+        // The pixel height of a figure is a cheap estimate of its cost
+        // in glyphs. We never need to walk the artwork tree to schedule it.
+        let cost = match op.shape {
             Shape::Glyph(..) => 1,
-            Shape::Artwork(_) => 64,
+            Shape::Artwork(_) => end - start,
         };
-        let start = ((op.top - PADDING).ceil() as usize).min(height);
-        let end = ((op.bottom + PADDING + 1.) as usize).min(height);
-        cost[start] += weight;
-        cost[end] -= weight;
+        work[start + 1].started += cost;
+        work[end].finished += cost;
     }
-    for y in 1..height {
-        cost[y] += cost[y - 1];
+    for y in 1..=height {
+        work[y].started += work[y - 1].started;
+        work[y].finished += work[y - 1].finished;
     }
-    // Limit shifts to a third of a band so adjacent cuts stay in order.
-    let radius = height / lanes / 3;
-    for edge in &mut edges[1..lanes] {
-        let middle = *edge;
-        *edge = (middle - radius..=middle + radius)
-            .min_by_key(|&y| (cost[y], middle.abs_diff(y)))
-            .unwrap_or(middle);
+
+    // Find the smallest load limit that covers the whole page. For a
+    // fixed limit, extend each band as far up the page as it can go.
+    // A shorter band can only leave more work for the remaining lanes.
+    let mut edges = Vec::with_capacity(lanes + 1);
+    let mut low = work[height].started / lanes;
+    let mut high = work[height].started;
+    loop {
+        let limit = low + (high - low) / 2;
+        let mut end = height;
+        edges.clear();
+        edges.push(end);
+        for _ in 0..lanes {
+            let target = work[end].started.saturating_sub(limit);
+            let start = work.partition_point(|row| row.finished < target);
+            if start >= end {
+                break;
+            }
+            edges.push(start);
+            end = start;
+            if end == 0 {
+                break;
+            }
+        }
+        if end != 0 {
+            low = limit + 1;
+        } else if low == limit {
+            edges.reverse();
+            return edges;
+        } else {
+            high = limit;
+        }
     }
-    edges
 }
 
 // Keep absolute device coordinates, antialiasing and the original clip on
@@ -220,6 +148,7 @@ fn parallel(ops: &[Command<'_>], pix: &mut Pixmap, lanes: usize) -> bool {
     let h = pix.height();
     let stride = w as usize * 4;
     let edges = band_edges(ops, h as usize, lanes);
+    let lanes = edges.len() - 1;
     thread::scope(|scope| {
         let mut handles = Vec::with_capacity(lanes - 1);
         for i in 0..lanes - 1 {
