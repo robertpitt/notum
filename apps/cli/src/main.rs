@@ -331,16 +331,16 @@ fn write_pages(
         limit.min(count).min(cpus)
     });
     std::thread::scope(|scope| {
-        // Each worker takes every Nth page and hands it directly to the
-        // writer. No bitmap queue accumulates behind a slow earlier page.
+        // Keep one encoded page ahead per lane. A slow page or filesystem
+        // sync needn't stall every painter. The writer still owns file order.
         let mut lanes = Vec::with_capacity(workers);
         for first in 1..=workers {
-            let (send, recv) = std::sync::mpsc::sync_channel(0);
+            let (send, recv) = std::sync::mpsc::sync_channel(1);
             let worker = workers > 1
                 && std::thread::Builder::new()
                     .spawn_scoped(scope, move || {
                         for n in (first..=count).step_by(workers) {
-                            let image = doc.preview(n).map_err(|e| e.to_string());
+                            let image = doc.preview_serial(n).map_err(|e| e.to_string());
                             if send.send(image).is_err() {
                                 break;
                             }
@@ -358,6 +358,7 @@ fn write_pages(
             if workers != 0 {
                 let image = match &lanes[index % workers] {
                     Some(rx) => rx.recv()??,
+                    None if workers > 1 => doc.preview_serial(n)?,
                     None => doc.preview(n)?,
                 };
                 files.add(&format!("{stem}-{n}.png"), &image)?;

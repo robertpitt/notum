@@ -5,6 +5,7 @@ pub use notum_fonts::{ShapeCache, ShapeStats};
 pub use notum_layout::{Output, ParagraphCache, ParagraphStats, Prepared, Report};
 pub use notum_parser as language;
 mod project;
+mod raster;
 pub use project::Project;
 
 use resvg::{
@@ -73,12 +74,20 @@ impl Document {
 impl<P: std::borrow::Borrow<String>> Document<P> {
     /// Rasterize a one-based page directly from its SVG.
     pub fn preview(&self, page: usize) -> Result<Vec<u8>> {
+        self.encode_page(page, raster::workers())
+    }
+
+    /// Encode one page on the calling thread when an exporter already runs
+    /// several pages concurrently. Uses the same pixels and PNG settings.
+    pub fn preview_serial(&self, page: usize) -> Result<Vec<u8>> {
+        self.encode_page(page, 1)
+    }
+
+    fn encode_page(&self, page: usize, workers: usize) -> Result<Vec<u8>> {
         if page == 0 || page > self.pages.len() {
             return Err(format!("choose a page from 1 to {}", self.pages.len()).into());
         }
-        // tiny-skia's encode_png clones the full bitmap to demultiply it.
-        // The preview owns this bitmap, so consume it in place instead.
-        let pix = render(self.pages[page - 1].borrow().as_bytes())?;
+        let pix = render_page(self.pages[page - 1].borrow().as_bytes(), workers)?;
         let mut out = Vec::new();
         let mut encoder = png::Encoder::new(&mut out, pix.width(), pix.height());
         encoder.set_color(png::ColorType::Rgba);
@@ -87,14 +96,32 @@ impl<P: std::borrow::Borrow<String>> Document<P> {
         // Filtering their rows costs more and breaks useful byte matches.
         encoder.set_filter(png::Filter::NoFilter);
         encoder.set_deflate_compression(png::DeflateCompression::Level(2));
-        encoder
-            .write_header()?
-            .write_image_data(&pix.take_demultiplied())?;
+        // The white background usually leaves every alpha byte at 255.
+        // Reduce the alpha channel in one vectorisable pass and avoid
+        // rewriting the entire bitmap when its RGBA bytes are already final.
+        let alpha = pix.pixels().iter().fold(255, |a, p| a & p.alpha());
+        let data = if alpha == 255 {
+            pix.take()
+        } else {
+            pix.take_demultiplied()
+        };
+        encoder.write_header()?.write_image_data(&data)?;
         Ok(out)
     }
 }
 
 pub fn render(svg: &[u8]) -> Result<Pixmap> {
+    render_page(svg, raster::workers())
+}
+
+fn render_page(svg: &[u8], workers: usize) -> Result<Pixmap> {
+    if let Some(pixmap) = raster::render(svg, workers) {
+        return Ok(pixmap);
+    }
+    render_svg(svg)
+}
+
+fn render_svg(svg: &[u8]) -> Result<Pixmap> {
     let tree = Tree::from_data(svg, &Default::default())?;
     let size = tree.size().to_int_size();
     let mut pix = Pixmap::new(size.width(), size.height()).ok_or("invalid page size")?;
