@@ -106,7 +106,6 @@ impl Parser<'_> {
                 }
                 b'$' => self.inline_math(),
                 b'0'..=b'9' => self.number(),
-                _ if self.space() => {}
                 b'a'..=b'z' | b'A'..=b'Z' | b'_' | b'-' => {
                     let len = identifier_len(self.rest());
                     if depth == 0
@@ -118,6 +117,7 @@ impl Parser<'_> {
                     }
                     self.emit(Identifier, len);
                 }
+                _ if self.space() => {}
                 _ => self.emit(Text, self.rest().chars().next().unwrap().len_utf8()),
             }
         }
@@ -145,7 +145,7 @@ impl Parser<'_> {
     pub(super) fn string(&mut self) {
         let mut len = 1;
         let mut tail = &self.rest()[1..];
-        while let Some(offset) = tail.find(['"', '\n']) {
+        while let Some(offset) = tail.bytes().position(|b| matches!(b, b'"' | b'\n')) {
             len += offset + 1;
             if tail.as_bytes()[offset] == b'"' {
                 self.emit(String, len);

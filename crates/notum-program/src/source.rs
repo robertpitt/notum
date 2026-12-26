@@ -64,8 +64,8 @@ impl Expansion {
         if start == self.text.len() {
             return self.original_len..self.original_len;
         }
-        let at = |offset| &self.pieces[self.pieces.partition_point(|p| p.start <= offset) - 1];
-        let first = at(start);
+        let next = self.pieces.partition_point(|p| p.start <= start);
+        let first = &self.pieces[next - 1];
         let left = if first.exact {
             first.original.start + (start - first.start)
         } else {
@@ -75,7 +75,14 @@ impl Expansion {
         if end <= start {
             return left..left;
         }
-        let last = at(end - 1);
+        // Most tokens are wholly inside one copied or generated piece.
+        // Only search again if the half-open range crosses a boundary.
+        let last = if self.pieces.get(next).is_some_and(|p| p.start < end) {
+            let tail = &self.pieces[next..];
+            &tail[tail.partition_point(|p| p.start < end) - 1]
+        } else {
+            first
+        };
         let right = if last.exact {
             last.original.start + (end - last.start)
         } else {

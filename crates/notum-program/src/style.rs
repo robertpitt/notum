@@ -492,30 +492,35 @@ impl Styles {
             rest.push(part);
         }
 
-        let mut defaults = Fields::new();
+        // Borrow inherited values until the final header is written. A page
+        // selection may replace the paragraph rule for subsequent commands.
+        let theme = |role: &str| self.theme.as_ref()?.get(role);
+        let paragraph_rule = self.default_paragraph.clone();
+        let selected;
+        let mut defaults = BTreeMap::new();
         if let Some(outer @ ("draw" | "plot" | "chart" | "graph" | "group")) = parent {
             let outer = if outer == "group" { "graph" } else { outer };
-            if let Some(base) = self.defaults(outer) {
+            if let Some(base) = theme(outer) {
                 inherit_visual(&mut defaults, base, spec, |k| wrapper_property(outer, k));
             }
-            if let Some(nested) = self.defaults(&format!("{outer}.{name}")) {
-                defaults.extend(nested.clone());
+            if let Some(nested) = theme(&format!("{outer}.{name}")) {
+                defaults.extend(borrow_fields(nested));
             }
-        } else if let Some(base) = self.defaults(role) {
+        } else if let Some(base) = theme(role) {
             // Wrapper paint settings belong to their children.
             inherit_visual(&mut defaults, base, spec, |k| !wrapper_property(name, k));
         }
         if paragraph
             && (selection.is_none() || self.implicit)
-            && let Some(rule) = &self.default_paragraph
+            && let Some(rule) = &paragraph_rule
         {
-            defaults.extend(rule.fields.clone());
+            defaults.extend(borrow_fields(&rule.fields));
         }
         inherit_visual(&mut defaults, &self.layer, spec, |k| {
             !wrapper_property(name, k)
         });
         if let Some(targeted) = self.targeted.get(role) {
-            defaults.extend(targeted.clone());
+            defaults.extend(borrow_fields(targeted));
         }
         if let Some(value) = selection {
             if legacy_dash {
@@ -526,12 +531,13 @@ impl Styles {
                 if defaults.is_empty() {
                     return Ok(None);
                 }
-                defaults.insert("dash".into(), value.into());
+                defaults.insert("dash", value);
             } else if page && matches!(value, "article" | "article-v1") {
                 self.default_paragraph = None;
-                defaults.insert("template".into(), value.into());
+                defaults.insert("template", value);
             } else {
-                for rule in self.selected(value, &at)? {
+                selected = self.selected(value, &at)?;
+                for rule in &selected {
                     if rule.target == "*" {
                         for (k, v) in &rule.fields {
                             let field = spec
@@ -557,7 +563,7 @@ impl Styles {
                         self.implicit = rule.implicit;
                         self.default_paragraph = rule.paragraph.clone();
                     }
-                    defaults.extend(rule.fields.clone());
+                    defaults.extend(borrow_fields(&rule.fields));
                 }
             }
         }
@@ -566,12 +572,8 @@ impl Styles {
         }
         let mut result = rest.join(", ");
         for (k, v) in defaults {
-            if explicit.contains(k.as_str())
-                || page
-                    && matches!(
-                        k.as_str(),
-                        "widths" | "regions" | "gap" | "columns" | "balance"
-                    )
+            if explicit.contains(k)
+                || page && matches!(k, "widths" | "regions" | "gap" | "columns" | "balance")
                 || page
                     && self.theme.is_some()
                     && k == "template"
@@ -582,17 +584,21 @@ impl Styles {
             if !result.is_empty() {
                 result.push_str(", ");
             }
-            result.push_str(&k);
+            result.push_str(k);
             result.push_str(": ");
-            result.push_str(&v);
+            result.push_str(v);
         }
         Ok(Some(result))
     }
 }
 
-fn inherit_visual(
-    fields: &mut Fields,
-    base: &Fields,
+fn borrow_fields(fields: &Fields) -> impl Iterator<Item = (&str, &str)> {
+    fields.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+}
+
+fn inherit_visual<'a>(
+    fields: &mut BTreeMap<&'a str, &'a str>,
+    base: &'a Fields,
     spec: &CommandSpec,
     allow: impl Fn(&str) -> bool,
 ) {
@@ -602,7 +608,7 @@ fn inherit_visual(
                 .option(k)
                 .is_some_and(|arg| arg.position.is_none() && arg.validate(v).is_ok())
         {
-            fields.insert(k.clone(), v.clone());
+            fields.insert(k, v);
         }
     }
 }

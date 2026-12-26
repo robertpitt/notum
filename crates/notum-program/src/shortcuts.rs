@@ -10,6 +10,35 @@ use notum_syntax::{
     shortcuts::{fence, image, image_path},
 };
 
+/// An authored revision and its recoverable syntax. Keeping both together
+/// prevents expansion from interpreting token offsets from an earlier edit.
+pub struct Revision<'s> {
+    source: &'s str,
+    tree: Tree,
+}
+
+/// Share the editor's syntax pass with shortcut expansion.
+impl<'s> Revision<'s> {
+    pub fn parse(file: FileId, source: &'s str) -> Self {
+        Self {
+            source,
+            tree: notum_syntax::parse(file, source),
+        }
+    }
+
+    pub fn tree(&self) -> &Tree {
+        &self.tree
+    }
+
+    pub fn expand(&self) -> Result<Expansion> {
+        expand(self.source, Some(&self.tree))
+    }
+
+    pub fn into_tree(self) -> Tree {
+        self.tree
+    }
+}
+
 /// Conservative dispatch used by the parser and project analysis.
 pub fn uses_shortcuts(source: &str) -> bool {
     source.contains('`')
@@ -54,21 +83,28 @@ fn heading_label(title: &str) -> Option<(&str, &str)> {
         .filter(|(body, _)| body.ends_with(char::is_whitespace))
 }
 
-pub(super) fn expand(source: &str) -> Result<Expansion> {
+pub(super) fn expand(source: &str, tree: Option<&Tree>) -> Result<Expansion> {
     if source.len() > MAX_BYTES || !uses_shortcuts(source) {
         return expand_native(source);
     }
+    let lowered = match tree {
+        Some(tree) => lower(source, tree)?,
+        None => lower(source, &notum_syntax::parse(FileId(0), source))?,
+    };
+    let expanded = expand_native(&lowered.text)
+        .map_err(|e| Error::new(lowered.original_span(e.span), e.message))?;
+    lowered.compose(expanded)
+}
+
+fn lower(source: &str, tree: &Tree) -> Result<Expansion> {
     let mut shortcuts = Lower {
         source,
-        tree: notum_syntax::parse(FileId(0), source),
+        tree,
         out: Expansion::default(),
     };
     shortcuts.out.original_len = source.len();
     shortcuts.blocks()?;
-    let lowered = shortcuts.out;
-    let expanded = expand_native(&lowered.text)
-        .map_err(|e| Error::new(lowered.original_span(e.span), e.message))?;
-    lowered.compose(expanded)
+    Ok(shortcuts.out)
 }
 
 /// The command name and trimmed title of a Markdown heading line.
@@ -107,9 +143,9 @@ fn label(key: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_-.:".contains(&b))
 }
 
-struct Lower<'s> {
+struct Lower<'s, 'tree> {
     source: &'s str,
-    tree: Tree,
+    tree: &'tree Tree,
     out: Expansion,
 }
 
@@ -126,7 +162,7 @@ fn escape_text(out: &mut String, text: &str) {
     }
 }
 
-impl<'s> Lower<'s> {
+impl<'s> Lower<'s, '_> {
     fn copy(&mut self, text: &str) -> Result<()> {
         self.out.write(text, span(self.source, text), true)
     }
@@ -135,14 +171,10 @@ impl<'s> Lower<'s> {
         self.out.write(text, span(self.source, origin), false)
     }
 
-    fn kind(&self, text: &str) -> Option<TokenKind> {
+    fn token(&self, text: &str) -> Option<(Mode, TokenKind)> {
         let at = span(self.source, text).start;
         let token = self.tree.token_at(at)?;
-        (token.span.start == at).then_some(token.kind)
-    }
-
-    fn block_start(&self, text: &str) -> bool {
-        block_start(&self.tree, span(self.source, text).start)
+        (token.span.start == at).then_some((token.mode, token.kind))
     }
 
     fn blocks(&mut self) -> Result<()> {
@@ -150,8 +182,10 @@ impl<'s> Lower<'s> {
         while !rest.is_empty() {
             let raw = line(rest);
             let text = raw.trim_start_matches([' ', '\t']);
-            let len = match self.kind(text) {
-                Some(TokenKind::FencedCode) => {
+            let token = self.token(text);
+            let block = token == Some((Mode::Document, TokenKind::Text));
+            let len = match token {
+                Some((_, TokenKind::FencedCode)) => {
                     let input = &rest[raw.len() - text.len()..];
                     let block = fence(input);
                     if !block.closed {
@@ -163,8 +197,8 @@ impl<'s> Lower<'s> {
                     self.code(&input[..block.end], &input[block.content])?;
                     raw.len() - text.len() + block.end
                 }
-                Some(TokenKind::PipeRow) => self.table(rest)?,
-                _ if self.block_start(text)
+                Some((_, TokenKind::PipeRow)) => self.table(rest)?,
+                _ if block
                     && text.starts_with("####")
                     && text.trim_start_matches('#').starts_with([' ', '\t']) =>
                 {
@@ -173,21 +207,12 @@ impl<'s> Lower<'s> {
                         "headings support three levels. Use ### Details or a bold paragraph",
                     ));
                 }
-                _ if text.starts_with("![")
-                    && self.block_start(text)
-                    && self.figure(text.trim_end())? =>
-                {
-                    raw.len()
-                }
-                _ if self.block_start(text) && heading(text).is_some() => {
-                    let (name, title) = heading(text).unwrap();
+                _ if block && text.starts_with("![") && self.figure(text.trim_end())? => raw.len(),
+                _ if block && let Some((name, title)) = heading(text) => {
                     self.heading(text.trim_end(), name, title)?;
                     raw.len()
                 }
-                _ if self.block_start(text) && item(text).is_some() => {
-                    let (ordered, _) = item(text).unwrap();
-                    self.list(rest, ordered)?
-                }
+                _ if block && let Some((ordered, _)) = item(text) => self.list(rest, ordered)?,
                 _ => {
                     self.inline(raw)?;
                     raw.len()
@@ -269,7 +294,9 @@ impl<'s> Lower<'s> {
                 break;
             }
             if let Some((kind, body)) = item(text) {
-                if !self.block_start(text) || depth == base && kind != ordered {
+                if !block_start(self.tree, span(self.source, text).start)
+                    || depth == base && kind != ordered
+                {
                     break;
                 }
                 if end != 0 {
@@ -312,7 +339,7 @@ impl<'s> Lower<'s> {
         rows.next();
         let align = rows.next().and_then(|row| {
             let row = row.trim();
-            (self.kind(row) == Some(TokenKind::PipeRow))
+            matches!(self.token(row), Some((_, TokenKind::PipeRow)))
                 .then(|| notum_syntax::shortcuts::alignment(&row[1..row.len() - 1]))?
         });
         let open = match &align {
@@ -324,7 +351,7 @@ impl<'s> Lower<'s> {
         let mut last = first;
         for (i, raw) in rest.split_inclusive('\n').enumerate() {
             let row = raw.trim();
-            if self.kind(row) != Some(TokenKind::PipeRow) {
+            if !matches!(self.token(row), Some((_, TokenKind::PipeRow))) {
                 break;
             }
             last = row;

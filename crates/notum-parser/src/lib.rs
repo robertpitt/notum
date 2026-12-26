@@ -1550,7 +1550,7 @@ pub fn parse(source: &str) -> Result<Paper> {
 /// Parse a complete UTF-8 manuscript with source locations. No assets are read.
 /// The source remains owned by the caller. Use the same revision for slicing.
 pub fn parse_spanned(source: &str) -> Result<ParsedPaper, ParseError> {
-    program::parse(source, &[])
+    program::parse(source, None)
 }
 
 /// Strict grammar for text already expanded by notum-program.
@@ -1564,14 +1564,9 @@ pub fn parse_with_syntax(
     file: notum_diagnostics::FileId,
     source: &str,
 ) -> (notum_syntax::Tree, Result<ParsedPaper, ParseError>) {
-    let tree = notum_syntax::parse(file, source);
-    // Recovered delimiters are useful to the editor but never authorize a build.
-    let result = if tree.diagnostics.is_empty() {
-        program::parse(source, &tree.commands)
-    } else {
-        parse_spanned(source)
-    };
-    (tree, result)
+    let revision = notum_program::Revision::parse(file, source);
+    let result = program::parse(source, Some(&revision));
+    (revision.into_tree(), result)
 }
 
 mod markdown_input;
@@ -1620,12 +1615,26 @@ fn validate_source(source: &str) -> Result<(), ParseError> {
     if source.len() > MAX_SOURCE {
         return Err(ParseError::at(source, 0..0, "manuscript exceeds 16 MiB"));
     }
-    // Reject forbidden XML characters before trim or normalization can hide
-    // them. Allow tabs and CR/LF, including CRLF source revisions.
-    if let Some((i, c)) = source.char_indices().find(|&(_, c)| {
-        matches!(c, '\0'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}')
-    }) {
-        return Err(ParseError::at(source, i..i+c.len_utf8(), "remove character forbidden in XML"));
+    // A non-short-circuit byte scan lets LLVM check many ASCII controls at
+    // once. Only invalid input needs a second pass to locate the first one.
+    let forbidden = |b: u8| (b < b' ') & !matches!(b, b'\t' | b'\r' | b'\n');
+    let controls = source.bytes().fold(false, |bad, b| bad | forbidden(b));
+    let first = if controls {
+        source.bytes().position(forbidden)
+    } else {
+        None
+    };
+    // These are the only two additional XML exclusions in valid UTF-8.
+    if let Some(i) = [first, source.find('\u{fffe}'), source.find('\u{ffff}')]
+        .into_iter()
+        .flatten()
+        .min()
+    {
+        return Err(ParseError::token(
+            source,
+            i,
+            "remove character forbidden in XML",
+        ));
     }
     Ok(())
 }

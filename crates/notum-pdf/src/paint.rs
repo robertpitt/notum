@@ -2,7 +2,7 @@
 use super::{Font, Result, number};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use lopdf::{Dictionary, Document, ObjectId, Stream, dictionary};
-use notum_page::{Bounds, Drawing, Glyph, LinkRegion, Paint};
+use notum_page::{Bounds, Drawing, Glyph, LinkRegion, Paint, fixed};
 use roxmltree::Node;
 use std::fmt::Write;
 use tiny_skia::Pixmap;
@@ -121,7 +121,7 @@ impl<'a, 'f> Painter<'a, 'f> {
         for g in glyphs {
             let (bank, code, advance) = font.encode(g.id, cluster)?;
             if current != Some(bank) {
-                writeln!(self.content, "/F{face}_{bank} {size:.5} Tf")?;
+                writeln!(self.content, "/F{face}_{bank} {} Tf", fixed::<5>(size))?;
                 current = Some(bank);
             }
             // Many consecutive words share one baseline. Compare bits to keep
@@ -129,13 +129,14 @@ impl<'a, 'f> Painter<'a, 'f> {
             let y = self.h - g.baseline;
             if self.last_y != Some(y.to_bits()) {
                 self.baseline.clear();
-                write!(self.baseline, "{y:.5}")?;
+                write!(self.baseline, "{}", fixed::<5>(y))?;
                 self.last_y = Some(y.to_bits());
             }
             writeln!(
                 self.content,
-                "1 0 0 1 {:.5} {} Tm <{code:0digits$X}> Tj",
-                g.x, self.baseline
+                "1 0 0 1 {} {} Tm <{code:0digits$X}> Tj",
+                fixed::<5>(g.x),
+                self.baseline
             )?;
             let b = Bounds {
                 x: g.x,

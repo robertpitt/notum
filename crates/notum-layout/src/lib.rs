@@ -11,7 +11,9 @@ mod margins;
 pub use incremental::PageCache;
 mod paragraph;
 mod prepare;
+mod print;
 pub use prepare::{Prepared, Resources};
+use print::PrintDrawings;
 mod reflow;
 mod regions;
 pub use reflow::{ParagraphCache, ParagraphStats};
@@ -85,6 +87,7 @@ impl Layout {
 struct Row {
     children: Vec<(f64, f64, Row)>,
     ink: Drawing,
+    print_slot: Option<std::num::NonZeroUsize>,
     language: Option<String>,
     alt: Option<String>,
     // Relative indices survive paragraph cache hits in a different revision.
@@ -109,6 +112,7 @@ struct Row {
     span_all: bool,
     repeat: Option<Arc<Row>>,
 }
+
 fn row(id: &str, kind: &str, text: impl Into<String>, w: f64, h: f64, svg: String) -> Row {
     Row {
         id: id.into(),
@@ -917,7 +921,13 @@ fn page_furniture(
     Ok((svg, fixed))
 }
 
-fn equation(fonts: &mut Fonts, equations: &mut display::Engine, b: &Block, cw: f64) -> Result<Row> {
+fn equation(
+    fonts: &mut Fonts,
+    equations: &mut display::Engine,
+    b: &Block,
+    cw: f64,
+    emit_svg: bool,
+) -> Result<Row> {
     let size = b.size_pt.unwrap_or(11.);
     let tag_size = b.tag_size_pt.unwrap_or(9.);
     let before = b.space_before_pt.unwrap_or(6.);
@@ -954,7 +964,7 @@ fn equation(fonts: &mut Fonts, equations: &mut display::Engine, b: &Block, cw: f
         }
     }
     let eq = placed?;
-    let (w, h, inner) = (eq.w, eq.height(), &eq.svg);
+    let (w, h) = (eq.w, eq.height());
     let below = w > available && !b.note.is_empty();
     let line = if b.note.is_empty() || below || (b.tag_size_pt.is_none() && b.size_pt.is_none()) {
         h
@@ -968,12 +978,17 @@ fn equation(fonts: &mut Fonts, equations: &mut display::Engine, b: &Block, cw: f
         } else {
             line / 2. + tag_size / 3.
         };
-    let tag_layout = if below { "below" } else { "beside" };
-    let svg = format!(
-        r#"<g data-tag-layout="{tag_layout}" transform="translate({} {top})">{inner}</g><g transform="translate({} {tag_y})">{tag}</g>"#,
-        (cw - w) / 2.,
-        cw - num
-    );
+    let svg = if emit_svg {
+        let inner = &eq.svg;
+        let tag_layout = if below { "below" } else { "beside" };
+        format!(
+            r#"<g data-tag-layout="{tag_layout}" transform="translate({} {top})">{inner}</g><g transform="translate({} {tag_y})">{tag}</g>"#,
+            (cw - w) / 2.,
+            cw - num
+        )
+    } else {
+        String::new()
+    };
     let mut r = row(
         &b.id,
         "equation",
@@ -1187,6 +1202,7 @@ fn compose_pages<T>(
         },
     )?;
     let mut placed = vec![];
+    let mut drawings = PrintDrawings::default();
     let mut measures = vec![];
     let mut continuation = regions::Continuation::default();
     let mut pages = 0usize;
@@ -1410,7 +1426,7 @@ fn compose_pages<T>(
                         head.extend(rows)
                     }
                     "equation" => {
-                        body.push(equation(&mut fonts, &mut equations, b, cw)?);
+                        body.push(equation(&mut fonts, &mut equations, b, cw, emit_svg)?);
                     }
                     "panel" | "subcaption" => {
                         body.extend(compose(&mut fonts, &b.id, "caption", words, cw, &inline)?)
@@ -1548,6 +1564,11 @@ fn compose_pages<T>(
             }
         }
         let started = std::time::Instant::now();
+        if print {
+            for row in &mut *body {
+                drawings.collect(row);
+            }
+        }
         let mut batch = match plan {
             Some(p) => p.finish(head, body),
             None => paginate(head, body, layout, top)?,
@@ -1737,7 +1758,7 @@ fn compose_pages<T>(
                             .get(id)
                             .and_then(|&i| blocks.get(i))
                             .map(|b| b.span.clone()),
-                        ink: l.ink.clone(),
+                        ink: drawings.take(l)?,
                     });
                 }
             }

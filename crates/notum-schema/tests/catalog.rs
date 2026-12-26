@@ -155,6 +155,28 @@ fn command_signatures_depend_on_scope() {
 }
 
 #[test]
+fn test_lookup_matches_enumeration_across_contexts() {
+    // -- Setup & Fixtures
+    let contexts = [
+        Document, Body, Inline, Row, Panel, Grid, Box, Chart, Graph, Group, Draw, Plot, Math, Table,
+    ];
+    let mut names = contexts
+        .into_iter()
+        .flat_map(commands)
+        .map(|spec| spec.name)
+        .collect::<BTreeSet<_>>();
+    names.extend(["", "@page", "Page", "paGe", "section1", "Écart", "unknown"]);
+
+    // -- Exec & Check
+    for context in contexts {
+        for &name in &names {
+            let expected = commands(context).find(|spec| spec.name == name);
+            assert_eq!(lookup(context, name), expected, "{context:?} @{name}");
+        }
+    }
+}
+
+#[test]
 fn simple_values_keep_source_spelling_and_bounds() {
     for (name, option, valid, invalid) in [
         ("page", "width", "25mm", "24mm"),

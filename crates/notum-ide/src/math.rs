@@ -1,6 +1,6 @@
 use super::{Completion, CompletionKind, Query, covers};
 use notum_analysis::SymbolKind;
-use std::fmt::Write;
+use std::{fmt::Write, sync::LazyLock};
 
 impl Query<'_> {
     fn shorthand_enabled(&self) -> bool {
@@ -38,13 +38,10 @@ impl Query<'_> {
         let has_group = self.source[word.end..].trim_start().starts_with('{');
         let mut items = Vec::new();
         let mut add = |name: &str, arity: usize, detail: &str, kind: CompletionKind| {
-            if !name.starts_with(prefix) {
-                return;
-            }
             let label = format!("\\{name}");
-            let mut item = Completion::new(kind, &label, detail, word.start - 1..word.end);
+            let mut item = Completion::new(kind, label, detail, word.start - 1..word.end);
             if !has_group && arity > 0 {
-                let mut snippet = label;
+                let mut snippet = item.label.clone();
                 for i in 1..=arity.min(9) {
                     let value = match (name, i) {
                         ("frac" | "dfrac" | "tfrac", 1) => "numerator",
@@ -52,7 +49,7 @@ impl Query<'_> {
                         ("begin" | "end", _) => "matrix",
                         _ => "x",
                     };
-                    write!(snippet, "{{${{{i}:{value}}}}}").unwrap();
+                    let _ = write!(snippet, "{{${{{i}:{value}}}}}");
                 }
                 snippet.push_str("${0}");
                 item.snippet = Some(snippet);
@@ -84,7 +81,27 @@ impl Query<'_> {
                 CompletionKind::Symbol(SymbolKind::Math),
             );
         }
-        for name in notum_math_syntax::builtin_names() {
+        for (name, arity) in matching(&BUILTINS, prefix) {
+            add(name, arity, "Built-in math command", CompletionKind::Math);
+        }
+        if self.shorthand_enabled() {
+            for (name, arity) in matching(&SHORTHAND, prefix) {
+                add(name, arity, "Notum shorthand", CompletionKind::Math);
+            }
+        }
+        items
+    }
+}
+
+// region:    --- Support
+
+// Only the immutable vocabularies are indexed. Notation definitions and
+// shorthand switches depend on the revision and the caret's lexical scope.
+type Command = (&'static str, usize);
+
+static BUILTINS: LazyLock<Vec<Command>> = LazyLock::new(|| {
+    let mut commands: Vec<_> = notum_math_syntax::builtin_names()
+        .map(|name| {
             let arity = match name {
                 "frac" | "dfrac" | "tfrac" | "cfrac" | "binom" | "overset" | "underset" => 2,
                 "sqrt" | "text" | "operatorname" | "mathrm" | "mathit" | "mathbb" | "mathbf"
@@ -92,13 +109,26 @@ impl Query<'_> {
                 | "bar" | "begin" | "end" => 1,
                 _ => 0,
             };
-            add(name, arity, "Built-in math command", CompletionKind::Math);
-        }
-        if self.shorthand_enabled() {
-            for (name, arity) in notum_math_expand::shorthand_commands() {
-                add(name, arity, "Notum shorthand", CompletionKind::Math);
-            }
-        }
-        items
-    }
+            (name, arity)
+        })
+        .collect();
+    commands.sort_unstable();
+    commands.dedup();
+    commands
+});
+
+static SHORTHAND: LazyLock<Vec<Command>> = LazyLock::new(|| {
+    let mut commands: Vec<_> = notum_math_expand::shorthand_commands().collect();
+    commands.sort_unstable();
+    commands
+});
+
+fn matching(commands: &[Command], prefix: &str) -> impl Iterator<Item = Command> {
+    let start = commands.partition_point(|(name, _)| *name < prefix);
+    commands[start..]
+        .iter()
+        .copied()
+        .take_while(move |(name, _)| name.starts_with(prefix))
 }
+
+// endregion: --- Support

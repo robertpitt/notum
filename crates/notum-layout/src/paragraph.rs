@@ -2,15 +2,15 @@ use super::article_v1::TextStyle;
 use super::words::Insert;
 use super::{Fonts, Result, Row, Theme, Word, display, plain, row};
 use hyphenation::{Hyphenator, Standard};
-use notum_page::Drawing;
-use std::fmt::Write;
+use notum_page::{Drawing, fixed};
+use std::{borrow::Cow, fmt::Write};
 
 const FIRST_INDENT: f64 = 15.;
 
 #[derive(Default)]
-struct Token {
+struct Token<'a> {
     ink: Drawing,
-    word: String,
+    word: Cow<'a, str>,
     w: f64,
     svg: std::sync::Arc<str>,
     link: Option<String>,
@@ -20,7 +20,7 @@ struct Token {
     note: Option<(String, String)>,
     embedded_links: Vec<String>,
 }
-impl Token {
+impl Token<'_> {
     fn write_svg(&self, svg: &mut String, x: f64, rtl: bool, accent: &str) -> std::fmt::Result {
         if let Some(link) = &self.link {
             if link.starts_with("https://") {
@@ -29,25 +29,22 @@ impl Token {
                 write!(svg, r#"<a href="DEST:{link}:" fill="{accent}">"#)?;
             }
         }
+        svg.push_str("<g");
         if rtl {
-            write!(
-                svg,
-                r#"<g data-logical="{}" transform="translate({x:.3} 0)">{}</g>"#,
-                super::esc(&self.word),
-                self.svg
-            )?;
-        } else {
-            write!(
-                svg,
-                r#"<g transform="translate({x:.3} 0)">{}</g>"#,
-                self.svg
-            )?;
+            write!(svg, r#" data-logical="{}""#, super::esc(&self.word))?;
         }
+        write!(svg, r#" transform="translate({} 0)">"#, fixed::<3>(x))?;
+        svg.push_str(&self.svg);
+        svg.push_str("</g>");
         if self.link.is_some() {
             svg.push_str("</a>");
         }
         if let Some((_, anchor)) = &self.note {
-            write!(svg, r#"<g transform="translate({x:.3} 0)">{anchor}</g>"#)?;
+            write!(
+                svg,
+                r#"<g transform="translate({} 0)">{anchor}</g>"#,
+                fixed::<3>(x)
+            )?;
         }
         Ok(())
     }
@@ -124,15 +121,15 @@ fn optical_edges(line: &[Token], em: f64, limit: f64) -> (f64, f64) {
     ((left * em).min(limit), (right * em).min(limit))
 }
 
-fn shape_words(
+fn shape_words<'a>(
     fonts: &mut Fonts,
-    words: Vec<Word<'_>>,
+    words: Vec<Word<'a>>,
     inline: &Inline,
     font: usize,
     sz: f64,
     width: f64,
     prose: bool,
-) -> Result<(Vec<Token>, f64)> {
+) -> Result<(Vec<Token<'a>>, f64)> {
     let space = fonts.word_width(font, " ", sz)?;
     let mut tokens = Vec::with_capacity(words.len());
     // CSL style boundaries can divide a word from its punctuation. Preserve
@@ -176,7 +173,8 @@ fn shape_words(
                         .into_iter()
                         .segments()
                         .collect::<Vec<_>>()
-                        .join("\u{ad}");
+                        .join("\u{ad}")
+                        .into();
                 }
                 if word.contains('\u{ad}') || word.chars().any(is_cjk) {
                     break_long(fonts, &word, face, sz, width, &mut tokens)?;
@@ -186,7 +184,7 @@ fn shape_words(
             }
             Token {
                 ink,
-                word: stripped.unwrap_or(word),
+                word: stripped.map_or(word, Cow::Owned),
                 w,
                 svg,
                 link,
@@ -214,14 +212,14 @@ fn shape_words(
                 if consumed + w <= width {
                     tokens.push(Token {
                         ink,
-                        word: left.to_owned(),
+                        word: Cow::Owned(left.to_owned()),
                         w,
                         svg,
                         forced: true,
                         ..Token::default()
                     });
                     (t.w, t.svg, t.ink) = fonts.shared_word(face, right, sz)?;
-                    t.word = right.to_owned();
+                    t.word = Cow::Owned(right.to_owned());
                     consumed = 0.;
                     break;
                 }
@@ -252,16 +250,16 @@ pub(super) fn compose(
     } = inline.theme.style(kind);
     let accent = inline
         .link_color
-        .map_or(std::borrow::Cow::Borrowed(inline.theme.accent()), |v| {
-            std::borrow::Cow::Owned(v.to_string())
+        .map_or(Cow::Borrowed(inline.theme.accent()), |v| {
+            Cow::Owned(v.to_string())
         });
     let classic = inline.theme == Theme::Default;
     let after = inline
         .space_after_pt
         .unwrap_or_else(|| inline.theme.space_after(kind));
-    let color = inline.color.map_or(std::borrow::Cow::Borrowed(color), |c| {
-        std::borrow::Cow::Owned(c.to_string())
-    });
+    let color = inline
+        .color
+        .map_or(Cow::Borrowed(color), |c| Cow::Owned(c.to_string()));
     let font = inline.face.unwrap_or(font);
     let (sz, leading) = inline.size_pt.map_or((sz, leading), |size| {
         (size, size * if classic { 1.2 } else { 1.26 })
@@ -394,21 +392,20 @@ pub(super) fn compose(
         };
         track_lines = tracks.wrap(block, cap_rows, tokens.len(), measure, &mut breaks)?;
     } else if first_indent > 0. {
-        breaks.push(boundaries(&tokens, width - first_indent, space, false)[0]);
+        breaks = greedy_lines(&tokens, width - first_indent, space, 1);
     } else if hanging > 0. {
-        let first = boundaries(&tokens, width, space, false)[0];
+        breaks = greedy_lines(&tokens, width, space, 1);
+        let first = breaks[0];
         if first == 1 || tokens[first..].iter().any(|t| t.w > width - hanging) {
             return Err(format!("overfull list item {id}").into());
         }
-        breaks.push(first);
     } else if cap_rows > 0 {
         let narrow = width - inset;
         if narrow <= 0. {
             return Err("dropcap exceeds column width".into());
         }
-        breaks = boundaries(&tokens, narrow, space, false);
-        breaks.truncate(cap_rows);
-        if tokens[..*breaks.last().unwrap()]
+        breaks = greedy_lines(&tokens, narrow, space, cap_rows);
+        if tokens[..*breaks.last().ok_or("empty paragraph")?]
             .iter()
             .any(|t| t.w > narrow)
         {
@@ -426,7 +423,7 @@ pub(super) fn compose(
         );
     }
     let n = breaks.len();
-    let direction = notum_fonts::ParagraphOrder::new(tokens.iter().map(|t| t.word.as_str()));
+    let direction = notum_fonts::ParagraphOrder::new(tokens.iter().map(|t| t.word.as_ref()));
     let optical_limit = if direction.rtl() {
         0.
     } else {
@@ -523,7 +520,7 @@ pub(super) fn compose(
         word_start = end;
         for index in indices {
             let t = &mut chunk[index];
-            let rtl = t.word.chars().any(notum_fonts::rtl_character);
+            let rtl = !t.word.is_ascii() && t.word.chars().any(notum_fonts::rtl_character);
             if fonts.printing() {
                 let mut piece = std::mem::take(&mut t.ink);
                 if !direction.rtl() && (t.forced || rtl) {
@@ -556,14 +553,19 @@ pub(super) fn compose(
             svg.push_str("</g>");
         }
         let extra = before + if i + 1 == n { after } else { 0. };
+        // Keep labels in logical order even if paint order changed.
+        let mut text =
+            String::with_capacity(gaps + chunk.iter().map(|t| t.word.len()).sum::<usize>());
+        for (index, t) in chunk.iter().enumerate() {
+            if index > 0 {
+                text.push(' ');
+            }
+            text.push_str(&t.word);
+        }
         let mut r = row(
             id,
             kind,
-            chunk
-                .iter()
-                .map(|t| t.word.as_str())
-                .collect::<Vec<_>>()
-                .join(" "),
+            text,
             w + list_inset + indent - left,
             height
                 + extra
@@ -694,7 +696,7 @@ fn break_long(
             };
             tokens.push(Token {
                 ink,
-                word: std::mem::take(&mut current),
+                word: Cow::Owned(std::mem::take(&mut current)),
                 w,
                 svg,
                 forced: true,
@@ -709,7 +711,7 @@ fn break_long(
     let (w, svg, ink) = fonts.shared_word(face, &current, sz)?;
     tokens.push(Token {
         ink,
-        word: current,
+        word: Cow::Owned(current),
         w,
         svg,
         ..Token::default()
@@ -741,11 +743,11 @@ fn compound_word(
     face: usize,
     sz: f64,
     inline: &Inline,
-) -> Result<Token> {
+) -> Result<Token<'static>> {
     let accent = inline
         .link_color
-        .map_or(std::borrow::Cow::Borrowed(inline.theme.accent()), |v| {
-            std::borrow::Cow::Owned(v.to_string())
+        .map_or(Cow::Borrowed(inline.theme.accent()), |v| {
+            Cow::Owned(v.to_string())
         });
     let mut token = Token::default();
     let mut svg = String::new();
@@ -782,7 +784,7 @@ fn compound_word(
                 svg.push_str("</a>");
             }
             token.w += w;
-            token.word.push_str(plain);
+            token.word.to_mut().push_str(plain);
         }
         let xml = match insert {
             None => break,
@@ -805,11 +807,13 @@ fn compound_word(
             }
         };
         let expr = display::from_tree(inline.font, xml, sz, None)?;
-        write!(
-            svg,
-            r#"<g data-role="inline-math" transform="translate({} {})">{}</g>"#,
-            token.w, -expr.up, expr.svg
-        )?;
+        if !inline.skip_svg {
+            write!(
+                svg,
+                r#"<g data-role="inline-math" transform="translate({} {})">{}</g>"#,
+                token.w, -expr.up, expr.svg
+            )?;
+        }
         if fonts.printing() {
             token
                 .ink
@@ -818,7 +822,7 @@ fn compound_word(
         token.w += expr.w;
         token.up = token.up.max(expr.up);
         token.down = token.down.max(expr.down);
-        token.word.push_str(&expr.text);
+        token.word.to_mut().push_str(&expr.text);
     }
     token.svg = svg.into();
     Ok(token)
@@ -832,8 +836,15 @@ fn is_citation(t: &Token) -> bool {
 
 fn boundaries(tokens: &[Token], width: f64, space: f64, optimal: bool) -> Vec<usize> {
     if optimal {
-        return optimal_breaks(tokens, width, space);
+        optimal_breaks(tokens, width, space)
+    } else {
+        greedy_lines(tokens, width, space, usize::MAX)
     }
+}
+
+// Indents, list markers and dropped initials only constrain the first few
+// lines. Stop once their breaks are known, even in a long paragraph.
+fn greedy_lines(tokens: &[Token], width: f64, space: f64, limit: usize) -> Vec<usize> {
     let mut breaks = Vec::new();
     let mut start = 0;
     let mut used = 0.;
@@ -855,6 +866,9 @@ fn boundaries(tokens: &[Token], width: f64, space: f64, optimal: bool) -> Vec<us
                 }
             }
             breaks.push(end);
+            if breaks.len() == limit {
+                return breaks;
+            }
             start = end;
         }
         used += t.w + space;
@@ -908,7 +922,7 @@ fn optimal_breaks(tokens: &[Token], width: f64, space: f64) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn token(w: f64) -> Token {
+    fn token(w: f64) -> Token<'static> {
         Token {
             w,
             ..Token::default()
@@ -928,8 +942,18 @@ mod tests {
     fn keep_citations_with_their_word_in_both_breakers() {
         let mut tokens = [4., 4., 2.].map(token);
         tokens[2].link = Some("bib-a".into());
+        assert_eq!(greedy_lines(&tokens, 10., 1., 1), [1]);
         for optimal in [false, true] {
             assert_eq!(boundaries(&tokens, 10., 1., optimal), [1, 3]);
         }
+    }
+
+    #[test]
+    fn test_paragraph_greedy_lines_limited_by_dropcap() {
+        let mut tokens = [1., 3., 4., 3., 6., 4.].map(token);
+        tokens[0].forced = true;
+        assert_eq!(greedy_lines(&tokens, 10., 1., 2), [1, 3]);
+        assert_eq!(greedy_lines(&tokens, 10., 1., 3), [1, 3, 5]);
+        assert_eq!(boundaries(&tokens, 10., 1., false), [1, 3, 5, 6]);
     }
 }

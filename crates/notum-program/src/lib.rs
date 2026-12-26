@@ -15,7 +15,7 @@ mod shortcuts;
 mod source;
 mod style;
 mod theme;
-pub use shortcuts::{heading, recover_labels, uses_shortcuts};
+pub use shortcuts::{Revision, heading, recover_labels, uses_shortcuts};
 
 use bindings::{assignment, bind, expression_error, parameters, signature};
 use command::Command;
@@ -97,7 +97,7 @@ struct Engine<'s> {
 /// Expand a raw UTF-8 source revision. No files are read. Existing block
 /// syntax stays intact for the regular Notum parser and its resource limits.
 pub fn expand(source: &str) -> Result<Expansion> {
-    shortcuts::expand(source)
+    shortcuts::expand(source, None)
 }
 
 fn expand_native(source: &str) -> Result<Expansion> {

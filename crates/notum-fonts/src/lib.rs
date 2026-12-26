@@ -9,11 +9,11 @@ use cache::{Style, Word};
 pub use outline::Outline;
 pub use runs::{Glyph, ParagraphOrder, ShapedRun};
 
-use harfrust::{Feature, FontRef, Language, ShapeOptions, Shaper, ShaperData, UnicodeBuffer};
+use harfrust::{Feature, FontRef, Language, ShapePlan, Shaper, ShaperData};
 use std::{
     collections::BTreeMap,
     fmt::{self, Write},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 use ttf_parser::{Face, GlyphId};
 
@@ -90,6 +90,7 @@ impl<'a> FontSet<'a> {
             faces.push(Font {
                 face,
                 shaper: prepared.data.shaper(&prepared.font).build(),
+                plans: Default::default(),
             });
         }
         Ok(Fonts {
@@ -108,6 +109,8 @@ impl<'a> FontSet<'a> {
 struct Font<'a> {
     face: Face<'a>,
     shaper: Shaper<'a>,
+    // Usually one plan for letters and one for numbers or punctuation.
+    plans: [OnceLock<Box<ShapePlan>>; 2],
 }
 
 /// Per-document word cache and glyph outlines.
@@ -122,7 +125,7 @@ pub struct Fonts<'a> {
     features: Vec<Feature>,
 }
 
-use notum_page::{Drawing, Glyph as PageGlyph, Paint};
+use notum_page::{Drawing, Glyph as PageGlyph, Paint, fixed};
 
 impl Fonts<'_> {
     /// Use only on a fresh, uncached print session. Ordinary editor caches
@@ -145,13 +148,12 @@ impl Fonts<'_> {
     /// references for one word. Returns an error for an unknown face, missing
     /// glyph or nonpositive or nonfinite size.
     pub fn word(&mut self, font: usize, text: &str, sz: f64) -> Result<(f64, String), FontError> {
-        let word = self.cached_word(font, text, sz)?;
-        Ok((word.width, word.svg.to_string()))
+        self.with_word(font, text, sz, |word| (word.width, word.svg.to_string()))
     }
 
     /// Measure with the same shaper and cache without copying SVG or print data.
     pub fn word_width(&mut self, font: usize, text: &str, sz: f64) -> Result<f64, FontError> {
-        Ok(self.cached_word(font, text, sz)?.width)
+        self.with_word(font, text, sz, |word| word.width)
     }
 
     /// Repeated words share one immutable, positioned SVG fragment. Typed
@@ -162,8 +164,9 @@ impl Fonts<'_> {
         text: &str,
         sz: f64,
     ) -> Result<(f64, Arc<str>, Drawing), FontError> {
-        let word = self.cached_word(font, text, sz)?;
-        Ok((word.width, Arc::clone(&word.svg), word.ink.clone()))
+        self.with_word(font, text, sz, |word| {
+            (word.width, Arc::clone(&word.svg), word.ink.clone())
+        })
     }
 
     /// The returned drawing shares the SVG's rounded scale and shaping run.
@@ -173,11 +176,19 @@ impl Fonts<'_> {
         text: &str,
         sz: f64,
     ) -> Result<(f64, String, Drawing), FontError> {
-        let word = self.cached_word(font, text, sz)?;
-        Ok((word.width, word.svg.to_string(), word.ink.clone()))
+        self.with_word(font, text, sz, |word| {
+            (word.width, word.svg.to_string(), word.ink.clone())
+        })
     }
 
-    fn cached_word(&mut self, font: usize, text: &str, sz: f64) -> Result<Arc<Word>, FontError> {
+    // Read through the cache without cloning its Arc for each occurrence.
+    fn with_word<T>(
+        &mut self,
+        font: usize,
+        text: &str,
+        sz: f64,
+        read: impl FnOnce(&Word) -> T,
+    ) -> Result<T, FontError> {
         if font >= self.faces.len() {
             return Err(FontError::InvalidIndex(font));
         }
@@ -194,7 +205,7 @@ impl Fonts<'_> {
             if let Some(glyphs) = &mut self.captured {
                 glyphs.extend_from_slice(&word.glyphs);
             }
-            return Ok(Arc::clone(word));
+            return Ok(read(word));
         }
         let prior = self.previous.and_then(|old| old.get(&style, text)).cloned();
         let reused = prior.is_some();
@@ -210,8 +221,9 @@ impl Fonts<'_> {
         if let Some(glyphs) = &mut self.captured {
             glyphs.extend_from_slice(&word.glyphs);
         }
-        self.current.record(style, text, Arc::clone(&word), reused);
-        Ok(word)
+        let result = read(&word);
+        self.current.record(style, text, word, reused);
+        Ok(result)
     }
 
     fn shape_word(&mut self, font: usize, text: &str, sz: f64) -> Result<Word, FontError> {
@@ -261,7 +273,15 @@ impl Fonts<'_> {
                         last_cluster = Some(g.source.start);
                         svg.push('"');
                     }
-                    write!(svg,r##" transform="scale({scale:.6} -{scale:.6})"><use href="#f{}-{}" x="{}" y="{}"/></g>"##,g.face,g.id,g.x/scale,g.y/scale).unwrap();
+                    let factor = fixed::<6>(scale);
+                    let _ = write!(
+                        svg,
+                        r##" transform="scale({factor} -{factor})"><use href="#f{}-{}" x="{}" y="{}"/></g>"##,
+                        g.face,
+                        g.id,
+                        g.x / scale,
+                        g.y / scale
+                    );
                 }
             }
             return Ok(Word {
@@ -273,19 +293,12 @@ impl Fonts<'_> {
         }
         let f = &self.faces[font];
         let scale = sz / f64::from(f.face.units_per_em());
-        let mut buf = UnicodeBuffer::new();
-        buf.push_str(text);
-        if let Some(lang) = self.language.clone() {
-            buf.set_language(lang);
-        }
-        buf.guess_segment_properties();
-        let shaped = f
-            .shaper
-            .shape(buf, ShapeOptions::new().features(&self.features));
+        let shaped = f.shape(text, None, self.language.as_ref(), &self.features);
         let count = shaped.glyph_infos().len();
         glyphs.reserve_exact(count);
         svg.reserve_exact(52 + 40 * count);
-        write!(svg, r#"<g transform="scale({scale:.6} -{scale:.6})">"#).unwrap();
+        let factor = fixed::<6>(scale);
+        let _ = write!(svg, r#"<g transform="scale({factor} -{factor})">"#);
         let mut x = 0_i64;
         let mut positioned = Vec::new();
         if self.printing {

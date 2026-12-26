@@ -44,13 +44,19 @@ pub struct Completion {
 }
 
 impl Completion {
-    fn new(kind: CompletionKind, label: &str, detail: &str, replace: Range<usize>) -> Self {
+    fn new(
+        kind: CompletionKind,
+        label: impl Into<String>,
+        detail: &str,
+        replace: Range<usize>,
+    ) -> Self {
+        let label = label.into();
         Self {
             kind,
-            label: label.into(),
+            label: label.clone(),
             detail: detail.into(),
             replace,
-            insert_text: label.into(),
+            insert_text: label,
             snippet: None,
         }
     }
@@ -211,11 +217,11 @@ impl<'a> Query<'a> {
                     let label = format!("@{}", c.name);
                     let mut item = Completion::new(
                         CompletionKind::Command,
-                        &label,
+                        label,
                         c.description,
                         name.clone(),
                     );
-                    if !suffix.starts_with(['(', '{']) && c.snippet != label {
+                    if !suffix.starts_with(['(', '{']) && c.snippet != item.label {
                         item.snippet = Some(c.snippet.to_owned());
                     }
                     item
@@ -241,7 +247,8 @@ impl<'a> Query<'a> {
         quoted: bool,
     ) -> Vec<Completion> {
         let prefix = self.source[range.start..self.offset].trim_start_matches('"');
-        self.analysis
+        let mut matches: Vec<_> = self
+            .analysis
             .visible(self.file, self.offset)
             .filter(|s| {
                 s.kind == kind
@@ -252,6 +259,13 @@ impl<'a> Query<'a> {
                     && (kind != SymbolKind::Column
                         || owner.is_some() && owner == s.owner.as_deref())
             })
+            .collect();
+        // A bare [# can match every label. Sort references and discard
+        // duplicates before allocating the strings for each suggestion.
+        matches.sort_by(|a, b| a.name.cmp(&b.name));
+        matches.dedup_by(|a, b| a.name == b.name);
+        matches
+            .into_iter()
             .map(|s| {
                 let detail = s.owner.as_deref().unwrap_or(match kind {
                     SymbolKind::Citation => "Citation key",
@@ -261,12 +275,18 @@ impl<'a> Query<'a> {
                     SymbolKind::Dataset => "Dataset",
                     _ => "Document symbol",
                 });
-                let mut item =
-                    Completion::new(CompletionKind::Symbol(kind), &s.name, detail, range.clone());
-                if quoted {
-                    item.insert_text = format!("\"{}\"", s.name);
+                Completion {
+                    kind: CompletionKind::Symbol(kind),
+                    label: s.name.clone(),
+                    detail: detail.into(),
+                    replace: range.clone(),
+                    insert_text: if quoted {
+                        format!("\"{}\"", s.name)
+                    } else {
+                        s.name.clone()
+                    },
+                    snippet: None,
                 }
-                item
             })
             .collect()
     }

@@ -1,5 +1,8 @@
-use super::{FontError, Fonts};
-use harfrust::{Direction, Feature, Language, ShapeOptions, UnicodeBuffer};
+use super::{Font, FontError, Fonts};
+use harfrust::{
+    Direction, Feature, GlyphBuffer, Language, ShapeOptions, ShapePlan, ShapePlanKey,
+    UnicodeBuffer, script,
+};
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -98,18 +101,12 @@ impl Fonts<'_> {
                 }
                 for (face, chunk) in chunks {
                     let f = &self.faces[face];
-                    let mut buf = UnicodeBuffer::new();
-                    buf.push_str(&text[chunk.clone()]);
-                    buf.set_direction(if rtl {
+                    let direction = if rtl {
                         Direction::RightToLeft
                     } else {
                         Direction::LeftToRight
-                    });
-                    if let Some(lang) = language {
-                        buf.set_language(lang.clone())
-                    }
-                    buf.guess_segment_properties();
-                    let shaped = f.shaper.shape(buf, ShapeOptions::new().features(features));
+                    };
+                    let shaped = f.shape(&text[chunk.clone()], Some(direction), language, features);
                     let mut cuts: Vec<_> = shaped
                         .glyph_infos()
                         .iter()
@@ -203,5 +200,49 @@ impl ParagraphOrder {
         } else {
             (0..len).collect()
         }
+    }
+}
+
+/// Share the expensive OpenType lookup plan across distinct words of one face.
+impl Font<'_> {
+    pub(super) fn shape(
+        &self,
+        text: &str,
+        direction: Option<Direction>,
+        language: Option<&Language>,
+        features: &[Feature],
+    ) -> GlyphBuffer {
+        let mut buffer = UnicodeBuffer::new();
+        buffer.push_str(text);
+        if let Some(direction) = direction {
+            buffer.set_direction(direction);
+        }
+        if let Some(language) = language {
+            buffer.set_language(language.clone());
+        }
+        buffer.guess_segment_properties();
+        let direction = buffer.direction();
+        // HarfRust exposes a missing guessed script as UNKNOWN.
+        let script = match buffer.script() {
+            script::UNKNOWN => None,
+            script => Some(script),
+        };
+        let key = ShapePlanKey::new(script, direction)
+            .language(language)
+            .features(features);
+        let plan = self.plans.iter().find_map(|slot| {
+            let plan = slot.get_or_init(|| {
+                Box::new(ShapePlan::new(
+                    &self.shaper,
+                    direction,
+                    script,
+                    language,
+                    features,
+                ))
+            });
+            key.matches(plan).then_some(plan.as_ref())
+        });
+        self.shaper
+            .shape(buffer, ShapeOptions::new().features(features).plan(plan))
     }
 }

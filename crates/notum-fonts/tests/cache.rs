@@ -2,6 +2,40 @@ use notum_fonts::{FontSet, ShapeCache, load, math_face, text_faces};
 use std::{borrow::Cow, path::Path};
 
 #[test]
+fn test_shape_plans_match_fresh_sessions_across_runs() -> Result<(), Box<dyn std::error::Error>> {
+    // -- Setup & Fixtures
+    let data = text_faces(Path::new(""))?;
+    let set = FontSet::from_bytes(&data)?;
+    let mut shared = set.session()?;
+
+    // -- Exec & Check
+    for (face, text, language, features) in [
+        (0, "office", Some("en"), &[][..]),
+        (0, "efficient", Some("en"), &[]),
+        (0, "19.2", Some("en"), &[]),
+        (0, "office", Some("en"), &["liga=0"]),
+        (1, "AV", None, &["kern=0"]),
+        (0, "file", Some("tr"), &[]),
+        (0, "تحضير 12", Some("ar"), &[]),
+        (0, "中文", Some("zh-Hans"), &[]),
+        (0, "office", Some("en"), &[]),
+    ] {
+        let mut fresh = set.session()?;
+        let settings: Vec<_> = features.iter().map(|s| s.to_string()).collect();
+        for session in [&mut shared, &mut fresh] {
+            session.set_language(language)?;
+            session.set_features(&settings)?;
+        }
+        assert_eq!(
+            shared.word(face, text, 11.)?,
+            fresh.word(face, text, 11.)?,
+            "{text}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn bundled_faces_borrow_bytes_and_equivalent_overrides_reuse_shaping() {
     let bundled = Path::new("");
     let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");

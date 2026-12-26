@@ -7,6 +7,7 @@ mod catalog;
 mod structured;
 mod values;
 mod visual;
+use std::sync::OnceLock;
 pub use visual::{PALETTE, THEME_ROLES, is_visual_property, theme_role, visual_field};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -141,8 +142,32 @@ pub fn command(name: &str) -> Option<&'static CommandSpec> {
     lookup(Context::Document, name).or_else(|| catalog::PANEL.iter().find(|c| c.name == name))
 }
 
+/// Find an exact command in this context. Build the index from the ordered
+/// vocabulary once, so repeated lookups during expansion skip scope filtering.
 pub fn lookup(context: Context, name: &str) -> Option<&'static CommandSpec> {
-    commands(context).find(|c| c.name == name)
+    type ByInitial = [Vec<&'static CommandSpec>; 26];
+    static INDEX: [OnceLock<ByInitial>; Context::Table as usize + 1] =
+        [const { OnceLock::new() }; _];
+
+    let initial = *name.as_bytes().first()?;
+    if !initial.is_ascii_lowercase() {
+        return None;
+    }
+    let Some(index) = INDEX.get(context as usize) else {
+        // A new context appended after Table still has a working vocabulary.
+        return commands(context).find(|spec| spec.name == name);
+    };
+    let buckets = index.get_or_init(|| {
+        let mut buckets = ByInitial::default();
+        for spec in commands(context) {
+            buckets[usize::from(spec.name.as_bytes()[0] - b'a')].push(spec);
+        }
+        buckets
+    });
+    buckets[usize::from(initial - b'a')]
+        .iter()
+        .copied()
+        .find(|spec| spec.name == name)
 }
 
 /// Enumerate valid commands in source order. Ordering and cross-argument

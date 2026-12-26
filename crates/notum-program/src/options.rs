@@ -302,10 +302,9 @@ pub(super) fn normalize<'a>(
 /// of values given positionally. Used only on headers that need rewriting.
 fn keyed<'a>(
     name: &'a str,
-    parent: Option<&str>,
+    spec: Option<&'static CommandSpec>,
     args: &'a str,
 ) -> impl Iterator<Item = (&'a str, &'a str, &'a str)> {
-    let spec = catalog(name, parent);
     let mut index = 0;
     parts(args, false)
         .filter(|s| !s.is_empty())
@@ -337,15 +336,16 @@ impl crate::Engine<'_> {
         args: &str,
         values: &str,
     ) -> Result<()> {
+        let spec = catalog(name, self.parent);
         let mut authored = std::collections::BTreeMap::new();
-        for (key, piece, raw) in keyed(name, self.parent, args).take(257) {
+        for (key, piece, raw) in keyed(name, spec, args).take(257) {
             authored
                 .entry(key)
                 .or_insert_with(std::collections::VecDeque::new)
                 .push_back((piece, raw));
         }
         self.generated("(", header)?;
-        for (i, (key, piece, value)) in keyed(name, self.parent, values).enumerate() {
+        for (i, (key, piece, value)) in keyed(name, spec, values).enumerate() {
             if i > 0 {
                 self.generated(", ", header)?;
             }

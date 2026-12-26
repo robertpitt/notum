@@ -64,13 +64,16 @@ fn unknown_commands_are_diagnosed_before_scope_rules() {
 
 #[test]
 fn invalid_xml_controls_are_located_before_whitespace_normalization() {
-    for ch in ['\0', '\u{b}', '\u{1f}', '\u{fffe}', '\u{ffff}'] {
-        let src = format!("A\r\nÉ{ch}tea");
-        let err = parse_spanned(&src).unwrap_err();
-        assert_eq!((err.line, err.column), (2, 2));
+    let controls = ('\0'..='\u{1f}').filter(|ch| !matches!(ch, '\t' | '\n' | '\r'));
+    for ch in controls.chain(['\u{fffe}', '\u{ffff}']) {
+        let src = format!("A\r\nÉ☕{ch}tea\u{fffe}\0");
+        let Err(err) = parse_spanned(&src) else {
+            panic!("accepted XML control {ch:?}");
+        };
+        assert_eq!((err.line, err.column), (2, 3));
         assert_eq!(&src[err.span], ch.to_string());
     }
-    assert!(parse_spanned("A\tB\r\nC").is_ok());
+    assert!(parse_spanned("A\tB\r\nC\u{fffd}\u{1ffff}").is_ok());
 }
 
 fn rejects(src: &str, reason: &str) {

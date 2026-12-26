@@ -1,4 +1,38 @@
-use notum_parser::{InlineKind, parse_spanned};
+use notum_diagnostics::FileId;
+use notum_parser::{InlineKind, parse_spanned, parse_with_syntax};
+
+#[test]
+fn test_parse_with_syntax_shortcuts_and_includes() -> Result<(), Box<dyn std::error::Error>> {
+    // -- Setup & Fixtures
+    let source = "# Café {#menu}\r\n@for i in 1..3 {\r\n- ${i} [#menu]\r\n}\r\n```\r\n@include(\"example.notum\")\r\n```";
+
+    // -- Exec
+    let (tree, result) = parse_with_syntax(FileId(12), source);
+    let parsed = result?;
+    let expected = parse_spanned(source)?;
+
+    // -- Check
+    assert!(tree.diagnostics.is_empty());
+    assert_eq!(parsed.spans, expected.spans);
+    assert_eq!(parsed.paper.blocks.len(), 4);
+    for (span, block) in parsed.spans.iter().zip(&parsed.paper.blocks) {
+        assert_eq!(span, &block.span);
+    }
+    assert_eq!(parsed.paper.blocks[3].text, "@include(\"example.notum\")");
+
+    // -- Exec & Check
+    for invalid in [
+        "# Café\n@include(\"example.notum\")",
+        "# Café\n@if false {\n@include(\"example.notum\")\n}",
+        "# Café\n@paragraph { Missing brace",
+        "@paragraph(size: 12pt { Missing parenthesis }",
+    ] {
+        let (_, result) = parse_with_syntax(FileId(12), invalid);
+        let error = result.err().ok_or("editor accepted an invalid revision")?;
+        assert_eq!(Some(error), parse_spanned(invalid).err(), "{invalid}");
+    }
+    Ok(())
+}
 
 #[test]
 fn markdown_headings_links_lists_and_original_spans() {

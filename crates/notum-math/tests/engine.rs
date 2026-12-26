@@ -3,6 +3,41 @@ use roxmltree::Document;
 use std::{collections::BTreeSet, sync::Arc};
 
 #[test]
+fn test_typeset_reuses_an_outline_across_script_sizes() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut engine = Engine::new()?;
+    let mut body = String::from("x^x");
+    let style = Style::display();
+
+    // -- Exec
+    let original = engine.typeset(&body, style)?;
+    body.replace_range(.., "y^y");
+    let changed = engine.typeset(&body, style)?;
+    let restored = engine.typeset("x^x", style)?;
+
+    // -- Check
+    assert!(!Arc::ptr_eq(&original, &changed));
+    assert!(Arc::ptr_eq(&original, &restored));
+    let svg = restored.standalone_svg();
+    let doc = Document::parse(&svg)?;
+    assert_eq!(
+        doc.descendants().filter(|n| n.has_tag_name("path")).count(),
+        1
+    );
+    let uses: Vec<_> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("use"))
+        .collect();
+    assert_eq!(uses.len(), 2);
+    assert_eq!(uses[0].attribute("href"), uses[1].attribute("href"));
+    assert_ne!(
+        uses[0].attribute("transform"),
+        uses[1].attribute("transform")
+    );
+    Ok(())
+}
+
+#[test]
 fn expression_cache_and_geometry_are_width_sensitive() -> Result<()> {
     let mut engine = Engine::new()?;
     let body = "a = b + c + d + e + f + g";

@@ -183,16 +183,30 @@ impl<'a> Parser<'a> {
         }
     }
 
+    #[inline]
     fn available(&mut self) -> bool {
-        if self.tree.tokens.len() >= MAX_TOKENS && !self.rest().is_empty() {
-            self.limit("syntax token limit exceeded");
+        if self.pos == self.source.len() {
+            return false;
         }
-        !self.rest().is_empty()
+        if self.tree.tokens.len() >= MAX_TOKENS {
+            self.limit("syntax token limit exceeded");
+            return false;
+        }
+        true
     }
 
+    #[inline]
     fn space(&mut self) -> bool {
         let rest = self.rest();
-        let len = rest.len() - rest.trim_start().len();
+        // Most calls are at the start of a word or an ordinary space. Only
+        // decode Unicode if the ASCII whitespace run reaches a non-ASCII byte.
+        let mut len = rest
+            .bytes()
+            .take_while(|b| matches!(b, b' ' | b'\t'..=b'\r'))
+            .count();
+        if rest.as_bytes().get(len).is_some_and(|b| !b.is_ascii()) {
+            len = rest.len() - rest[len..].trim_start().len();
+        }
         if len > 0 {
             self.emit(TokenKind::Whitespace, len);
         }
@@ -200,8 +214,11 @@ impl<'a> Parser<'a> {
     }
 
     fn line_start(&self) -> bool {
-        let prefix = self.source[..self.pos].trim_end_matches([' ', '\t', '\r']);
-        prefix.is_empty() || prefix.ends_with('\n')
+        self.source[..self.pos]
+            .bytes()
+            .rev()
+            .find(|b| !matches!(b, b' ' | b'\t' | b'\r'))
+            .is_none_or(|b| b == b'\n')
     }
 
     fn command(&mut self, parent: Option<usize>, depth: usize) {
@@ -320,9 +337,8 @@ impl<'a> Parser<'a> {
                     self.mode = mode;
                 }
                 b'`' if matches!(self.mode, Mode::Document | Mode::Inline)
-                    && shortcuts::code_span(rest).is_some() =>
+                    && let Some(len) = shortcuts::code_span(rest) =>
                 {
-                    let len = shortcuts::code_span(rest).unwrap();
                     let mode = self.mode;
                     self.mode = Mode::Code;
                     self.emit(CodeSpan, len);
@@ -330,9 +346,8 @@ impl<'a> Parser<'a> {
                 }
                 b'|' if self.mode == Mode::Document
                     && self.line_start()
-                    && shortcuts::pipe_row(rest).is_some() =>
+                    && let Some(row) = shortcuts::pipe_row(rest) =>
                 {
-                    let row = shortcuts::pipe_row(rest).unwrap();
                     self.mode = Mode::Table;
                     self.emit(PipeRow, row.len());
                     self.mode = Mode::Document;
@@ -365,7 +380,7 @@ impl<'a> Parser<'a> {
                 {
                     self.emit(Comment, rest.find(['\r', '\n']).unwrap_or(rest.len()));
                 }
-                b'@' if !raw && self.line_start() && self.synchronizes() => break,
+                b'@' if !raw && self.synchronizes() => break,
                 b'@' if !raw && self.mode != Mode::Math && self.command_start() => {
                     self.command(parent, depth);
                 }
@@ -413,7 +428,7 @@ impl<'a> Parser<'a> {
     fn synchronizes(&self) -> bool {
         // A block command cannot be a continuation of inline text, a
         // formula or a graphics statement. Leave it for the enclosing parser.
-        if self.mode == Mode::Document {
+        if self.mode == Mode::Document || !self.line_start() {
             return false;
         }
         let tail = &self.rest()[1..];

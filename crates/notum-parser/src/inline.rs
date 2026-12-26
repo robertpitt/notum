@@ -504,6 +504,11 @@ pub(super) fn lower(
             "too many inline nodes",
         ));
     }
+    if literal == 0 && !input.is_empty() {
+        // Plain paragraphs need one run. Avoid retaining spare slots for
+        // several more Inline values in every paragraph of a long document.
+        runs.block.inlines.reserve_exact(1);
+    }
     runs.text(input, literal, input.len());
     Ok(())
 }

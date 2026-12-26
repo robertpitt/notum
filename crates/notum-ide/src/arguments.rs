@@ -163,7 +163,7 @@ impl Query<'_> {
                     .iter()
                     .filter(|v| v.starts_with(&self.source[word.start..self.offset]))
                     .map(|v| {
-                        Completion::new(CompletionKind::Value, v, arg.description, word.clone())
+                        Completion::new(CompletionKind::Value, *v, arg.description, word.clone())
                     })
                     .collect()
             }
@@ -199,7 +199,7 @@ impl Query<'_> {
                     .iter()
                     .filter(|u| u.starts_with(&prefix[number.len()..]))
                     .map(|u| {
-                        Completion::new(CompletionKind::Unit, u, arg.description, unit.clone())
+                        Completion::new(CompletionKind::Unit, *u, arg.description, unit.clone())
                     })
                     .collect()
             }
@@ -210,7 +210,7 @@ impl Query<'_> {
                 .map(|choice| {
                     Completion::new(
                         CompletionKind::Value,
-                        choice,
+                        *choice,
                         arg.description,
                         range.clone(),
                     )

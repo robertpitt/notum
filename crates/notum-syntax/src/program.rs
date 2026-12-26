@@ -4,16 +4,26 @@ use super::{Mode, Parser, TokenKind};
 /// Split only between options. Quoted commas, colons and multiline headers
 /// belong to their values. Parentheses can contain coordinates.
 pub fn fields(text: &str, body: bool) -> impl Iterator<Item = &str> {
-    let mut quoted = false;
-    let mut depth = 0usize;
-    text.split(move |c| {
-        match c {
-            '"' => quoted = !quoted,
-            '(' | '[' | '{' if !quoted => depth += 1,
-            ')' | ']' | '}' if !quoted => depth = depth.saturating_sub(1),
-            _ => {}
+    // ASCII separators are UTF-8 boundaries. Keep a final empty field after
+    // a trailing separator so completion can see the unfinished option.
+    let mut rest = Some(text);
+    std::iter::from_fn(move || {
+        let field = rest.take()?;
+        let mut quoted = false;
+        let mut depth = 0usize;
+        for (i, byte) in field.bytes().enumerate() {
+            match byte {
+                b'"' => quoted = !quoted,
+                b'(' | b'[' | b'{' if !quoted => depth += 1,
+                b')' | b']' | b'}' if !quoted => depth = depth.saturating_sub(1),
+                b',' | b'\n' | b';' if !quoted && depth == 0 && (body || byte == b',') => {
+                    rest = Some(&field[i + 1..]);
+                    return Some(&field[..i]);
+                }
+                _ => {}
+            }
         }
-        !quoted && depth == 0 && (c == ',' || (body && matches!(c, '\n' | ';')))
+        Some(field)
     })
 }
 
@@ -25,28 +35,13 @@ pub fn delimiter(input: &str, target: u8) -> Option<usize> {
     let mut quote = false;
     let mut escape = false;
     for (i, b) in input.bytes().enumerate() {
-        if target == b'}' && matches!(b, b'\r' | b'\n') {
-            return None;
-        }
-        if escape {
-            escape = false;
-            continue;
-        }
-        if b == b'\\' {
-            escape = true;
-            continue;
-        }
-        if b == b'"' {
-            quote = !quote;
-            continue;
-        }
-        if quote {
-            continue;
-        }
-        if depth == 0 && b == target {
-            return Some(i);
-        }
         match b {
+            b'\r' | b'\n' if target == b'}' => return None,
+            _ if escape => escape = false,
+            b'\\' => escape = true,
+            b'"' => quote = !quote,
+            _ if quote => {}
+            _ if b == target && depth == 0 => return Some(i),
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth = depth.saturating_sub(1),
             _ => {}

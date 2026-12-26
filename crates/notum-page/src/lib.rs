@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use serde_json::Value;
-use std::borrow::Cow;
+use std::{borrow::Cow, fmt};
 
 /// Escape text for double-quoted attributes and text nodes in SVG and HTML.
 /// Most labels, identifiers and roles can be emitted without copying.
@@ -92,20 +92,45 @@ pub struct LinkRegion {
     pub bounds: Bounds,
 }
 
+/// Format a coordinate exactly as `{value:.DIGITS$}` in an SVG transform.
+pub fn fixed<const DIGITS: usize>(value: f64) -> impl fmt::Display {
+    fmt::from_fn(move |out| {
+        let Some((scaled, scale)) = rounded::<DIGITS>(value) else {
+            return write!(out, "{value:.DIGITS$}");
+        };
+        if scaled.is_sign_negative() {
+            out.write_str("-")?;
+        }
+        let digits = scaled.abs() as u64;
+        if DIGITS == 0 {
+            return write!(out, "{digits}");
+        }
+        let scale = u64::from(scale);
+        write!(out, "{}.{:0DIGITS$}", digits / scale, digits % scale)
+    })
+}
+
 /// Match the decimal rounding of a fixed-precision SVG coordinate, including
 /// ties. This is used only for fields the page writer emits with a precision.
 pub fn precision<const DIGITS: usize>(value: f64) -> f64 {
+    if let Some((scaled, scale)) = rounded::<DIGITS>(value) {
+        return scaled / f64::from(scale);
+    }
+    format!("{value:.DIGITS$}").parse().unwrap_or(value)
+}
+
+fn rounded<const DIGITS: usize>(value: f64) -> Option<(f64, u32)> {
     // Below 2^52 every half-integer is exactly representable. Scaling can
     // land ON a rounding boundary, but cannot jump across it. Let Rust's
     // formatter resolve these ambiguous cases and uncommon precisions.
     if DIGITS <= 6 {
-        let scale = f64::from(10_u32.pow(DIGITS as u32));
-        let scaled = value * scale;
+        let scale = 10_u32.pow(DIGITS as u32);
+        let scaled = value * f64::from(scale);
         if scaled.abs() < (1_u64 << 52) as f64 && scaled.fract().abs() != 0.5 {
-            return scaled.round() / scale;
+            return Some((scaled.round(), scale));
         }
     }
-    format!("{value:.DIGITS$}").parse().expect("formatted f64")
+    None
 }
 
 /// A drawing assembled by the same layout operations that create the SVG.
@@ -205,20 +230,33 @@ pub struct FixedPage {
 
 #[cfg(test)]
 mod tests {
-    use super::precision;
+    use super::{fixed, precision};
 
     #[test]
     fn rounded_placements_match_svg_including_ties_and_signed_zero() {
         fn check<const D: usize>() {
             let compare = |x: f64| {
-                let rendered: f64 = format!("{x:.D$}").parse().unwrap();
+                let expected = format!("{x:.D$}");
+                assert_eq!(fixed::<D>(x).to_string(), expected, "{x:?}, {D} places");
                 assert_eq!(
-                    precision::<D>(x).to_bits(),
-                    rendered.to_bits(),
+                    Ok(precision::<D>(x).to_bits()),
+                    expected.parse::<f64>().map(f64::to_bits),
                     "{x:?}, {D} places"
                 );
             };
-            for x in [-0.0, 0., 1e-15, 1e24, 1.2345, f64::MAX] {
+            for x in [
+                -0.0,
+                0.,
+                1e-15,
+                -1e-15,
+                1e24,
+                1.2345,
+                -123.00001,
+                999.99999999,
+                f64::MAX,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+            ] {
                 compare(x);
             }
             for n in -1024..=1024 {
@@ -229,6 +267,8 @@ mod tests {
             }
         }
         check::<0>();
+        check::<1>();
+        check::<2>();
         check::<3>();
         check::<4>();
         check::<5>();

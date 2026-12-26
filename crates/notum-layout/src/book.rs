@@ -121,7 +121,7 @@ pub(super) fn resolve(
                 .get(target.as_str())
                 .ok_or_else(|| format!("unplaced index target {target}"))?;
             let comma = if word.text.ends_with(',') { "," } else { "" };
-            word.text = format!("{page}{comma}");
+            word.text = format!("{page}{comma}").into();
             word.link = Some(target.clone());
         }
         let layout = measures[r.page - 1].layout;

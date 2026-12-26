@@ -49,3 +49,26 @@ Name | Number
     assert!(!lowered.text.contains("@ref("));
     assert!(!lowered.text.contains("@section"));
 }
+
+#[test]
+fn test_revision_expansion_maps_across_generated_boundaries()
+-> Result<(), Box<dyn std::error::Error>> {
+    // -- Setup & Fixtures
+    let source = "# Café {#id}\nSee [#id] now.";
+    let revision = notum_program::Revision::parse(FileId(7), source);
+
+    // -- Exec
+    let out = revision.expand()?;
+    let link = out.text.find("@ref").ok_or("missing link")?;
+    let after = out.text.find(" now").ok_or("missing trailing text")?;
+
+    // -- Check
+    assert_eq!(&source[out.original_span(link..after)], "[#id]");
+    assert_eq!(&source[out.original_span(link..after + 4)], "[#id] now");
+    assert_eq!(&source[out.original_span(link..link + 1)], "[#");
+    assert_eq!(
+        out.original_span(after..after),
+        source.len() - 5..source.len() - 5
+    );
+    Ok(())
+}

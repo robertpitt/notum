@@ -90,7 +90,7 @@ impl<'a> Query<'a> {
             }
             let mut item = Completion::new(
                 CompletionKind::Command,
-                &format!("@{name}"),
+                format!("@{name}"),
                 "Component",
                 range.clone(),
             );

@@ -11,13 +11,13 @@
 use super::Result;
 use notum_fonts::Outline;
 use notum_math_syntax::Element;
-use notum_page::{Drawing, Glyph, Paint};
+use notum_page::{Drawing, Glyph, Paint, fixed};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashSet, btree_map::Entry},
     fmt::Write,
 };
 use ttf_parser::{
-    Face, GlyphId,
+    Face, GlyphId, Rect,
     math::{Constants, GlyphAssembly},
 };
 type Elem<'a> = &'a Element;
@@ -41,12 +41,15 @@ impl Frame {
         self.w = self.w.max(x + b.w);
         self.up = self.up.max(b.up - y);
         self.down = self.down.max(b.down + y);
-        write!(
+        self.svg.reserve(b.svg.len() + 56);
+        let _ = write!(
             self.svg,
-            r#"<g transform="translate({x:.5} {y:.5})">{}</g>"#,
-            b.svg
-        )
-        .unwrap();
+            r#"<g transform="translate({} {})">"#,
+            fixed::<5>(x),
+            fixed::<5>(y),
+        );
+        self.svg.push_str(&b.svg);
+        self.svg.push_str("</g>");
     }
     fn rule(&mut self, x: f64, y: f64, w: f64, h: f64) {
         self.put(
@@ -57,7 +60,11 @@ impl Frame {
                     notum_page::precision::<5>(w),
                     notum_page::precision::<5>(h),
                 )),
-                svg: format!(r#"<rect width="{w:.5}" height="{h:.5}"/>"#),
+                svg: format!(
+                    r#"<rect width="{}" height="{}"/>"#,
+                    fixed::<5>(w),
+                    fixed::<5>(h)
+                ),
                 ..Self::default()
             },
             x,
@@ -70,13 +77,17 @@ impl Frame {
     }
     fn mark(mut self, n: Elem) -> Self {
         let id = n.attribute("id").unwrap();
-        self.svg = format!(
-            r#"<g data-node="{id}" data-box="0 {:.4} {:.4} {:.4}">{}</g>"#,
-            -self.up,
-            self.w,
-            self.up + self.down,
-            self.svg
+        let mut svg = String::with_capacity(self.svg.len() + id.len() + 80);
+        let _ = write!(
+            svg,
+            r#"<g data-node="{id}" data-box="0 {} {} {}">"#,
+            fixed::<4>(-self.up),
+            fixed::<4>(self.w),
+            fixed::<4>(self.up + self.down),
         );
+        svg.push_str(&self.svg);
+        svg.push_str("</g>");
+        self.svg = svg;
         self
     }
 }
@@ -256,11 +267,18 @@ fn length(input: &str, em: f64) -> Result<f64> {
     Ok(value * unit)
 }
 
+/// Geometry in font units, shared by all sizes of one glyph in a formula.
+pub(super) struct GlyphDefinition {
+    pub path: String,
+    bounds: Rect,
+    advance: u16,
+}
+
 struct Engine<'a> {
     inherited: Option<String>,
     face: Face<'a>,
     c: Constants<'a>,
-    defs: BTreeMap<u16, String>,
+    defs: BTreeMap<u16, GlyphDefinition>,
     em: f64,
 }
 impl Engine<'_> {
@@ -274,18 +292,37 @@ impl Engine<'_> {
             / 100.
     }
     fn glyph(&mut self, g: GlyphId, s: f64) -> Result<Frame> {
-        let bounds = self.face.glyph_bounding_box(g).ok_or("missing glyph box")?;
-        self.defs.entry(g.0).or_insert_with(|| {
-            let mut out = Outline::default();
-            self.face.outline_glyph(g, &mut out);
-            out.0
-        });
-        Ok(Frame {
-            w: f64::from(
-                self.face
+        self.glyph_with_bounds(g, s, "missing glyph box")
+            .map(|(frame, _)| frame)
+    }
+
+    fn glyph_with_bounds(
+        &mut self,
+        g: GlyphId,
+        s: f64,
+        missing: &'static str,
+    ) -> Result<(Frame, Rect)> {
+        // ttf-parser calculates bounds while walking the outline. A separate
+        // bounding-box query would traverse the same curves a second time.
+        let definition = match self.defs.entry(g.0) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let mut out = Outline::default();
+                let bounds = self.face.outline_glyph(g, &mut out).ok_or(missing)?;
+                let advance = self
+                    .face
                     .glyph_hor_advance(g)
-                    .ok_or("missing glyph advance")?,
-            ) * s,
+                    .ok_or("missing glyph advance")?;
+                entry.insert(GlyphDefinition {
+                    path: out.0,
+                    bounds,
+                    advance,
+                })
+            }
+        };
+        let bounds = definition.bounds;
+        let frame = Frame {
+            w: f64::from(definition.advance) * s,
             up: f64::from(bounds.y_max) * s,
             down: -f64::from(bounds.y_min) * s,
             ink: Drawing::one(Paint::Glyphs {
@@ -299,7 +336,8 @@ impl Engine<'_> {
                 cluster: None,
             }),
             svg: format!(r##"<use href="#g{}" transform="scale({s} -{s})"/>"##, g.0),
-        })
+        };
+        Ok((frame, bounds))
     }
     // MATH assembly parts run bottom to top. Use equal repeats for both halves
     // of a brace and distribute the overlap across all joins.
@@ -430,11 +468,7 @@ impl Engine<'_> {
                     return Ok(mark.mark(node));
                 }
             }
-            let bounds = self
-                .face
-                .glyph_bounding_box(g)
-                .ok_or("missing accent bounds")?;
-            let glyph = self.glyph(g, s)?;
+            let (glyph, bounds) = self.glyph_with_bounds(g, s, "missing accent bounds")?;
             mark.put(
                 glyph,
                 -f64::from(bounds.x_min) * s,
@@ -848,7 +882,7 @@ pub(crate) fn layout(
     math: Elem,
     em: f64,
     width: Option<f64>,
-) -> Result<(Frame, BTreeMap<u16, String>)> {
+) -> Result<(Frame, BTreeMap<u16, GlyphDefinition>)> {
     if !em.is_finite() || em <= 0. {
         return Err("invalid math em".into());
     }

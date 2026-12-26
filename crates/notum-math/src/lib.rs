@@ -55,8 +55,8 @@ pub struct Stats {
     pub misses: usize,
 }
 #[derive(Hash, Eq, PartialEq)]
-struct Key {
-    input: String,
+struct Key<'a> {
+    input: Cow<'a, str>,
     source_mode: Option<(usize, bool)>,
     size: u64,
     width: Option<u64>,
@@ -64,7 +64,7 @@ struct Key {
 
 pub struct Engine {
     font: Cow<'static, [u8]>,
-    cache: HashMap<Key, Arc<Formula>>,
+    cache: HashMap<Key<'static>, Arc<Formula>>,
     bytes: usize,
     stats: Stats,
 }
@@ -147,14 +147,14 @@ impl Engine {
         tree: Option<&Tree>,
     ) -> Result<Arc<Formula>> {
         let key = Key {
-            input: input.into(),
+            input: Cow::Borrowed(input),
             source_mode,
             size: em.to_bits(),
             width: width.map(f64::to_bits),
         };
         if let Some(placed) = self.cache.get(&key) {
             self.stats.hits += 1;
-            return Ok(placed.clone());
+            return Ok(Arc::clone(placed));
         }
         self.stats.misses += 1;
         let generated = match source_mode {
@@ -179,7 +179,12 @@ impl Engine {
                 self.bytes = 0;
             }
             self.bytes += bytes;
-            self.cache.insert(key, formula.clone());
+            // Copy the input only when a complete placement will be retained.
+            let stored = Key {
+                input: Cow::Owned(input.to_owned()),
+                ..key
+            };
+            self.cache.insert(stored, Arc::clone(&formula));
         }
         Ok(formula)
     }

@@ -155,16 +155,25 @@ fn render(
     let face = Face::parse(font, 0)?;
     let prefix = expr.attribute("id").ok_or("missing formula ID")?;
     let (frame, defs) = math::layout(face, expr, em, width)?;
-    let mut svg = format!("<metadata>{source}</metadata><defs>");
-    for (id, path) in defs {
-        write!(svg, r#"<path id="{prefix}-g{id}" d="{path}"/>"#)?;
+    // Allow space for each path's wrapper and its qualified references.
+    let paths = defs.values().map(|g| g.path.len() + 64).sum::<usize>();
+    let mut svg = String::with_capacity(source.len() + paths + frame.svg.len() + 128);
+    write!(svg, "<metadata>{source}</metadata><defs>")?;
+    for (id, glyph) in defs {
+        write!(svg, r#"<path id="{prefix}-g{id}" d="{}"/>"#, glyph.path)?;
     }
-    write!(
-        svg,
-        r#"</defs><g transform="translate(0 {})">{}</g>"#,
-        frame.up,
-        frame.svg.replace("#g", &format!("#{prefix}-g"))
-    )?;
+    write!(svg, r#"</defs><g transform="translate(0 {})">"#, frame.up)?;
+    // Qualify references directly in the final buffer. The frame can contain
+    // many occurrences of the same glyph at different script sizes.
+    for (index, chunk) in frame.svg.split("#g").enumerate() {
+        if index > 0 {
+            svg.push('#');
+            svg.push_str(prefix);
+            svg.push_str("-g");
+        }
+        svg.push_str(chunk);
+    }
+    svg.push_str("</g>");
     fn plain(node: &Element, out: &mut String) {
         if let Some(text) = node.text() {
             out.push_str(text)

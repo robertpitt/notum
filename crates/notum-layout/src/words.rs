@@ -4,6 +4,7 @@ use super::{Block, Result};
 use notum_citations::References;
 use notum_parser::InlineKind;
 use serde_json::Value;
+use std::borrow::Cow;
 
 pub(super) enum Insert<'a> {
     Formula(&'a notum_math_syntax::Tree),
@@ -12,7 +13,9 @@ pub(super) enum Insert<'a> {
 
 #[derive(Default)]
 pub(super) struct Word<'a> {
-    pub text: String,
+    // Ordinary words borrow a single run. Only joined or transformed
+    // words need a separate allocation before the logical line is built.
+    pub text: Cow<'a, str>,
     pub face: Option<usize>,
     pub link: Option<String>,
     /// Multiple inserts may share a UTF-8 byte offset in the word.
@@ -24,7 +27,11 @@ pub(super) struct Word<'a> {
 pub(super) fn plain(text: &str) -> Vec<Word<'_>> {
     text.split_ascii_whitespace()
         .map(|word| Word {
-            text: word.replace('\u{a0}', " "),
+            text: if word.contains('\u{a0}') {
+                Cow::Owned(word.replace('\u{a0}', " "))
+            } else {
+                Cow::Borrowed(word)
+            },
             ..Word::default()
         })
         .collect()
@@ -36,17 +43,21 @@ struct Builder<'a> {
     current: Word<'a>,
 }
 
-impl Builder<'_> {
+impl<'a> Builder<'a> {
     fn space(&mut self) {
         if !self.current.text.is_empty() || !self.current.inserts.is_empty() {
             self.words.push(std::mem::take(&mut self.current));
         }
     }
-    fn text(&mut self, text: &str, face: Option<usize>) {
+    fn text(&mut self, text: &'a str, face: Option<usize>) {
         for part in text.split_inclusive(char::is_whitespace) {
             let word = part.trim_end();
             if !word.is_empty() {
-                self.current.text.push_str(word);
+                if self.current.text.is_empty() {
+                    self.current.text = Cow::Borrowed(word);
+                } else {
+                    self.current.text.to_mut().push_str(word);
+                }
                 if face.is_some() {
                     self.current.face = face;
                 }
@@ -70,9 +81,15 @@ impl Builder<'_> {
         }
         self.current.link = Some(key.into());
         self.current.face = face.or(self.current.face);
-        self.current
-            .text
-            .push_str(&label.split_whitespace().collect::<Vec<_>>().join(" "));
+        let text = self.current.text.to_mut();
+        let mut words = label.split_whitespace();
+        if let Some(first) = words.next() {
+            text.push_str(first);
+            for word in words {
+                text.push(' ');
+                text.push_str(word);
+            }
+        }
         Ok(())
     }
 }
@@ -112,11 +129,17 @@ impl Flow<'_> {
         match block.kind.as_str() {
             "theorem" => output.text(&block.prefix, Some(1)),
             "proof" => output.text(&block.prefix, Some(2)),
-            "footnote" => output.text(&format!("{}. ", block.note), None),
+            "footnote" => {
+                output.text(&block.note, None);
+                output.text(". ", None);
+            }
             "table" => {
                 self.table += 1;
                 let table = block.table.as_ref().ok_or("missing table data")?;
-                output.text(&format!("Table {}. {}", self.table, table.caption), None);
+                output.text("Table ", None);
+                output.current.text = Cow::Owned(format!("{}.", self.table));
+                output.space();
+                output.text(&table.caption, None);
             }
             _ => output.text(&block.prefix, None),
         }
@@ -197,7 +220,7 @@ impl Flow<'_> {
             && let Some(marker) = output.words.first_mut()
             && let Some((_, number)) = marker.text.rsplit_once(' ')
         {
-            marker.text = number.to_owned();
+            marker.text = Cow::Owned(number.to_owned());
             if output.words.get(1).is_some_and(|word| word.text == "—") {
                 output.words.remove(1);
             }
@@ -205,3 +228,33 @@ impl Flow<'_> {
         Ok(output.words)
     }
 }
+
+// region:    --- Tests
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_words_joined_runs_keep_punctuation_and_link_labels() -> Result<()> {
+        // -- Setup & Fixtures
+        let mut builder = Builder::default();
+
+        // -- Exec
+        builder.text("Plain cr", None);
+        builder.text("ème", Some(1));
+        builder.text(", [", None);
+        builder.link("section-1", "  Chapter\t  one ", None)?;
+        builder.text("].", None);
+        builder.space();
+
+        // -- Check
+        let labels: Vec<_> = builder.words.iter().map(|w| w.text.as_ref()).collect();
+        assert_eq!(labels, ["Plain", "crème,", "[Chapter one]."]);
+        assert_eq!(builder.words[1].face, Some(1));
+        assert_eq!(builder.words[2].link.as_deref(), Some("section-1"));
+        Ok(())
+    }
+}
+
+// endregion: --- Tests

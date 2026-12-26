@@ -159,6 +159,28 @@ fn citation_and_reference_namespaces_are_independent() {
 }
 
 #[test]
+fn test_reference_completion_keeps_first_visible_definition() {
+    let source = "See [#";
+    let mut analysis = analyze(source);
+    for (name, owner) in [("z", "first"), ("a", "other"), ("z", "second")] {
+        analysis.symbols.push(notum_analysis::Symbol {
+            name: name.into(),
+            kind: SymbolKind::Label,
+            span: FileId(0).span(0..1),
+            scope: None,
+            owner: Some(owner.into()),
+        });
+    }
+
+    let items = complete(&analysis, FileId(0), source.len());
+    let suggestions: Vec<_> = items
+        .iter()
+        .map(|item| (item.insert_text.as_str(), item.detail.as_str()))
+        .collect();
+    assert_eq!(suggestions, [("a]", "other"), ("z]", "first")]);
+}
+
+#[test]
 fn graph_nodes_and_drawing_points_stay_local() {
     let graph = "@graph {\n@node(Past)\n}\n@graph {\n@node(Present)\nStart -> P¦\n}";
     assert_eq!(
@@ -565,4 +587,26 @@ fn complete_link_text_destinations_for_unlabelled_headings() {
         apply("# First steps\nSee [here](#fi¦)", "first-steps"),
         "# First steps\nSee [here](#first-steps)"
     );
+}
+
+#[test]
+fn test_complete_math_prefix_matches_vocabulary() {
+    // -- Setup & Fixtures
+    let mut names: Vec<_> = notum_math_syntax::builtin_names()
+        .chain(notum_math_expand::shorthand_commands().map(|(name, _)| name))
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+
+    // -- Exec & Check
+    for prefix in ["", "a", "A", "fr", "up", "z", "zzzz", "ZZ"] {
+        let source = format!("$\\{prefix}¦$");
+        let expected: Vec<_> = names
+            .iter()
+            .filter(|name| name.starts_with(prefix))
+            .map(|name| format!("\\{name}"))
+            .collect();
+        let actual: Vec<_> = query(&source).into_iter().map(|item| item.label).collect();
+        assert_eq!(actual, expected, "{source}");
+    }
 }
