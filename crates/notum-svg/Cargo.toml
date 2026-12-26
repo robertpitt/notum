@@ -11,4 +11,5 @@ notum-parser.workspace = true
 png.workspace = true
 resvg.workspace = true
 svgtypes = "0.16"
+tiny-skia-path = "0.12"
 notum-fonts.workspace = true

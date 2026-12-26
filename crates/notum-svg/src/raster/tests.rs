@@ -1,7 +1,7 @@
-use super::{Command, Shape, band_edges, prepare, render};
+use super::{Command, Shape, band_edges, glyph, prepare, render, vector};
 use crate::{Document, Result, render_page, render_svg};
 use resvg::{
-    tiny_skia::{PathBuilder, Rect, Transform},
+    tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Rect, Transform},
     usvg::Color,
 };
 use std::path::Path;
@@ -40,6 +40,117 @@ fn test_page_matches_unmodified_resvg() -> Result<()> {
     assert!(doc.preview_serial(0).is_err());
     assert!(doc.preview_serial(doc.pages.len() + 1).is_err());
     Ok(())
+}
+
+#[test]
+fn test_small_outlines_match_tiny_skia_at_fractional_positions() {
+    let mut path = PathBuilder::new();
+    path.move_to(1., 0.);
+    path.cubic_to(7., 0., 11., 4., 11., 13.);
+    path.line_to(1., 13.);
+    path.close();
+    path.move_to(3., 5.);
+    path.line_to(3., 10.);
+    path.line_to(7., 10.);
+    path.cubic_to(7., 8., 6., 6., 4., 5.);
+    path.close();
+    let path = path.finish().unwrap();
+    let mut fast = Pixmap::new(40, 40).unwrap();
+    let mut reference = fast.clone();
+    // Paint repeatedly over transparent and partially covered pixels.
+    for i in 0..64 {
+        let f = i as f32 / 64.;
+        let ts = Transform::from_row(1.13, 0., 0., -0.92, 3. + f, 25. - f);
+        let c = Color::new_rgb(17 + i, 239 - i, 178);
+        glyph::draw(&mut fast.as_mut(), &path, ts, c).expect("expected small outline");
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(c.red, c.green, c.blue, 255);
+        reference.fill_path(&path, &paint, FillRule::Winding, ts, None);
+        assert!(fast == reference, "coverage changed at offset {f}");
+    }
+}
+
+#[test]
+fn test_nearly_flat_cubic_preserves_the_subpixel_crossing() {
+    // The Y derivative has no interior root, but the quantised controls
+    // (6, 43, 5, 43) produce one backwards step in the 16.16 accumulator.
+    let mut path = PathBuilder::new();
+    path.move_to(0., 6. / 256.);
+    path.cubic_to(0., 43. / 256., 23., 5.875 / 256., 23., 43.875 / 256.);
+    path.line_to(0., 43.875 / 256.);
+    path.close();
+    let path = path.finish().unwrap();
+    let ts = Transform::from_translate(2., 2.);
+    let mut fast = Pixmap::new(32, 32).unwrap();
+    let mut reference = fast.clone();
+    glyph::draw(&mut fast.as_mut(), &path, ts, Color::black()).expect("expected small outline");
+    reference.fill_path(&path, &Paint::default(), FillRule::Winding, ts, None);
+    assert!(fast == reference);
+}
+
+#[test]
+fn test_glyph_fallback_never_paints_a_prefix() {
+    let mut dense = PathBuilder::new();
+    for x in 0..7 {
+        dense.push_rect(Rect::from_xywh(x as f32 * 2., 1., 1., 3.).unwrap());
+    }
+    let mut curve = PathBuilder::new();
+    curve.move_to(1., 2.);
+    curve.line_to(4., 14.);
+    curve.cubic_to(5., 20., 9., 10., 12., 15.);
+    curve.close();
+    let mut canvas = Pixmap::new(40, 40).unwrap();
+    canvas.data_mut().fill(128);
+    let original = canvas.clone();
+    for path in [
+        dense.finish().unwrap(),
+        curve.finish().unwrap(),
+        PathBuilder::from_rect(Rect::from_xywh(0., 0., 25., 15.).unwrap()),
+        PathBuilder::from_rect(Rect::from_xywh(-5., 1., 6., 6.).unwrap()),
+    ] {
+        assert!(
+            glyph::draw(
+                &mut canvas.as_mut(),
+                &path,
+                Transform::from_translate(0.75, 0.5),
+                Color::black()
+            )
+            .is_none()
+        );
+        assert!(canvas == original);
+    }
+}
+
+#[test]
+fn test_viewport_clip_and_layer_rounding() -> Result<()> {
+    let svg = page(&format!(
+        r##"<g><rect width="145" height="111" fill="#935127"/></g>
+        <g transform="translate(22.35 20.27)"><svg width="39.2" height="26.7">
+        <rect x="-4" y="-5" width="61" height="45" fill="#81aae8" fill-opacity=".76"/>
+        <path d="M10 12L31 7L46 19Z" fill="#518001" stroke="#611097" stroke-width=".7"/>
+        <g opacity=".43"><rect x="3.1" y="4.72" width="25" height="10" fill="#11ec52"/>
+        <path d="M3 8L33 13" stroke="#ac41f2" stroke-width="2.7"/></g>
+        </svg><circle cx="40" cy="25" r="7.35" fill="#374683" fill-opacity=".5"/></g>
+        <g opacity=".7"><g>{GLYPH}</g></g>"##
+    ));
+    let xml = prepare::document(svg.as_bytes()).unwrap();
+    let prepared = prepare::Page::parse(&xml, 1).unwrap();
+    let mut output = Pixmap::new(213, 160).unwrap();
+    let commands = prepared.commands().unwrap();
+    assert_eq!(commands.len(), 3);
+    for (i, op) in commands.iter().enumerate() {
+        let Shape::Artwork(node) = op.shape else {
+            panic!("expected artwork")
+        };
+        let previous = output.clone();
+        let result = vector::draw(node, op.transform, &mut output.as_mut());
+        if i < 2 {
+            assert!(result.is_some() && output != previous);
+        } else {
+            assert!(result.is_none() && output == previous);
+        }
+    }
+    compare(svg.as_bytes())
 }
 
 #[test]

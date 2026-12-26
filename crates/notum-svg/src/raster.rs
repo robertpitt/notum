@@ -1,7 +1,9 @@
 //! Native text pages reuse glyph geometry within one render. Unrecognised
 //! structures take the ordinary resvg path in the caller.
+mod glyph;
 mod prepare;
 mod text;
+mod vector;
 
 use prepare::Page;
 use resvg::{
@@ -13,6 +15,8 @@ use std::{ops::Range, thread};
 const MAX_LANES: usize = 8;
 const CANVAS_BUDGET: usize = 32 << 20;
 const MIN_COMMANDS_PER_LANE: usize = 96;
+// tiny-skia switches to different clipping and sampling at 8192 pixels.
+const MAX_AA_COORD: u32 = 8191;
 
 pub(super) fn workers() -> usize {
     thread::available_parallelism()
@@ -61,11 +65,15 @@ fn paint(ops: &[Command<'_>], pix: &mut Pixmap, rows: Range<usize>) {
         }
         match op.shape {
             Shape::Glyph(path, c) => {
-                paint.set_color_rgba8(c.red, c.green, c.blue, 255);
-                canvas.fill_path(path, &paint, FillRule::Winding, op.transform, None);
+                if glyph::draw(&mut canvas, path, op.transform, c).is_none() {
+                    paint.set_color_rgba8(c.red, c.green, c.blue, 255);
+                    canvas.fill_path(path, &paint, FillRule::Winding, op.transform, None);
+                }
             }
             Shape::Artwork(node) => {
-                resvg::render_node(node, op.transform, &mut canvas);
+                if vector::draw(node, op.transform, &mut canvas).is_none() {
+                    resvg::render_node(node, op.transform, &mut canvas);
+                }
             }
         }
     }
