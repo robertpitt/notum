@@ -184,6 +184,7 @@ impl Store {
         });
     }
 
+    #[cfg(not(target_family = "wasm"))]
     fn forget(&mut self, path: &Path) {
         if self.recent.iter().any(|p| p == path) {
             self.change_recent(|recent| recent.retain(|p| p != path));
@@ -215,6 +216,7 @@ pub(super) fn error(cx: &App) -> Option<String> {
     cx.global::<Store>().error.clone()
 }
 
+#[cfg(not(target_family = "wasm"))]
 pub(super) fn recent(cx: &App) -> Vec<PathBuf> {
     cx.global::<Store>().recent.clone()
 }
@@ -223,6 +225,7 @@ pub(super) fn remember(path: PathBuf, cx: &mut App) {
     cx.global_mut::<Store>().remember(path);
 }
 
+#[cfg(not(target_family = "wasm"))]
 pub(super) fn forget(path: &Path, cx: &mut App) {
     cx.global_mut::<Store>().forget(path);
 }

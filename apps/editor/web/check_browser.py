@@ -1,0 +1,124 @@
+"""Exercise the local GPUI editor after starting ./notum web. Requires Playwright."""
+import argparse
+import os
+import threading
+from contextlib import contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+@contextmanager
+def editor_url(pages):
+    if not pages:
+        yield "http://127.0.0.1:" + os.environ.get("PORT", "8080") + "/"
+        return
+    handler = partial(SimpleHTTPRequestHandler, directory=ROOT / "build/pages")
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/notum/"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+# Listen to the real compilation messages without exposing test APIs in the app.
+OBSERVE = """
+window.builds = [];
+window.Worker = class extends Worker {
+    constructor(...args) {
+        super(...args);
+        let pages = [];
+        this.addEventListener("message", ({data}) => {
+            if (data.error) {
+                builds.push({error: data.error});
+                return;
+            }
+            const [doc, delta] = JSON.parse(data.output);
+            pages = delta.map((svg, i) => svg ?? pages[i]);
+            builds.push({pages, changed: delta.filter(Boolean).length, rows: doc.rows});
+        });
+    }
+};
+"""
+
+
+def check(page, url, revision=None):
+    errors = []
+    requests = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("request", lambda request: requests.append(request.url))
+    page.add_init_script(OBSERVE)
+    page.goto(url)
+    page.wait_for_function("builds.length > 0")
+    if revision:
+        assert page.evaluate("document.baseURI") == f"{url}{revision}/"
+    assert page.evaluate("builds[0].changed") == 24
+    assert page.evaluate("builds[0].rows.length > 0")
+    # Allow the first visible page to finish rasterising. The compiler worker
+    # completes before GPUI uploads its texture.
+    page.wait_for_timeout(1000)
+    title = dict(x=744, y=108, width=500, height=45)
+    original = page.screenshot(clip=title)
+    page.mouse.click(874, 126)
+    page.wait_for_timeout(300)
+    # Click-to-source puts the caret at the start of @title { Kitchen Sync }.
+    for _ in "@title { ":
+        page.keyboard.press("ArrowRight")
+    page.keyboard.insert_text("Fresh ")
+    page.wait_for_function("builds.length > 1 && builds.at(-1).changed === 1")
+    page.wait_for_timeout(550)
+    assert page.screenshot(clip=title) != original
+    with page.expect_download() as pending:
+        page.mouse.click(1285, 22)
+    source = (ROOT / "examples/kitchen-sync.notum").read_bytes()
+    assert pending.value.path().read_bytes() == source.replace(
+        b"@title { Kitchen Sync }", b"@title { Fresh Kitchen Sync }", 1
+    )
+    edited = page.screenshot(clip=title)
+    # A malformed revision must leave the previous pages in place.
+    page.keyboard.press("Home")
+    page.keyboard.insert_text("Invalid ")
+    page.wait_for_function("!!builds.at(-1).error")
+    page.wait_for_timeout(350)
+    assert page.screenshot(clip=title) == edited
+    undo = "Meta+z" if page.evaluate("navigator.platform.startsWith('Mac')") else "Control+z"
+    page.keyboard.press(undo)
+    page.wait_for_function("!!builds.at(-1).pages")
+    page.wait_for_timeout(350)
+    assert page.screenshot(clip=title) == edited
+    page.keyboard.press(undo)
+    page.wait_for_function("""builds.at(-1).pages?.every((p,i) => p === builds[0].pages[i])
+        && JSON.stringify(builds.at(-1).rows) === JSON.stringify(builds[0].rows)""")
+    page.wait_for_timeout(450)
+    assert page.screenshot(clip=title) == original
+    with page.expect_file_chooser() as picker:
+        page.mouse.click(1223, 22)
+    picker.value.set_files(ROOT / "examples/waves.notum")
+    page.wait_for_function("builds.at(-1).pages?.length === 1")
+    assert all(request.startswith(url) for request in requests), requests
+    assert len([url for url in requests if url.endswith(".wasm")]) == 1
+    assert not errors, errors
+    print("Kitchen Sync rendered, edited, downloaded and recovered. Waves opened locally.")
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--pages", action="store_true", help="serve and check the staged Pages site")
+args = parser.parse_args()
+with editor_url(args.pages) as url, sync_playwright() as playwright:
+    browser = playwright.chromium.launch(
+        executable_path=os.environ.get("CHROMIUM"),
+        args=["--enable-unsafe-swiftshader"],
+    )
+    try:
+        revision = os.environ.get("GITHUB_SHA") if args.pages else None
+        check(browser.new_page(viewport={"width": 1340, "height": 860}), url, revision)
+    finally:
+        browser.close()

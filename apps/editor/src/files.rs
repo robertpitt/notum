@@ -1,4 +1,5 @@
 use super::*;
+#[cfg(not(target_family = "wasm"))]
 use std::fs;
 
 // Most edits change the length, so the full comparison is rarely needed.
@@ -6,6 +7,7 @@ fn differs(text: &Rope, saved: &str) -> bool {
     text.len() != saved.len() || *text != *saved
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn save_file(
     mut path: PathBuf,
     default_extension: &str,
@@ -56,10 +58,12 @@ impl Workspace {
         cx.emit(TabRequest::New(index));
     }
 
+    #[cfg(not(target_family = "wasm"))]
     pub(super) fn open_path(&self, path: PathBuf, cx: &mut Context<Self>) {
         cx.emit(TabRequest::Open(path));
     }
 
+    #[cfg(not(target_family = "wasm"))]
     pub fn open(&mut self, cx: &mut Context<Self>) {
         let selection = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -83,6 +87,7 @@ impl Workspace {
 
     /// Resolves to true once the text is on disk. Cancelling the file dialog
     /// or failing to write resolves to false.
+    #[cfg(not(target_family = "wasm"))]
     pub fn save(
         &mut self,
         choose: bool,
@@ -178,9 +183,10 @@ impl Workspace {
                 .iter()
                 .any(|doc| doc.entity_id() != cx.entity_id() && doc.read(cx).dirty)
         });
-        window.set_window_edited(dirty || elsewhere);
+        set_edited(window, dirty || elsewhere);
     }
 
+    #[cfg(not(target_family = "wasm"))]
     pub(super) fn export(&mut self, ext: &'static str, cx: &mut Context<Self>) {
         if self.exporting || self.mapped_revision != Some(self.revision) || self.pages.is_empty() {
             self.error = Some("Wait for a valid preview before exporting".into());
@@ -229,6 +235,7 @@ impl Workspace {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn export_snapshot(
     mut dest: PathBuf,
     path: Option<PathBuf>,
@@ -254,22 +261,41 @@ fn export_snapshot(
     {
         return Err(format!("Choose a separate .{ext} output file").into());
     }
-    match ext {
-        "svg" => fs::write(dest, pages[index].as_bytes())?,
-        "png" => fs::write(dest, notum_svg::Document { pages }.preview(index + 1)?)?,
-        "pdf" => fs::write(
-            dest,
-            notum_pdf::export_svg(
-                &pages.iter().map(|p| p.as_str()).collect::<Vec<_>>(),
-                &notum_svg::font_dir(),
-            )?,
-        )?,
-        "html" => {
-            fs::write(dest, notum_html::export(&paper, &base)?)?;
-        }
-        _ => return Err("Unknown export format".into()),
-    }
+    let bytes = export_bytes(ext, &pages, index, || notum_html::export(&paper, &base))?;
+    fs::write(dest, bytes)?;
     Ok(())
+}
+
+pub(super) fn set_edited(window: &mut Window, dirty: bool) {
+    window.set_window_edited(dirty);
+    #[cfg(target_family = "wasm")]
+    browser::unsaved(dirty);
+}
+
+// Native saves and browser downloads use identical page selection and encoders.
+// Only HTML needs the logical paper.
+pub(super) fn export_bytes<'a>(
+    ext: &str,
+    pages: &'a [Arc<String>],
+    index: usize,
+    html: impl FnOnce() -> notum_svg::Result<String>,
+) -> notum_svg::Result<std::borrow::Cow<'a, [u8]>> {
+    use std::borrow::Cow;
+    Ok(match ext {
+        "svg" => Cow::Borrowed(pages[index].as_bytes()),
+        "png" => Cow::Owned(
+            notum_svg::Document {
+                pages: pages.to_vec(),
+            }
+            .preview(index + 1)?,
+        ),
+        "pdf" => Cow::Owned(notum_pdf::export_svg(
+            &pages.iter().map(|p| p.as_str()).collect::<Vec<_>>(),
+            &notum_svg::font_dir(),
+        )?),
+        "html" => Cow::Owned(html()?.into_bytes()),
+        _ => return Err("Unknown export format".into()),
+    })
 }
 
 #[cfg(test)]

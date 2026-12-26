@@ -182,6 +182,7 @@ pub struct Preview {
     pub(super) highlight: Option<SourceLocation>,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Preview {
     /// Native smoke check of the laid-out list row after its image arrives.
     pub(super) fn measured_sheet(&self, index: usize) -> Option<Size<Pixels>> {
@@ -234,7 +235,9 @@ impl Preview {
                 })
             })
     }
+}
 
+impl Preview {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let list = ListState::new(0, ListAlignment::Top, px(260.));
         list.set_scroll_handler(cx.listener(|view, event: &ListScrollEvent, window, cx| {

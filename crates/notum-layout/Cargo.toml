@@ -20,9 +20,13 @@ notum-fonts.workspace = true
 notum-parser.workspace = true
 notum-assets.workspace = true
 notum-page.workspace = true
+web-time.workspace = true
 notum-svg-write.workspace = true
 serde_json.workspace = true
 notum-hyphen.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+serde.workspace = true
 
 [dev-dependencies]
 roxmltree.workspace = true

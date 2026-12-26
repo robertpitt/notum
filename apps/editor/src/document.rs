@@ -1,8 +1,10 @@
 //! One incremental compiler per document. The queue holds only the newest edit.
+#[cfg(not(target_family = "wasm"))]
 use async_channel::{Receiver, Sender};
 use gpui_kit::component::input::Rope;
 use notum_session::{SharedSession, SourceLocation};
-use std::{path::PathBuf, sync::Arc, time::Instant};
+use std::{path::PathBuf, sync::Arc};
+use web_time::Instant;
 
 /// Per-tab reuse shared by background workers. Only source and grammar
 /// participate in this cache. No file reads, layout or rendering under the lock.
@@ -95,6 +97,7 @@ impl Page {
     }
 }
 
+#[cfg_attr(target_family = "wasm", derive(serde::Serialize, serde::Deserialize))]
 pub struct Heading {
     pub title: String,
     pub line: u32,
@@ -103,10 +106,13 @@ pub struct Heading {
     pub depth: usize,
 }
 
+#[cfg_attr(target_family = "wasm", derive(serde::Serialize, serde::Deserialize))]
 pub struct Document {
     #[cfg(target_os = "macos")]
     pub base: PathBuf,
+    #[cfg(not(target_family = "wasm"))]
     pub parsed: Arc<notum_document::ParsedPaper>,
+    #[cfg_attr(target_family = "wasm", serde(skip))]
     pub pages: Vec<Page>,
     pub headings: Vec<Heading>,
     pub rows: Vec<SourceLocation>,
@@ -242,7 +248,7 @@ fn outline(revision: &notum_document::Revision, rows: &[SourceLocation]) -> Vec<
 }
 
 impl Document {
-    fn compile(
+    pub(super) fn compile(
         session: &mut SharedSession,
         revision: &Revision,
         revisions: &Revisions,
@@ -263,6 +269,7 @@ impl Document {
         Ok(Self {
             #[cfg(target_os = "macos")]
             base: revision.base.clone(),
+            #[cfg(not(target_family = "wasm"))]
             parsed: session.parsed().unwrap().clone(),
             pages,
             headings,
@@ -278,6 +285,10 @@ pub struct Build {
     pub result: Result<Document, String>,
 }
 
+#[cfg(target_family = "wasm")]
+pub(super) use crate::browser::worker;
+
+#[cfg(not(target_family = "wasm"))]
 pub fn worker(revisions: Revisions) -> (Sender<Revision>, Receiver<Build>) {
     let (submit, jobs) = async_channel::bounded::<Revision>(1);
     let (complete, results) = async_channel::bounded(1);
@@ -302,6 +313,7 @@ pub fn worker(revisions: Revisions) -> (Sender<Revision>, Receiver<Build>) {
 // A line can span many printed rows and a drawing can span many lines.
 // Compute both limits on the compiler worker, before any scroll events.
 #[derive(Clone, Copy)]
+#[cfg_attr(target_family = "wasm", derive(serde::Serialize, serde::Deserialize))]
 pub struct Marker {
     pub line: usize,
     pub page: usize,

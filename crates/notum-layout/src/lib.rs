@@ -1205,7 +1205,7 @@ fn compose_pages<T>(
     };
     let mut pack = containers::Pack::default();
     let mut margins = margins::Notes::default();
-    let composing = std::time::Instant::now();
+    let composing = web_time::Instant::now();
     let mut paginated = std::time::Duration::ZERO;
     let mut regions = regions::split(
         blocks,
@@ -1589,7 +1589,7 @@ fn compose_pages<T>(
                 regions::attach_notes(body)?;
             }
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         if print {
             for row in &mut *body {
                 drawings.collect(row);
@@ -1654,7 +1654,7 @@ fn compose_pages<T>(
         None
     };
     reflow.next.stats.composition = composing.elapsed() - paginated;
-    let paginating = std::time::Instant::now();
+    let paginating = web_time::Instant::now();
     let occurrences = flow.occurrences;
     // Preserve indices into the original block list. The page-local filter
     // below excludes unpainted directives such as page breaks.
@@ -1731,7 +1731,7 @@ fn compose_pages<T>(
         BTreeMap::new()
     };
     reflow.next.stats.pagination = paginating.elapsed() + paginated;
-    let writing = std::time::Instant::now();
+    let writing = web_time::Instant::now();
     if let Some(report) = report.as_deref_mut() {
         report.page_count = pages;
     }

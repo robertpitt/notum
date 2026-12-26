@@ -1,5 +1,6 @@
 //! The rail is permanent. Peeking floats above the editor so moving across
 //! the rail never reflows a page, while pinning reserves space in the split.
+#[cfg(not(target_family = "wasm"))]
 mod explorer;
 mod outline;
 mod settings;
@@ -17,20 +18,30 @@ const SELECTED: u32 = 0xe7e3fc;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Section {
+    #[cfg(not(target_family = "wasm"))]
     #[default]
     Explorer,
+    #[cfg_attr(target_family = "wasm", default)]
     Outline,
 }
 
 impl Section {
+    const ALL: &'static [Self] = &[
+        #[cfg(not(target_family = "wasm"))]
+        Self::Explorer,
+        Self::Outline,
+    ];
+
     fn title(self) -> &'static str {
         match self {
+            #[cfg(not(target_family = "wasm"))]
             Self::Explorer => "Explorer",
             Self::Outline => "Outline",
         }
     }
     fn icon(self) -> IconName {
         match self {
+            #[cfg(not(target_family = "wasm"))]
             Self::Explorer => IconName::Folder,
             Self::Outline => IconName::BookOpen,
         }
@@ -45,18 +56,22 @@ pub(super) struct Sidebar {
     on_rail: bool,
     on_panel: bool,
     dismiss: Option<Task<()>>,
+    #[cfg(not(target_family = "wasm"))]
     explorer: explorer::Explorer,
     outline: outline::Outline,
     settings: Option<settings::Section>,
 }
 
 impl Sidebar {
-    pub(super) fn transfer(&mut self, next: &mut Self, cx: &mut Context<Workspace>) {
+    pub(super) fn transfer(&mut self, next: &mut Self, _cx: &mut Context<Workspace>) {
         self.dismiss_peek();
         next.section = self.section;
         next.pinned = self.pinned;
-        next.explorer = std::mem::take(&mut self.explorer);
-        next.explorer.reattach(cx);
+        #[cfg(not(target_family = "wasm"))]
+        {
+            next.explorer = std::mem::take(&mut self.explorer);
+            next.explorer.reattach(_cx);
+        }
     }
 
     pub(super) fn settings_open(&self) -> bool {
@@ -96,6 +111,7 @@ impl Workspace {
         cx.notify();
     }
 
+    #[cfg(not(target_family = "wasm"))]
     pub(super) fn show_explorer(&mut self, cx: &mut Context<Self>) {
         self.sidebar.dismiss_peek();
         self.sidebar.section = Section::Explorer;
@@ -158,7 +174,7 @@ impl Workspace {
             .bg(rgb(0xefeff7))
             .border_r_1()
             .border_color(rgb(RULE))
-            .children([Section::Explorer, Section::Outline].map(|section| {
+            .children(Section::ALL.iter().copied().map(|section| {
                 let active = self.sidebar.section == section
                     && (self.sidebar.pinned || self.sidebar.peeking);
                 div()
@@ -269,6 +285,7 @@ impl Workspace {
                     ),
             )
             .child(match section {
+                #[cfg(not(target_family = "wasm"))]
                 Section::Explorer => self.explorer_panel(cx),
                 Section::Outline => self.outline_panel(cx),
             })

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="./">
+<title>Notum · Kitchen Sync</title>
+<link rel="icon" href="data:,">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #f2f2f8; color: #39394e; font: 16px system-ui; }
+#loading { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+body:has(canvas) #loading { display: none; }
+</style>
+<body>
+<div id="loading" role="status">Opening Notum…</div>
+<script type="module">
+try {
+    const { default: init } = await import("./notum-editor.js");
+    await init();
+} catch (error) {
+    document.getElementById("loading").textContent = "Unable to start Notum. " + error;
+    console.error(error);
+}
+</script>
+</body>
+</html>

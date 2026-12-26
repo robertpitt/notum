@@ -6,6 +6,45 @@ use gpui_kit::{
 };
 use std::borrow::Cow;
 
+#[cfg(not(target_family = "wasm"))]
+use gpui_kit::assets::AllAssets as Icons;
+// The default web source loads icons from a CDN. Keep the editor self-contained.
+#[cfg(target_family = "wasm")]
+gpui_kit::assets::icon_assets!(
+    Icons,
+    [
+        BookOpen,
+        ChevronDown,
+        ChevronLeft,
+        ChevronRight,
+        ChevronUp,
+        Close,
+        X,
+        Cpu,
+        Eye,
+        FileText,
+        FolderOpen,
+        Keyboard,
+        Link,
+        Maximize,
+        Menu,
+        Minus,
+        PanelLeft,
+        PanelLeftClose,
+        PanelLeftOpen,
+        Plus,
+        Settings,
+        Check,
+        Search,
+        Replace,
+        ArrowUp,
+        ArrowDown,
+        CircleX,
+        Ellipsis,
+        ExternalLink
+    ]
+);
+
 const DOT: &str = "icons/notum-color.svg";
 pub struct Assets;
 impl AssetSource for Assets {
@@ -13,10 +52,10 @@ impl AssetSource for Assets {
         if path == DOT {
             return Ok(Some(Cow::Borrowed(br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5"/></svg>"#)));
         }
-        gpui_kit::assets::AllAssets.load(path)
+        Icons.load(path)
     }
     fn list(&self, path: &str) -> anyhow::Result<Vec<SharedString>> {
-        gpui_kit::assets::AllAssets.list(path)
+        Icons.list(path)
     }
 }
 

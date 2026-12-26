@@ -1,5 +1,6 @@
-"""Build, isolate and verify the CLI and its offline editor companion."""
+"""Build the offline packages or stage the browser editor for GitHub Pages."""
 
+import argparse
 import hashlib
 import json
 import os
@@ -21,13 +22,15 @@ def checksum(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def notices(meta, dest):
+def notices(meta, dest, *, target=None):
     # Copy notices and license texts from the exact crates used in this build.
     packages = set()
-    for name in ("notum-cli", "notum-editor"):
+    names = ("notum-editor",) if target else ("notum-cli", "notum-editor")
+    for name in names:
         tree = output(
             "cargo", "tree", "--offline", "--locked", "--prefix", "none",
             "--format", "{p}", "-p", name, "-e", "normal",
+            *(["--target", target] if target else []),
         )
         packages.update(tuple(row.split()[:2]) for row in tree.splitlines())
     index = []
@@ -43,6 +46,10 @@ def notices(meta, dest):
                 ("license", "licence", "copying", "notice", "unlicense")
             ):
                 shutil.copy(path, folder)
+        if name == "uuid-rng-internal":
+            # The browser RNG helper shares the same-version uuid crate's licenses.
+            for license_file in ("LICENSE-APACHE", "LICENSE-MIT"):
+                shutil.copy(src.with_name(f"uuid-{version}") / license_file, folder)
         if name in {"zed-xim-parser", "zed-xim-ctext"}:
             # The XIM workspace ships its shared MIT license in the root crate.
             shutil.copy(src.with_name(f"zed-xim-{version}") / "LICENSE", folder)
@@ -121,6 +128,45 @@ def smoke(binary, root, portable):
             if not path.name.startswith(".") and first[path.name] != checksum(path):
                 raise RuntimeError(f"standalone {action} differs for {path.name}")
     return first
+
+
+def web():
+    target = "wasm32-unknown-unknown"
+    revision = output("git", "rev-parse", "HEAD")
+    subprocess.run(["./notum", "web", "--build"], check=True)
+    meta = json.loads(output(
+        "cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", target
+    ))
+    source = ROOT / "build/web"
+    pages = ROOT / "build/pages"
+    pages.mkdir(exist_ok=True)
+    site = pages / "notum"
+    with tempfile.TemporaryDirectory(dir=pages) as tmp:
+        staged = Path(tmp) / "site"
+        staged.mkdir()
+        stage_web(staged, source, revision, meta, target)
+        if site.exists():
+            site.rename(Path(tmp) / "previous")
+        staged.rename(site)
+    print(site)
+
+
+def stage_web(site, source, revision, meta, target):
+    # Only ship browser runtime files from a clean staging directory.
+    assets = site / revision
+    assets.mkdir()
+    for name in ("notum-editor.js", "notum-editor_bg.wasm", "compiler.js"):
+        shutil.copy(source / name, assets)
+    shutil.copytree(source / "snippets", assets / "snippets")
+    licenses = assets / "notices"
+    shutil.copytree("apps/cli/notices", licenses)
+    notices(meta, licenses, target=target)
+    shutil.copytree(source / "notices", licenses, dirs_exist_ok=True)
+    # Keep JS, the worker, and the Wasm module together across cache updates.
+    index = (source / "index.html").read_text()
+    (site / "index.html").write_text(
+        index.replace('<base href="./">', f'<base href="./{revision}/">')
+    )
 
 
 def main():
@@ -232,4 +278,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--web", action="store_true", help="stage the static Pages site")
+    if parser.parse_args().web:
+        web()
+    else:
+        main()

@@ -1,0 +1,194 @@
+//! Browser host for the same workspace and incremental compiler as desktop.
+use super::*;
+use async_channel::{Receiver, Sender};
+use document::{Build, Document, Page, Revisions};
+use notum_assets::SourceKind;
+use notum_session::SharedSession;
+use wasm_bindgen::prelude::*;
+use web_sys::Worker;
+
+#[wasm_bindgen(module = "/web/bridge.js")]
+extern "C" {
+    #[wasm_bindgen(catch)]
+    fn compiler(module: JsValue) -> Result<Worker, JsValue>;
+    #[wasm_bindgen(catch)]
+    async fn compile(worker: &Worker, source: &str, markdown: bool) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch)]
+    async fn pick(limit: usize) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch)]
+    fn download(name: &str, bytes: &[u8]) -> Result<(), JsValue>;
+    pub(super) fn unsaved(dirty: bool);
+}
+
+pub(super) fn fonts(cx: &App) {
+    use std::borrow::Cow;
+    let faces: &[&'static [u8]] = &[
+        include_bytes!("../web/fonts/NotoSans-Regular.ttf"),
+        include_bytes!("../web/fonts/FiraMono-Medium.ttf"),
+    ];
+    cx.text_system()
+        .add_fonts(faces.iter().copied().map(Cow::Borrowed).collect())
+        .expect("web UI fonts");
+}
+
+// Each tab has one dedicated worker and at most one pending edit. The worker
+// keeps the parsed paper, caches and source map across revisions.
+#[wasm_bindgen]
+pub struct Compiler {
+    session: SharedSession,
+    revisions: Revisions,
+}
+
+#[wasm_bindgen]
+impl Compiler {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self {
+            session: SharedSession::with_source_map(),
+            revisions: Revisions::default(),
+        }
+    }
+
+    pub fn update(&mut self, source: String, markdown: bool) -> Result<String, String> {
+        let revision = Revision {
+            text: Rope::from(source),
+            kind: if markdown {
+                SourceKind::Markdown
+            } else {
+                SourceKind::Notum
+            },
+            base: ".".into(),
+            id: 0,
+        };
+        let doc = Document::compile(&mut self.session, &revision, &self.revisions)?;
+        // A null entry retains the previous SVG allocation, including the
+        // raster cache keyed by its pointer. Never transfer the parsed AST.
+        let pages: Vec<_> = doc
+            .pages
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (!self.session.page_unchanged(i)).then_some(p.svg.as_str()))
+            .collect();
+        serde_json::to_string(&(&doc, pages)).map_err(|e| e.to_string())
+    }
+}
+
+fn receive(data: JsValue, cached: &mut Vec<Arc<String>>) -> Result<Document, String> {
+    let data = data.as_string().ok_or("Invalid compiler response")?;
+    let (mut doc, pages): (Document, Vec<Option<String>>) =
+        serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    let svgs = pages
+        .into_iter()
+        .enumerate()
+        .map(|(i, svg)| {
+            svg.map(Arc::new)
+                .or_else(|| cached.get(i).cloned())
+                .ok_or("Missing cached page")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    doc.pages = Page::from_svgs(&svgs)?;
+    *cached = svgs;
+    Ok(doc)
+}
+
+fn message(value: JsValue) -> String {
+    value.as_string().unwrap_or_else(|| format!("{value:?}"))
+}
+
+pub(super) fn worker(_: Revisions) -> (Sender<Revision>, Receiver<Build>) {
+    let (submit, jobs) = async_channel::bounded::<Revision>(1);
+    let (complete, results) = async_channel::bounded(1);
+    wasm_bindgen_futures::spawn_local(async move {
+        let mut cached = Vec::new();
+        let worker = compiler(wasm_bindgen::module()).map_err(message);
+        while let Ok(job) = jobs.recv().await {
+            let result = match &worker {
+                Ok(worker) => compile(
+                    worker,
+                    &job.text.to_string(),
+                    job.kind == SourceKind::Markdown,
+                )
+                .await
+                .map_err(message)
+                .and_then(|data| receive(data, &mut cached)),
+                Err(error) => Err(error.clone()),
+            };
+            if complete
+                .force_send(Build {
+                    revision: job.id,
+                    result,
+                })
+                .is_err()
+            {
+                break;
+            }
+        }
+        if let Ok(worker) = worker {
+            worker.terminate();
+        }
+    });
+    (submit, results)
+}
+
+impl Workspace {
+    pub fn open(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let result = pick(notum_assets::MAX_SOURCE).await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(value) if value.is_null() => {}
+                Ok(value) => {
+                    if let Some((name, text)) = value
+                        .as_string()
+                        .and_then(|data| serde_json::from_str::<(String, String)>(&data).ok())
+                    {
+                        cx.emit(TabRequest::Import(name, text));
+                    }
+                }
+                Err(e) => {
+                    app.error = Some(message(e));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub fn save(&mut self, _: bool, _: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        let source = self.editor.read(cx).text().to_string();
+        match download(&self.name(), source.as_bytes()) {
+            Ok(()) => self.status = "Source download requested".into(),
+            Err(e) => self.error = Some(message(e)),
+        }
+        cx.notify();
+        // A download cannot confirm a disk write. Keep the dirty flag.
+        Task::ready(false)
+    }
+
+    pub(super) fn export(&mut self, ext: &'static str, cx: &mut Context<Self>) {
+        if self.mapped_revision != Some(self.revision) || self.pages.is_empty() {
+            self.error = Some("Wait for a valid preview before exporting".into());
+        } else {
+            let index = self
+                .preview
+                .read(cx)
+                .current_page()
+                .min(self.pages.len() - 1);
+            let name = Path::new(&self.name()).with_extension(ext);
+            let output = files::export_bytes(ext, &self.pages, index, || {
+                let revision = self
+                    .revisions
+                    .snapshot(self.editor.read(cx).text(), self.revisions.kind());
+                let (_, parsed) = revision.resolve(Path::new("."))?;
+                notum_html::export(&parsed, Path::new("."))
+            })
+            .map_err(|e| e.to_string());
+            match output
+                .and_then(|bytes| download(&name.to_string_lossy(), &bytes).map_err(message))
+            {
+                Ok(()) => self.status = format!("{} download requested", ext.to_uppercase()),
+                Err(e) => self.error = Some(e),
+            }
+        }
+        cx.notify();
+    }
+}

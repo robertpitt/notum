@@ -4623,9 +4623,14 @@ dependencies = [
  "notum-session",
  "notum-svg",
  "notum-syntax",
+ "serde",
  "serde_json",
  "tempfile",
  "unicode-segmentation",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
 ]
 
 [[package]]
@@ -4712,7 +4717,9 @@ dependencies = [
  "notum-plots",
  "notum-svg-write",
  "roxmltree",
+ "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]

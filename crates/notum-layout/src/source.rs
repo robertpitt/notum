@@ -4,6 +4,7 @@ use super::{Block, InlineKind, Placement, regions::Settings};
 use std::{collections::HashMap, ops::Range};
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(target_family = "wasm", derive(serde::Serialize, serde::Deserialize))]
 pub struct SourceLocation {
     /// Half-open byte range in the original UTF-8 input.
     pub span: Range<usize>,

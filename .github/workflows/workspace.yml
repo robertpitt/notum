@@ -142,3 +142,84 @@ jobs:
           if (( ${#missing[@]} )); then
             gh release upload -- "$RELEASE_TAG" "${missing[@]}"
           fi
+
+  web:
+    name: Build and test the released browser editor
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.bundle.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the pinned Wasm toolchain
+        run: |
+          channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-unknown
+          rustup override set "$channel"
+          version=$(python3 -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("Cargo.lock", "rb"))["package"] if p["name"] == "wasm-bindgen"))')
+          cargo install wasm-bindgen-cli --locked --version "$version" --root build/wasm-tools
+      - name: Build the site from the release commit
+        id: bundle
+        run: |
+          (cd apps/editor/web/fonts && sha256sum -c SHA256SUMS)
+          python3 apps/cli/tools/release.py --web
+          echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Verify Kitchen Sync under the Pages project path
+        run: |
+          python3 -m pip install playwright==1.66.1
+          export CHROMIUM="$(command -v google-chrome)"
+          python3 apps/editor/web/check_browser.py --pages
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          name: ${{ steps.bundle.outputs.name }}
+          path: build/pages/notum
+          retention-days: 7
+
+  pages:
+    name: Deploy the newest published release to GitHub Pages
+    needs: web
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Skip superseded releases and reject moved tags
+        id: current
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          # Check after acquiring the deployment slot, including on reruns.
+          latest=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
+            jq -es 'add | map(select(.draft == false and .published_at)) | max_by([.published_at, .id]) // error("No published releases")')
+          if [[ $(jq -r .id <<<"$latest") != "$RELEASE_ID" ]]; then
+            echo "A newer release is available. Skipping deployment." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag' <<<"$latest" >/dev/null
+          ref=$(jq -rn --arg ref "$GITHUB_REF" '$ref | @uri')
+          [[ $(gh api "repos/$GH_REPO/commits/$ref" --jq .sha) == "$GITHUB_SHA" ]]
+          echo 'deploy=true' >> "$GITHUB_OUTPUT"
+      - name: Publish the tested browser bundle
+        if: steps.current.outputs.deploy == 'true'
+        id: deploy
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.web.outputs.artifact }}

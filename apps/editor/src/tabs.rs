@@ -4,11 +4,15 @@ use super::*;
 use gpui_kit::component::Icon;
 
 pub(super) enum TabRequest {
+    #[cfg(target_family = "wasm")]
+    Import(String, String),
+    #[cfg(not(target_family = "wasm"))]
     Open(PathBuf),
     New(usize),
     Activate(EntityId),
     Close(EntityId),
     Cycle(bool),
+    #[cfg(not(target_family = "wasm"))]
     Saved,
 }
 impl EventEmitter<TabRequest> for Workspace {}
@@ -184,6 +188,9 @@ impl Tabs {
                     self.add(None, examples[*n].to_owned(), *n, w, cx);
                 }
             }
+            #[cfg(target_family = "wasm")]
+            TabRequest::Import(name, text) => self.add(Some(name.into()), text.clone(), 0, w, cx),
+            #[cfg(not(target_family = "wasm"))]
             TabRequest::Open(path) => self.open(path.clone(), w, cx),
             TabRequest::Activate(id) => {
                 if let Some(i) = self.index(*id) {
@@ -200,16 +207,19 @@ impl Tabs {
                     self.close(Some(*id), w, cx);
                 }
             }
+            #[cfg(not(target_family = "wasm"))]
             TabRequest::Saved => self.refresh(w, cx),
         }
     }
 
+    #[cfg(not(target_family = "wasm"))]
     fn existing(&self, path: &Path, cx: &App) -> Option<usize> {
         self.documents
             .iter()
             .position(|d| d.read(cx).path.as_deref() == Some(path))
     }
 
+    #[cfg(not(target_family = "wasm"))]
     fn open(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(i) = self.existing(&path, cx) {
             self.activate(i, false, w, cx);
@@ -294,10 +304,13 @@ impl Tabs {
     fn refresh(&self, w: &mut Window, cx: &mut Context<Self>) {
         let current = self.current();
         w.set_window_title(&current.read(cx).name());
-        w.set_window_edited(self.documents.iter().any(|doc| doc.read(cx).dirty));
+        files::set_edited(w, self.documents.iter().any(|doc| doc.read(cx).dirty));
         self.scroll.scroll_to_item(self.active);
-        current.update(cx, |app, cx| {
-            app.recent = preferences::recent(cx);
+        current.update(cx, |_app, cx| {
+            #[cfg(not(target_family = "wasm"))]
+            {
+                _app.recent = preferences::recent(cx);
+            }
             cx.notify();
         });
         cx.notify();
@@ -311,6 +324,10 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        // The browser owns the sole top-level window.
+        if cfg!(target_family = "wasm") && (target.is_none() || self.documents.len() == 1) {
+            return false;
+        }
         if self.closing {
             return false;
         }

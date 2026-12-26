@@ -28,6 +28,7 @@ pub(super) enum Cmd {
     Fold(folding::Fold),
     Mode(super::Mode),
     Sidebar,
+    #[cfg(not(target_family = "wasm"))]
     Explorer,
     Outline,
     Link,
@@ -73,7 +74,10 @@ const FILE: Groups = &[
         ("Fold example", New(4)),
         ("Graphics example", New(5)),
     ],
+    #[cfg(not(target_family = "wasm"))]
     &[("Save", Save(false)), ("Save As…", Save(true))],
+    #[cfg(target_family = "wasm")]
+    &[("Download source", Save(false))],
     &[("Close Tab", Close)],
 ];
 const VIEW: Groups = &[
@@ -88,6 +92,7 @@ const VIEW: Groups = &[
     ],
     &[
         ("Toggle sidebar", Sidebar),
+        #[cfg(not(target_family = "wasm"))]
         ("Show explorer", Explorer),
         ("Toggle outline", Outline),
         ("Link or unlink scrolling", Link),
@@ -181,7 +186,12 @@ pub(super) fn list(panel: Panel) -> Vec<(String, Cmd)> {
     }
     if all || panel == Panel::Tools {
         entries.extend(TOOLS.concat());
-        entries.extend(EDITING.concat());
+        entries.extend(
+            EDITING
+                .concat()
+                .into_iter()
+                .filter(|(_, cmd)| !cfg!(target_family = "wasm") || !matches!(cmd, Fold(_))),
+        );
         entries.extend(VIEW.concat());
         entries.extend(PREFERENCES);
     }
@@ -295,6 +305,18 @@ pub(super) fn defaults(os: OperatingSystem) -> Vec<(&'static str, Cmd)> {
 /// Bind the platform's own shortcuts before Notum's keymap loads, so the
 /// shortcut editor reports a conflict instead of replacing one.
 pub(super) fn install(cx: &mut App) {
+    // Kit selects input shortcuts at compile time. Wasm needs the host OS.
+    #[cfg(target_family = "wasm")]
+    if cx.platform_info().is_mac() {
+        cx.bind_keys([
+            KeyBinding::new("cmd-z", Undo, Some("Input")),
+            KeyBinding::new("cmd-shift-z", Redo, Some("Input")),
+            KeyBinding::new("cmd-a", SelectAll, Some("Input")),
+            KeyBinding::new("cmd-c", Copy, Some("Input")),
+            KeyBinding::new("cmd-x", Cut, Some("Input")),
+            KeyBinding::new("cmd-v", Paste, Some("Input")),
+        ]);
+    }
     if cfg!(target_os = "macos") {
         cx.bind_keys([
             KeyBinding::new("cmd-q", System::Quit, None),
@@ -418,6 +440,7 @@ impl Workspace {
             Fold(op) => self.fold(op, cx),
             Cmd::Mode(mode) => self.set_mode(mode, window, cx),
             Sidebar => self.toggle_sidebar(cx),
+            #[cfg(not(target_family = "wasm"))]
             Explorer => self.show_explorer(cx),
             Outline => self.toggle_outline(cx),
             Link => self.toggle_sync(cx),

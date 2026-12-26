@@ -2,7 +2,9 @@
 //! belong to the individual settings view. Store only differences from defaults.
 mod pane;
 use super::*;
-pub(super) use pane::{Capture, Pane};
+#[cfg(not(target_family = "wasm"))]
+pub(super) use pane::Capture;
+pub(super) use pane::Pane;
 use std::{collections::BTreeMap, fs, rc::Rc};
 
 type Overrides = BTreeMap<String, String>;
@@ -63,6 +65,7 @@ fn identifier(cmd: Cmd, label: &str) -> String {
         Shortcuts => "settings.shortcuts".into(),
         Mode(mode) => format!("view.{mode:?}"),
         Sidebar => "view.sidebar".into(),
+        #[cfg(not(target_family = "wasm"))]
         Explorer => "view.explorer".into(),
         Outline => "view.outline".into(),
         Link => "view.sync".into(),
@@ -175,13 +178,13 @@ fn save(path: &Path, data: &Overrides) -> std::io::Result<()> {
     use std::io::Write;
     fs::create_dir_all(path.parent().unwrap())?;
     let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
-    let mut file = fs::File::create_new(&tmp)?;
-    let result = (|| {
+    let file = fs::File::create_new(&tmp)?;
+    let result = (move || {
+        let mut file = file;
         file.write_all(&serde_json::to_vec_pretty(data)?)?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&tmp, path)
-    })();
+        file.sync_all()
+    })()
+    .and_then(|()| fs::rename(&tmp, path));
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
     }

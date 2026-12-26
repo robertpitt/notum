@@ -22,6 +22,8 @@
 
 ## Try Notum
 
+**[Open Notum in your browser](https://robertpitt.github.io/notum/)** to edit Kitchen Sync without an account. Your manuscript stays in the browser. Use **Download** to save your changes before you leave.
+
 Download for **[macOS · Apple Silicon](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.0-aarch64-apple-darwin.tar.gz)** or **[Linux · x86-64](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.0-x86_64-unknown-linux-gnu.tar.gz)**.
 Unpack it and run this in the extracted folder. The fonts and example are included, so you can work offline without installing Rust or TeX.
 
@@ -108,6 +110,16 @@ Both files land in `build/supper/`. Already have a Markdown file? Open it with `
 <summary>Running from a source checkout?</summary>
 
 With Rust installed through rustup and the native build tools for your platform, run `./notum editor` from the repository root. The first run downloads dependencies and compiles the editor. The [workflow](.github/workflows/workspace.yml) lists the Linux development libraries.
+
+For the experimental browser editor, install the Wasm target and the binding generator once, then start the local server.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.131 --locked --root build/wasm-tools
+./notum web
+```
+
+Open [Notum on localhost](http://127.0.0.1:8080/) in a desktop browser with WebGPU or WebGL2. Kitchen Sync runs entirely in the browser. Use **Open** for a self-contained Notum or Markdown file and **Download** to keep a copy of your edits before reloading. The web editor has an Outline sidebar and cannot read neighbouring project files. Use `./notum web --build` to generate just the static files under `build/web/`.
 
 </details>
 

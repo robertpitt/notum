@@ -14,11 +14,15 @@ mod snippets;
 mod sync;
 mod tabs;
 use commands::{Cmd, Panel};
-use std::{collections::VecDeque, sync::Arc, time::Instant};
+use std::{collections::VecDeque, sync::Arc};
 use tabs::{TabRequest, Tabs};
+use web_time::Instant;
 
+#[cfg(target_family = "wasm")]
+mod browser;
 mod files;
 mod preview;
+#[cfg(not(target_family = "wasm"))]
 mod smoke;
 mod syntax;
 
@@ -75,8 +79,10 @@ struct Workspace {
     analysis_job: Option<Task<()>>,
     problem_index: Option<usize>,
     pages: Vec<Arc<String>>,
+    #[cfg(not(target_family = "wasm"))]
     parsed: Option<Arc<notum_document::ParsedPaper>>,
     revisions: document::Revisions,
+    #[cfg(not(target_family = "wasm"))]
     recent: Vec<PathBuf>,
     exporting: bool,
     font_size: f32,
@@ -241,7 +247,10 @@ impl Workspace {
                                 );
                                 this.last_build_ms = doc.elapsed_ms;
                                 this.pages = doc.pages.iter().map(|p| p.svg.clone()).collect();
-                                this.parsed = Some(doc.parsed.clone());
+                                #[cfg(not(target_family = "wasm"))]
+                                {
+                                    this.parsed = Some(doc.parsed.clone());
+                                }
                                 this.headings = doc.headings;
                                 this.sync.replace(doc.markers);
                                 this.rows = doc.rows;
@@ -295,8 +304,10 @@ impl Workspace {
             problem_index: None,
             analysis_job: None,
             pages: vec![],
+            #[cfg(not(target_family = "wasm"))]
             parsed: None,
             revisions,
+            #[cfg(not(target_family = "wasm"))]
             recent: preferences::recent(cx),
             exporting: false,
             font_size: preferences.font_size,
@@ -610,8 +621,22 @@ impl Workspace {
                             .child(
                                 Button::new("save")
                                     .small()
-                                    .label(if self.writing { "Saving…" } else { "Save" })
-                                    .tooltip(shortcuts::tip("Save", Cmd::Save(false), cx))
+                                    .label(if cfg!(target_family = "wasm") {
+                                        "Download"
+                                    } else if self.writing {
+                                        "Saving…"
+                                    } else {
+                                        "Save"
+                                    })
+                                    .tooltip(shortcuts::tip(
+                                        if cfg!(target_family = "wasm") {
+                                            "Download source"
+                                        } else {
+                                            "Save"
+                                        },
+                                        Cmd::Save(false),
+                                        cx,
+                                    ))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.save(false, window, cx).detach()
                                     })),
@@ -715,7 +740,11 @@ impl Render for Workspace {
                     .bordered(false)
                     .appearance(false)
                     .h(relative(1.))
-                    .font_family("Menlo")
+                    .font_family(if cfg!(target_family = "wasm") {
+                        "Fira Mono"
+                    } else {
+                        "Menlo"
+                    })
                     .text_size(px(self.font_size))
                     .aria_label("Notum source"),
             );
@@ -799,6 +828,23 @@ fn launch(path: Option<PathBuf>, source: String, template: usize, cx: &mut App) 
     cx.activate(true);
 }
 
+#[cfg(target_family = "wasm")]
+fn main() {
+    if web_sys::window().is_some() {
+        gpui_kit::platform::web_init();
+        gpui_kit::platform::single_threaded_web()
+            .with_assets(syntax::Assets)
+            .run(|cx| {
+                browser::fonts(cx);
+                initialize(cx, true);
+                Theme::global_mut(cx).font_family = "Noto Sans".into();
+                Theme::global_mut(cx).mono_font_family = "Fira Mono".into();
+                launch(None, EXAMPLE.to_owned(), 3, cx);
+            });
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
 fn main() -> notum_svg::Result<()> {
     const USAGE: &str =
         "notum editor [INPUT.notum | INPUT.md | --smoke-test | --headless-smoke-test]";
@@ -823,17 +869,7 @@ fn main() -> notum_svg::Result<()> {
     gpui_kit::application()
         .with_assets(syntax::Assets)
         .run(move |cx| {
-            gpui_kit::init(cx);
-            Theme::change(ThemeMode::Light, None, cx);
-            if let Ok(fonts) = notum_fonts::bundled_fallbacks() {
-                let _ = cx
-                    .text_system()
-                    .add_fonts(fonts.into_iter().map(std::borrow::Cow::Borrowed).collect());
-            }
-            syntax::install(cx);
-            commands::install(cx);
-            shortcuts::install(cx, smoke);
-            preferences::install(cx, smoke);
+            initialize(cx, smoke);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
@@ -847,4 +883,18 @@ fn main() -> notum_svg::Result<()> {
             }
         });
     Ok(())
+}
+
+fn initialize(cx: &mut App, in_memory: bool) {
+    gpui_kit::init(cx);
+    Theme::change(ThemeMode::Light, None, cx);
+    if let Ok(fonts) = notum_fonts::bundled_fallbacks() {
+        let _ = cx
+            .text_system()
+            .add_fonts(fonts.into_iter().map(std::borrow::Cow::Borrowed).collect());
+    }
+    syntax::install(cx);
+    commands::install(cx);
+    shortcuts::install(cx, in_memory);
+    preferences::install(cx, in_memory);
 }

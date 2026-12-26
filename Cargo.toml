@@ -17,6 +17,7 @@ notum-csv = { path = "crates/notum-csv" }
 notum-assets = { path = "crates/notum-assets" }
 notum-model = { path = "crates/notum-model" }
 notum-page = { path = "crates/notum-page" }
+web-time = "1"
 notum-pdf = { path = "crates/notum-pdf", default-features = false }
 notum-svg-write = { path = "crates/notum-svg-write" }
 notum-html = { path = "crates/notum-html" }
@@ -45,3 +46,8 @@ notum-analysis = { path = "crates/notum-analysis" }
 notum-ide = { path = "crates/notum-ide" }
 notum-expr = { path = "crates/notum-expr" }
 notum-program = { path = "crates/notum-program" }
+
+[profile.web]
+inherits = "release"
+opt-level = 1
+incremental = true
