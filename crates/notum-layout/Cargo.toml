@@ -22,7 +22,11 @@ notum-assets.workspace = true
 notum-page.workspace = true
 notum-svg-write.workspace = true
 serde_json.workspace = true
-hyphenation = { version = "0.8.4", features = ["embed_en-us"] }
+notum-hyphen.workspace = true
 
 [dev-dependencies]
 roxmltree.workspace = true
+
+[[bench]]
+name = "hyphenation"
+harness = false

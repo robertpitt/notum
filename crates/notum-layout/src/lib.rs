@@ -1183,12 +1183,6 @@ fn compose_pages<T>(
     let mut active_language = paper.language.as_deref();
     fonts.set_language(active_language)?;
     let mut dropcap = paper.dropcap;
-    let dictionary = if paper.hyphenate {
-        use hyphenation::{Language, Load, Standard};
-        Some(Standard::from_embedded(Language::EnglishUS)?)
-    } else {
-        None
-    };
     let mut flow = words::Flow {
         refs,
         occurrences: vec![],
@@ -1373,7 +1367,7 @@ fn compose_pages<T>(
                     } else {
                         None
                     },
-                    dictionary: dictionary.as_ref(),
+                    hyphenate: paper.hyphenate,
                     note: blocks
                         .get(index + 1)
                         .filter(|n| n.kind == "footnote" && !n.inline_note && b.kind == "p")
@@ -1399,7 +1393,7 @@ fn compose_pages<T>(
                         link_color: inline.link_color,
                         font: inline.font,
                         grid: inline.grid,
-                        dictionary: inline.dictionary,
+                        hyphenate: inline.hyphenate,
                         ..Default::default()
                     };
                     fonts.set_language(note_style.language)?;
@@ -1628,7 +1622,6 @@ fn compose_pages<T>(
     }
     // Only the interactive path needs to retain the composition caches.
     // Release one-shot scratch data before allocating the final pages.
-    drop(dictionary);
     if cache.is_none() {
         fonts.clear_words();
     }

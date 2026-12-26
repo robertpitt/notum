@@ -53,9 +53,6 @@ def notices(meta, dest):
                 ("license", "licence", "copying", "notice", "unlicense")
             ):
                 shutil.copy(path, folder)
-        if name == "hyphenation_commons":
-            for path in src.with_name("hyphenation-" + version).glob("LICENSE*"):
-                shutil.copy(path, folder)
         if name in {"zed-xim-parser", "zed-xim-ctext"}:
             # The XIM workspace ships its shared MIT license in the root crate.
             shutil.copy(src.with_name(f"zed-xim-{version}") / "LICENSE", folder)

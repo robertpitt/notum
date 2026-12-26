@@ -151,6 +151,19 @@ fn cache_tracks_indent_leading_and_theme_across_edits_and_undo() {
         ),
         format!("@theme(article-v1)\n{src}"),
     ];
+    check_edits_and_undo(&edits);
+}
+
+#[test]
+fn changing_hyphenation_reflows_cached_paragraphs_and_undo_restores_them() {
+    let on = "@page(A4, template: article-v1, margin: 67mm, hyphenate: en-us)\n\nDemonstration of automatic hyphenation in narrow columns of English text across several lines.";
+    let off = on.replace("en-us", "off");
+    assert!(svg(on)[0].contains("data-continues=\"word\""));
+    assert!(!svg(&off)[0].contains("data-continues=\"word\""));
+    check_edits_and_undo(&[off, on.into()]);
+}
+
+fn check_edits_and_undo(edits: &[String]) {
     let mut cache = PageCache::default();
     let mut shapes = ShapeCache::default();
     let mut paragraphs = ParagraphCache::default();

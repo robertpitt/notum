@@ -1,7 +1,6 @@
 use super::article_v1::TextStyle;
 use super::words::Insert;
 use super::{Fonts, Result, Row, Theme, Word, display, plain, row};
-use hyphenation::{Hyphenator, Standard};
 use notum_page::{Drawing, fixed};
 use std::{borrow::Cow, fmt::Write};
 
@@ -72,7 +71,7 @@ pub(super) struct Inline<'a> {
     pub grid: Option<f64>,
     pub entry_styles: &'a [notum_citations::StyledRun],
     pub dropcap: Option<u8>,
-    pub dictionary: Option<&'a Standard>,
+    pub hyphenate: bool,
     pub note: Option<(&'a str, &'a str)>,
 }
 
@@ -148,6 +147,7 @@ fn shape_words<'a>(
             .map(move |_| face)
     });
     let mut consumed = if inline.indent { FIRST_INDENT } else { 0. };
+    let mut breaks = Vec::new();
     for token in words {
         let mut face = token.face.unwrap_or(font);
         if !inline.entry_styles.is_empty() {
@@ -160,24 +160,16 @@ fn shape_words<'a>(
             compound_word(fonts, token, face, sz, inline)?
         } else {
             let link = token.link;
-            let mut word = token.text;
+            let word = token.text;
             let stripped = word.contains('\u{ad}').then(|| word.replace('\u{ad}', ""));
             let plain = stripped.as_deref().unwrap_or(&word);
             let (w, svg, ink) = fonts.shared_word(face, plain, sz)?;
             if w > width && link.is_none() {
-                if let Some(dictionary) = inline.dictionary
-                    && word.bytes().all(|b| b.is_ascii_alphabetic())
-                {
-                    word = dictionary
-                        .hyphenate(&word)
-                        .into_iter()
-                        .segments()
-                        .collect::<Vec<_>>()
-                        .join("\u{ad}")
-                        .into();
+                if inline.hyphenate {
+                    notum_hyphen::breaks(&word, &mut breaks);
                 }
-                if word.contains('\u{ad}') || word.chars().any(is_cjk) {
-                    break_long(fonts, &word, face, sz, width, &mut tokens)?;
+                if !breaks.is_empty() || stripped.is_some() || word.chars().any(is_cjk) {
+                    break_long(fonts, &word, &breaks, face, sz, width, &mut tokens)?;
                     consumed = tokens.last().map_or(0., |t| t.w + space);
                     continue;
                 }
@@ -193,7 +185,7 @@ fn shape_words<'a>(
         };
         // If the next word would leave a sizeable hole, try the latest
         // legal English breakpoint which fits. Never break through a link.
-        if let Some(dict) = inline.dictionary
+        if inline.hyphenate
             && prose
             && inline.dropcap.is_none()
             && !tokens.is_empty()
@@ -204,9 +196,9 @@ fn shape_words<'a>(
             && t.embedded_links.is_empty()
             && t.up == 0.
             && t.word.len() >= 6
-            && t.word.bytes().all(|b| b.is_ascii_alphabetic())
         {
-            for pos in dict.hyphenate(&t.word).breaks.into_iter().rev() {
+            notum_hyphen::breaks(&t.word, &mut breaks);
+            for &pos in breaks.iter().rev() {
                 let (left, right) = t.word.split_at(pos);
                 let (w, svg, ink) = fonts.shared_word(face, &format!("{left}-"), sz)?;
                 if consumed + w <= width {
@@ -650,6 +642,48 @@ fn is_cjk(c: char) -> bool {
 fn break_long(
     fonts: &mut Fonts,
     word: &str,
+    breaks: &[usize],
+    face: usize,
+    sz: f64,
+    width: f64,
+    tokens: &mut Vec<Token>,
+) -> Result<()> {
+    if !breaks.is_empty() {
+        // Keep dictionary offsets in the original word. A break adds a
+        // visible hyphen only if this piece actually ends a line.
+        let mut start = 0;
+        let pieces = breaks.iter().copied().chain([word.len()]).map(|end| {
+            let piece = &word[start..end];
+            start = end;
+            (piece, end < word.len())
+        });
+        return fit_pieces(fonts, pieces, face, sz, width, tokens);
+    }
+    // Keep closing punctuation with the previous ideograph and opening
+    // punctuation with the next one. Preserve Latin and numeric sequences.
+    let mut start = 0;
+    let pieces = word.char_indices().filter_map(|(i, c)| {
+        let end = i + c.len_utf8();
+        let next = word[end..].chars().next();
+        let legal = next.is_none_or(|d| {
+            (is_cjk(c) || is_cjk(d) || "，。！？：；、".contains(c))
+                && !"（【《「『“‘".contains(c)
+                && !"，。！？：；、）】》」』”’".contains(d)
+                && !matches!(d,'\u{300}'..='\u{36f}' | '\u{fe00}'..='\u{fe0f}')
+        });
+        if c != '\u{ad}' && !legal {
+            return None;
+        }
+        let piece = &word[start..end];
+        start = end;
+        Some((piece.trim_end_matches('\u{ad}'), piece.ends_with('\u{ad}')))
+    });
+    fit_pieces(fonts, pieces, face, sz, width, tokens)
+}
+
+fn fit_pieces<'a>(
+    fonts: &mut Fonts,
+    pieces: impl Iterator<Item = (&'a str, bool)>,
     face: usize,
     sz: f64,
     width: f64,
@@ -657,33 +691,11 @@ fn break_long(
 ) -> Result<()> {
     let mut current = String::new();
     let mut advance = 0.;
-    // Keep closing punctuation with the previous ideograph and opening
-    // punctuation with the next one. Preserve Latin and numeric sequences.
-    let mut start = 0;
-    let mut pieces = word
-        .char_indices()
-        .filter_map(|(i, c)| {
-            let end = i + c.len_utf8();
-            let next = word[end..].chars().next();
-            let legal = next.is_none_or(|d| {
-                (is_cjk(c) || is_cjk(d) || "，。！？：；、".contains(c))
-                    && !"（【《「『“‘".contains(c)
-                    && !"，。！？：；、）】》」』”’".contains(d)
-                    && !matches!(d,'\u{300}'..='\u{36f}' | '\u{fe00}'..='\u{fe0f}')
-            });
-            if c != '\u{ad}' && !legal {
-                return None;
-            }
-            let piece = &word[start..end];
-            start = end;
-            Some(piece)
-        })
-        .peekable();
+    let mut pieces = pieces.peekable();
     let mut previous_soft = false;
-    while let Some(piece) = pieces.next() {
-        let raw = piece.trim_end_matches('\u{ad}');
+    while let Some((raw, soft)) = pieces.next() {
         let pw = fonts.word_width(face, raw, sz)?;
-        let hyphen = if piece.ends_with('\u{ad}') && pieces.peek().is_some() {
+        let hyphen = if soft && pieces.peek().is_some() {
             fonts.word_width(face, "-", sz)?
         } else {
             0.
@@ -704,7 +716,7 @@ fn break_long(
             });
             advance = 0.;
         }
-        previous_soft = piece.ends_with('\u{ad}');
+        previous_soft = soft;
         current.push_str(raw);
         advance += pw;
     }

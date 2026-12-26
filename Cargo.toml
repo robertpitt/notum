@@ -19,6 +19,7 @@ notum-svg-write = { path = "crates/notum-svg-write" }
 notum-html = { path = "crates/notum-html" }
 notum-citations = { path = "crates/notum-citations" }
 notum-fonts = { path = "crates/notum-fonts" }
+notum-hyphen = { path = "crates/notum-hyphen" }
 notum-layout = { path = "crates/notum-layout" }
 notum-math-syntax = { path = "crates/notum-math-syntax" }
 notum-math-expand = { path = "crates/notum-math-expand" }

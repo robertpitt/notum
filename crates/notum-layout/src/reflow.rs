@@ -133,7 +133,7 @@ impl Reflow<'_> {
             space_after: style.space_after_pt.map(f64::to_bits),
             language: style.language.map(Into::into),
             optical_limit: style.optical_limit.to_bits(),
-            hyphenate: style.dictionary.is_some(),
+            hyphenate: style.hyphenate,
         };
         if let Some(cached) = prior.entries.get(&key).and_then(|m| m.get(text.as_str()))
             && fonts.restore_outlines(&cached.glyphs)
