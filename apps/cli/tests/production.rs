@@ -9,6 +9,28 @@ use print::compare;
 const CONTROL: &str = include_str!("../../../examples/kitchen-sync.notum");
 
 #[test]
+fn repeated_pngs_match_both_pdf_adapters_with_independent_captions() {
+    // A translucent red pixel and an opaque blue one.
+    let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP6z8DQwMDw/z8ADZADgPIJ8T0AAAAASUVORK5CYII=";
+    let pages = compare(&format!(
+        r#"See [the enlargement](#large).
+
+@figure("{png}", id: "small", width: 20%, alt: "Small") {{ First view. }}
+
+@figure("{png}", width: 35%, alt: "Medium") {{ Second view. }}
+
+@pagebreak
+
+@figure("{png}", id: "large", width: 60%, alt: "Large") {{ Third view. }}
+
+Return to [the original](#small)."#
+    ));
+    assert_eq!(pages.len(), 2);
+    assert_eq!(pages[0].matches(png).count(), 2);
+    assert_eq!(pages[1].matches(png).count(), 1);
+}
+
+#[test]
 fn control_is_identical_across_print_adapters_and_default_variants_match() {
     let pages = compare(CONTROL);
     assert_eq!(pages.len(), 24);

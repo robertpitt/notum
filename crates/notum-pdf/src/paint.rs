@@ -2,8 +2,12 @@
 use super::{Font, Result, number};
 use lopdf::{Dictionary, Document, ObjectId, Stream, dictionary};
 use notum_page::{Bounds, Drawing, Glyph, LinkRegion, Paint, fixed};
-use roxmltree::Node;
-use std::fmt::Write;
+use roxmltree::{Node, StringStorage};
+use std::{
+    borrow::{Borrow, Cow},
+    collections::{HashMap, hash_map::Entry},
+    fmt::Write,
+};
 use tiny_skia::Pixmap;
 
 #[derive(Clone, Copy)]
@@ -48,7 +52,20 @@ impl Position {
     }
 }
 
-pub(super) struct Painter<'a, 'f> {
+// Each export reads either typed pages or SVG. Both keys refer to the same
+// original PNG data within their own adapter. Exact equality handles collisions.
+#[derive(Hash, PartialEq, Eq)]
+enum ImageKey<'src> {
+    Png(&'src [u8]),
+    Uri(Cow<'src, str>),
+    // Vector fallback resolution depends on the placement's scale.
+    Vector(&'src str, u32, u32),
+}
+
+#[derive(Default)]
+pub(super) struct ImageCache<'src>(HashMap<ImageKey<'src>, ObjectId>);
+
+pub(super) struct Painter<'a, 'f, 'src> {
     pub doc: &'a mut Document,
     fonts: &'a mut [Font<'f>],
     h: f64,
@@ -56,12 +73,18 @@ pub(super) struct Painter<'a, 'f> {
     baseline: String,
     pub content: String,
     pub images: Dictionary,
+    image_cache: &'a mut ImageCache<'src>,
     pub links: Vec<(LinkRegion, ObjectId)>,
     pub owner: Option<ObjectId>,
 }
 
-impl<'a, 'f> Painter<'a, 'f> {
-    pub fn new(doc: &'a mut Document, fonts: &'a mut [Font<'f>], h: f64) -> Self {
+impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
+    pub fn new(
+        doc: &'a mut Document,
+        fonts: &'a mut [Font<'f>],
+        image_cache: &'a mut ImageCache<'src>,
+        h: f64,
+    ) -> Self {
         Self {
             doc,
             fonts,
@@ -70,12 +93,13 @@ impl<'a, 'f> Painter<'a, 'f> {
             baseline: String::new(),
             content: String::new(),
             images: Dictionary::new(),
+            image_cache,
             links: Vec::new(),
             owner: None,
         }
     }
 
-    fn image(&mut self, pixmap: &Pixmap, p: Position, w: f64, h: f64) -> Result<()> {
+    fn embed(doc: &mut Document, pixmap: &Pixmap) -> ObjectId {
         let (width, height) = (pixmap.width(), pixmap.height());
         let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
         let mut alpha = Vec::with_capacity(width as usize * height as usize);
@@ -89,9 +113,25 @@ impl<'a, 'f> Painter<'a, 'f> {
         if alpha.iter().any(|a| *a < 255) {
             let mut mask = info.clone();
             mask.set("ColorSpace", "DeviceGray");
-            info.set("SMask", self.doc.add_object(Stream::new(mask, alpha)));
+            info.set("SMask", doc.add_object(Stream::new(mask, alpha)));
         }
-        let object = self.doc.add_object(Stream::new(info, rgb));
+        doc.add_object(Stream::new(info, rgb))
+    }
+
+    fn image<T: Borrow<Pixmap>>(
+        &mut self,
+        key: ImageKey<'src>,
+        pixels: impl FnOnce() -> Result<T>,
+        p: Position,
+        w: f64,
+        h: f64,
+    ) -> Result<()> {
+        // The stream and its soft mask belong to the document. Keep page-local
+        // resource names, transforms and marked content in placement order.
+        let object = match self.image_cache.0.entry(key) {
+            Entry::Occupied(entry) => *entry.get(),
+            Entry::Vacant(entry) => *entry.insert(Self::embed(self.doc, pixels()?.borrow())),
+        };
         let name = format!("I{}", self.images.len());
         self.images.set(name.clone(), object);
         writeln!(
@@ -176,7 +216,7 @@ impl<'a, 'f> Painter<'a, 'f> {
         self.run(face, scale, glyphs, n.attribute("data-cluster"))
     }
 
-    fn vector(&mut self, data: &str, p: Position) -> Result<()> {
+    fn vector(&mut self, data: &'src str, p: Position) -> Result<()> {
         let tree = resvg::usvg::Tree::from_str(data, &Default::default())?;
         let w = f64::from(tree.size().width()) * p.sx;
         let h = f64::from(tree.size().height()) * p.sy;
@@ -198,13 +238,16 @@ impl<'a, 'f> Painter<'a, 'f> {
             if u64::from(width) * u64::from(height) > 16_000_000 {
                 return Err("PDF vector preview too large".into());
             }
-            let mut image = Pixmap::new(width, height).ok_or("invalid vector size")?;
-            let transform = tiny_skia::Transform::from_scale(
-                width as f32 / tree.size().width(),
-                height as f32 / tree.size().height(),
-            );
-            resvg::render(&tree, transform, &mut image.as_mut());
-            self.image(&image, p, w, h)?;
+            let render = || {
+                let mut image = Pixmap::new(width, height).ok_or("invalid vector size")?;
+                let transform = tiny_skia::Transform::from_scale(
+                    width as f32 / tree.size().width(),
+                    height as f32 / tree.size().height(),
+                );
+                resvg::render(&tree, transform, &mut image.as_mut());
+                Ok(image)
+            };
+            self.image(ImageKey::Vector(data, width, height), render, p, w, h)?;
         }
         Ok(())
     }
@@ -280,7 +323,7 @@ impl<'a, 'f> Painter<'a, 'f> {
         Ok(())
     }
 
-    pub fn draw(&mut self, ink: &Drawing, p: Position) -> Result<Option<Bounds>> {
+    pub fn draw(&mut self, ink: &'src Drawing, p: Position) -> Result<Option<Bounds>> {
         let mut area = None::<Bounds>;
         for op in &ink.0 {
             if let Some(b) = self.draw_op(op, p)? {
@@ -290,7 +333,7 @@ impl<'a, 'f> Painter<'a, 'f> {
         Ok(area)
     }
 
-    pub fn draw_op(&mut self, op: &Paint, p: Position) -> Result<Option<Bounds>> {
+    pub fn draw_op(&mut self, op: &'src Paint, p: Position) -> Result<Option<Bounds>> {
         match op {
             Paint::Rotate(degrees, child) => {
                 return self.rotate(p, *degrees, |this| this.draw(child, p));
@@ -375,7 +418,8 @@ impl<'a, 'f> Painter<'a, 'f> {
                 },
             )?,
             Paint::Png { image, bounds: b } => self.image(
-                image.pixels()?.as_ref(),
+                ImageKey::Png(image.bytes()),
+                || image.pixels(),
                 Position::at(p.x + b.x, p.y + b.y),
                 b.width,
                 b.height,
@@ -384,7 +428,7 @@ impl<'a, 'f> Painter<'a, 'f> {
         Ok(None)
     }
 
-    pub fn paint(&mut self, n: Node<'_, '_>, parent: Position) -> Result<Option<Bounds>> {
+    pub fn paint(&mut self, n: Node<'_, 'src>, parent: Position) -> Result<Option<Bounds>> {
         if n.has_tag_name("g")
             && let Some(angle) = n
                 .attribute("transform")
@@ -453,17 +497,23 @@ impl<'a, 'f> Painter<'a, 'f> {
         match n.tag_name().name() {
             "image" => {
                 let uri = n
-                    .attribute(("http://www.w3.org/1999/xlink", "href"))
-                    .or_else(|| n.attribute("href"))
+                    .attribute_node(("http://www.w3.org/1999/xlink", "href"))
+                    .or_else(|| n.attribute_node("href"))
                     .ok_or("missing PNG")?;
-                let pixmap = Self::png(uri)?;
+                // The XML tree is transient. Borrow from the page buffer,
+                // copying only attributes normalized by the XML parser.
+                let key = match uri.value_storage() {
+                    StringStorage::Borrowed(s) => Cow::Borrowed(*s),
+                    StringStorage::Owned(s) => Cow::Owned(s.to_string()),
+                };
                 let origin = Position {
                     x: p.x + number(n, "x")? * p.sx,
                     y: p.y + number(n, "y")? * p.sy,
                     ..p
                 };
                 self.image(
-                    &pixmap,
+                    ImageKey::Uri(key),
+                    || Self::png(uri.value()),
                     origin,
                     number(n, "width")? * p.sx,
                     number(n, "height")? * p.sy,
@@ -555,5 +605,48 @@ impl<'a, 'f> Painter<'a, 'f> {
             self.content.push_str("EMC\n");
         }
         Ok(area)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalized_image_key_outlives_the_xml_tree() -> Result<()> {
+        let png = Pixmap::new(1, 1).unwrap().encode_png()?;
+        let uri = format!("data:image/png;base64,{}", notum_base64::encode(&png));
+        let plain = format!(r#"<image href="{uri}" width="1" height="1"/>"#);
+        let escaped = plain.replace("data:", "data&#58;");
+        let mut doc = Document::with_version("1.7");
+        let mut cache = ImageCache::default();
+        let mut painter = Painter::new(&mut doc, &mut [], &mut cache, 100.);
+        for source in [&escaped, &plain] {
+            let xml = roxmltree::Document::parse(source)?;
+            painter.paint(xml.root_element(), Position::default())?;
+        }
+        assert_eq!(painter.images.get(b"I0")?, painter.images.get(b"I1")?);
+        Ok(())
+    }
+
+    #[test]
+    fn vector_raster_reuse_respects_pixel_size() -> Result<()> {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"><rect width="2" height="3" opacity=".5"/></svg>"#;
+        let mut doc = Document::with_version("1.7");
+        let mut cache = ImageCache::default();
+        let mut painter = Painter::new(&mut doc, &mut [], &mut cache, 100.);
+        painter.vector(svg, Position::default())?;
+        painter.vector(svg, Position::at(4., 5.))?;
+        painter.vector(
+            svg,
+            Position {
+                sx: 2.,
+                ..Position::default()
+            },
+        )?;
+        assert_eq!(painter.images.get(b"I0")?, painter.images.get(b"I1")?);
+        assert_ne!(painter.images.get(b"I0")?, painter.images.get(b"I2")?);
+        assert_eq!(painter.content.matches(" Do Q").count(), 3);
+        Ok(())
     }
 }

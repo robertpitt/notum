@@ -61,3 +61,49 @@ fn inline_formula_and_discretionary_break_have_local_replacement_text() {
     assert!(content.contains("/ActualText <FEFF00740069>"));
     assert!(content.contains("/ActualText <FEFF006C00650067>"));
 }
+
+#[test]
+fn repeated_images_share_rgb_and_mask_without_merging_different_opacities()
+-> Result<(), Box<dyn std::error::Error>> {
+    let image = |alpha| {
+        let mut pix = tiny_skia::Pixmap::new(1, 1).unwrap();
+        pix.fill(tiny_skia::Color::from_rgba8(255, 0, 0, alpha));
+        notum_base64::encode(&pix.encode_png().unwrap())
+    };
+    let (a, b) = (image(128), image(64));
+    let page = |src: &str| format!(r#"<svg width="100pt" height="100pt"><g>{src}</g></svg>"#);
+    let place = |data: &str, x, size| {
+        format!(
+            r#"<image x="{x}" width="{size}" height="{size}" href="data:image/png;base64,{data}"/>"#
+        )
+    };
+    let pages = [
+        page(&place(&a, 0, 8)),
+        page(&[place(&b, 0, 10), place(&a, 15, 20), place(&a, 40, 30)].concat()),
+    ];
+    let doc = Document::load_mem(&export(&pages, Path::new(FONTS))?)?;
+    // Resolve the actual draw instructions through each page's own resources.
+    let mut ids = Vec::new();
+    for id in doc.get_pages().into_values() {
+        let resources = doc.get_dict_in_dict(doc.get_dictionary(id)?, b"Resources")?;
+        let images = doc.get_dict_in_dict(resources, b"XObject")?;
+        for op in doc.get_and_decode_page_content(id)?.operations {
+            if op.operator == "Do" {
+                ids.push(images.get(op.operands[0].as_name()?)?.as_reference()?);
+            }
+        }
+    }
+    assert_eq!(ids.len(), 4);
+    assert_eq!(ids[2..], [ids[0], ids[0]]);
+    assert_ne!(ids[0], ids[1]);
+    for (&id, alpha) in ids.iter().zip([128, 64, 128, 128]) {
+        let rgb = doc.get_object(id)?.as_stream()?;
+        assert_eq!(rgb.get_plain_content()?, [255, 0, 0]);
+        let mask = rgb.dict.get(b"SMask")?.as_reference()?;
+        assert_eq!(
+            doc.get_object(mask)?.as_stream()?.get_plain_content()?,
+            [alpha]
+        );
+    }
+    Ok(())
+}

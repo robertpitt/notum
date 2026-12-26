@@ -216,7 +216,7 @@ impl Structure {
         Ok(id)
     }
     fn mark(
-        painter: &mut paint::Painter<'_, '_>,
+        painter: &mut paint::Painter<'_, '_, '_>,
         page: ObjectId,
         nodes: &mut Vec<Object>,
         key: ObjectId,
@@ -235,12 +235,12 @@ impl Structure {
         Ok(())
     }
 
-    fn table_row(
-        painter: &mut paint::Painter<'_, '_>,
+    fn table_row<'src>(
+        painter: &mut paint::Painter<'_, '_, 'src>,
         page: ObjectId,
         nodes: &mut Vec<Object>,
         key: ObjectId,
-        n: Node<'_, '_>,
+        n: Node<'_, 'src>,
     ) -> Result<()> {
         let row = Self::child(painter.doc, key, "TR")?;
         let g = n.first_element_child().ok_or("empty table row")?;
@@ -265,12 +265,12 @@ impl Structure {
         Ok(())
     }
 
-    fn placed(
+    fn placed<'src>(
         &mut self,
-        painter: &mut paint::Painter<'_, '_>,
+        painter: &mut paint::Painter<'_, '_, 'src>,
         page: ObjectId,
         nodes: &mut Vec<Object>,
-        fixed: &FixedPage,
+        fixed: &'src FixedPage,
     ) -> Result<()> {
         for line in &fixed.lines {
             let pos = paint::Position::at(line.bounds.x, line.bounds.y);
@@ -437,6 +437,7 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
         .iter()
         .map(|v| Font::new(v))
         .collect::<Result<Vec<_>>>()?;
+    let mut image_cache = paint::ImageCache::default();
     for (index, &page) in ids.iter().enumerate() {
         let xml;
         let (w, h) = match pages {
@@ -451,7 +452,7 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
                 (f[index].width, f[index].height)
             }
         };
-        let mut painter = paint::Painter::new(&mut doc, &mut fonts, h);
+        let mut painter = paint::Painter::new(&mut doc, &mut fonts, &mut image_cache, h);
         let mut nodes = Vec::new();
         if let Some(xml) = xml {
             let root = xml.root_element();
