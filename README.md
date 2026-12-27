@@ -14,6 +14,7 @@
   <a href="#features">Features</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#cli">CLI</a> ·
+  <a href="#export-a-latex-submission">LaTeX export</a> ·
   <a href="examples/">Example gallery</a> ·
   <a href="docs/language.notum">Language specification</a>
 </p>
@@ -137,13 +138,59 @@ Open `build/pdf/kitchen-sync.pdf` and use the links on page one to jump to a top
 | Check the document and page layout | `./notum check examples/kitchen-sync.notum` |
 | Preview page 12 as a PNG | `./notum preview examples/kitchen-sync.notum --page 12` |
 | Export a web page | `./notum html examples/kitchen-sync.notum` |
+| Export an editable LaTeX project | `./notum latex examples/kitchen-sync.notum --zip` |
 | Show command-line help | `./notum --help` |
 
-To export every format in one pass, run the following command. You’ll find the results in `build/kitchen-sync/`.
+To export the fixed pages and a web page in one pass, run the following command. You’ll find the results in `build/kitchen-sync/`.
 
 ```sh
 ./notum build examples/kitchen-sync.notum --format pdf,html,svg,png
 ```
+
+### Export a LaTeX submission
+
+If your course or conference requires LaTeX source, you can write in Notum and submit an editable project. Use a build from this checkout for LaTeX export. The v0.1.1 downloads predate this feature.
+
+In the desktop or web editor, choose **Export LaTeX project (.zip)** or the IEEE or ACM conference export. The ZIP contains `main.tex` and any figures, cited BibTeX entries and fallback fonts the paper needs. Equations, tables, citations and cross-references remain editable. For a self-contained article you can also choose **Export LaTeX source (.tex)**.
+
+Try the [sample paper](apps/cli/tests/fixtures/latex-journal.notum) from the repository root. These commands check the manuscript and write `build/ieee/latex-journal.zip` without installing TeX.
+
+~~~sh
+./notum check apps/cli/tests/fixtures/latex-journal.notum --target latex --template ieee
+./notum latex apps/cli/tests/fixtures/latex-journal.notum --template ieee --zip --out build/ieee
+~~~
+
+| Choose `--template` | Typical use | Bibliography |
+|---|---|---|
+| `article` (default) | Coursework and journal drafts | IEEE numeric or APA author–year |
+| `report` or `book` | Theses and other documents with chapters | IEEE numeric or APA author–year |
+| `ieee` | IEEE conference paper using `IEEEtran` | `IEEEtran` |
+| `acm` | ACM conference paper using `acmart` in `sigconf` mode | `ACM-Reference-Format` |
+
+Supply keywords and venue details on `@title` and use one `@author` per person. The sample paper also shows how to cite a source in a table note.
+
+```notum
+@title(keywords: "measurement, calibration") { Measuring a small sample }
+@author(affiliation: "Example University", city: "York", country: "UK",
+        email: "research@example.org", corresponding: true) { A. Researcher }
+@abstract { We repeat the measurement under two conditions. }
+# Results
+The difference was −0.4 ± 0.1 μm.
+```
+
+For both Notum’s PDF and editable source, run `./notum build paper.notum --format pdf,latex,latex-zip`. The files go in `build/paper/`. If your university provides a template, run `./notum latex thesis.notum --template report --body-only`. Copy the package requirements from `build/latex/thesis.tex` into the template’s preamble, keep any companion files alongside the project and insert `\input{thesis.tex}` in the document body.
+
+#### Check before submitting
+
+With a local TeX installation, add `--compile` to test the exported project in a temporary directory. Missing glyphs, unresolved citations or references and compiler errors fail the check. Overflow warnings point back to the manuscript when a source location is available.
+
+~~~sh
+./notum check paper.notum --target latex --template acm --compile --engine xelatex
+~~~
+
+- Choose `tectonic` (default, requires a populated cache), `pdflatex`, `xelatex` or `lualatex`. For Arabic or Chinese, keep the bundled fonts and licences with the source and use XeLaTeX, LuaLaTeX or Tectonic.
+- `@bibliography(style: apa)` uses `apacite` for APA 6 and falls back to `plainnat` with a warning if the package is unavailable. Conference templates use their own numeric styles.
+- Extract the ZIP into a separate folder and compile `main.tex`. The class controls pagination and float placement, so check page limits, wide tables and equations in the resulting PDF. For ACM, supply CCS concepts and replace the marked draft settings with the venue’s publication and rights information.
 
 ## A first manuscript
 

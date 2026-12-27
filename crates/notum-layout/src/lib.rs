@@ -502,32 +502,25 @@ fn footnote_rows(
     Ok(rows)
 }
 
-fn diagram(
+/// The graphic alone, before numbered captions and notes are added. Bounds
+/// select the graphic inside the row, excluding alignment and vertical padding.
+fn figure_content(
     fonts: &mut Fonts,
+    math: &[u8],
     b: &Block,
-    caption: Vec<Word<'_>>,
     resources: &Resources,
     cw: f64,
-    inline: &Inline,
-    page_height: f64,
-) -> Result<Row> {
-    let mut caption_rows = Vec::new();
-    for (kind, t) in [("caption", caption), ("note", plain(&b.note))] {
-        if !t.is_empty() {
-            for r in compose(fonts, &b.id, kind, t, cw, inline)? {
-                caption_rows.push((kind, r));
-            }
-        }
-    }
-    let space = page_height - 16. - caption_rows.iter().map(|(_, r)| r.h).sum::<f64>();
-    let (mut svg, height, mut ink) = if b.graph.is_some() || b.artwork.is_some() {
-        let d = illustration::diagram(fonts, inline.font, b, resources.graph(b), cw, space)?;
+    space: f64,
+    skip_svg: bool,
+) -> Result<(String, Bounds, Drawing)> {
+    if b.graph.is_some() || b.artwork.is_some() {
+        let d = illustration::diagram(fonts, math, b, resources.graph(b), cw, space)?;
         // Keep authored alternative text separate from the visible caption in cached pages.
         let svg = match &b.alt {
             Some(alt) => format!(r#"<g role="img" aria-label="{}">{}</g>"#, esc(alt), d.svg),
             None => d.svg,
         };
-        (svg, d.height, d.ink)
+        Ok((svg, d.bounds, d.ink))
     } else {
         use notum_assets::Artwork;
         let mut labels = vec![];
@@ -596,7 +589,7 @@ fn diagram(
                         },
                     });
                 }
-                if inline.skip_svg {
+                if skip_svg {
                     String::new()
                 } else {
                     format!(
@@ -627,9 +620,40 @@ fn diagram(
             aligned.put(x, 0., ink);
             ink = aligned;
         }
-        (svg, height, ink)
-    };
-    let mut y = height + 9.;
+        Ok((
+            svg,
+            Bounds {
+                x,
+                y: 5.,
+                width,
+                height,
+            },
+            ink,
+        ))
+    }
+}
+
+fn diagram(
+    fonts: &mut Fonts,
+    b: &Block,
+    caption: Vec<Word<'_>>,
+    resources: &Resources,
+    cw: f64,
+    inline: &Inline,
+    page_height: f64,
+) -> Result<Row> {
+    let mut caption_rows = Vec::new();
+    for (kind, t) in [("caption", caption), ("note", plain(&b.note))] {
+        if !t.is_empty() {
+            for r in compose(fonts, &b.id, kind, t, cw, inline)? {
+                caption_rows.push((kind, r));
+            }
+        }
+    }
+    let space = page_height - 16. - caption_rows.iter().map(|(_, r)| r.h).sum::<f64>();
+    let (mut svg, bounds, mut ink) =
+        figure_content(fonts, inline.font, b, resources, cw, space, inline.skip_svg)?;
+    let mut y = bounds.height + 9.;
     let mut links = vec![];
     let mut labels = vec![];
     for (kind, r) in caption_rows {

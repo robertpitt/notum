@@ -68,6 +68,7 @@ pub fn parse_markdown(source: &str) -> Result<ParsedPaper, ParseError> {
                 target,
                 label,
                 target_node,
+                ..
             } = &mut run.kind
             {
                 if let Some((node, id)) = doc.targets.get(target) {
@@ -459,6 +460,7 @@ impl<'a> Reader<'a> {
                         target: key.into(),
                         label: text,
                         target_node: NodeId::default(),
+                        custom: true,
                     }
                 } else {
                     InlineKind::Text(text)

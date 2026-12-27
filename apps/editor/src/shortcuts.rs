@@ -71,7 +71,7 @@ fn identifier(cmd: Cmd, label: &str) -> String {
         Link => "view.sync".into(),
         Palette(panel) => format!("palette.{panel:?}"),
         Format(format) => format!("preview.{format:?}"),
-        Export(ext) => format!("export.{ext}"),
+        Export(target) => format!("export.{}", target.suffix()),
         Problem(false) => "problem.next".into(),
         Problem(true) => "problem.previous".into(),
         Find(false) => "search.find".into(),

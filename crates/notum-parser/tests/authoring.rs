@@ -13,7 +13,7 @@ fn moving_a_subsection_rebinds_the_reference_to_the_current_node() {
         assert_eq!(mix.text, format!("1.{n} Mix"));
         assert_eq!(blocks[5].text, "2.1 Scores");
         assert!(matches!(&blocks[0].inlines[1].kind,
-            InlineKind::Reference { target, label, target_node }
+            InlineKind::Reference { target, label, target_node, custom: false }
                 if target=="mix" && *target_node==mix.node && label==&format!("Section\u{a0}1.{n}")));
     }
 }

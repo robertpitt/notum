@@ -1,0 +1,14 @@
+@title(keywords: "feedback, education") { Evaluation of classroom feedback }
+@author(affiliation: "Example University", city: "Leeds", country: "UK", email: "ana@example.org") { Ana Smith }
+@abstract { We compare two groups. }
+# Methods
+
+We measured the change in β and reported a 95% interval. The observed difference was −0.4 ± 0.1 μm.
+
+@table(id: groups, caption: "Study conditions") {
+    Group | Intervention | Number of participants
+    A | Individual feedback from the course instructor after each assessment | 35
+    B | Peer feedback provided in pairs during the final seminar of the term | 37
+}
+
+@code { result = compute_average_across_all_participants(experimental_condition, participant_id) }

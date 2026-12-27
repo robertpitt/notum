@@ -491,6 +491,23 @@ pub fn builtin_names() -> impl Iterator<Item = &'static str> {
         )
 }
 
+/// Single-character identifier and operator spellings, including aliases.
+/// Prefer the first spelling for each character when serialising a tree.
+pub fn symbol_names() -> impl Iterator<Item = (&'static str, char)> {
+    IDENTIFIERS
+        .iter()
+        .chain(OPERATORS)
+        .chain(LIMITS)
+        .filter_map(|&name| {
+            let ch = identifier(name).or_else(|| operator(name)).or_else(|| {
+                let mut chars = limits(name)?.chars();
+                let first = chars.next()?;
+                chars.next().is_none().then_some(first)
+            })?;
+            Some((name, ch))
+        })
+}
+
 /// Greek upright letters retain their plain Unicode value in MathML.
 pub(super) fn upright(name: &str) -> Option<char> {
     let base = name.strip_prefix("up")?;

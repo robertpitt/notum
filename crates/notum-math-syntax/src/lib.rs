@@ -9,7 +9,7 @@ mod diagram;
 mod dimensions;
 mod notation;
 mod symbols;
-pub use symbols::{builtin_names, is_builtin};
+pub use symbols::{builtin_names, is_builtin, symbol_names};
 
 use std::fmt::Write;
 use std::ops::Range;

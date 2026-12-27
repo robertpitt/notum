@@ -1,6 +1,9 @@
 //! Human and JSON views of the same analysis. Output commands retain their
 //! existing fail-fast handling and never pay for an extra analysis pass.
-use crate::{ParseError, Result, USAGE};
+use crate::{
+    ParseError, Result, USAGE,
+    latex_check::{Engine, Summary},
+};
 use notum_analysis::{Analysis, inspect};
 use notum_diagnostics::{Diagnostic, Encoding, FileId, Severity, SourceMap, Span};
 use notum_document::{Project, SourceKind};
@@ -19,27 +22,57 @@ const ROOT: FileId = FileId(0);
 pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> {
     let mut input = None;
     let mut json = false;
-    for arg in args {
+    let mut latex = false;
+    let mut template = None;
+    let mut compile = false;
+    let mut engine = None;
+    let mut args = args;
+    while let Some(arg) = args.next() {
         if arg == "--json" && !json {
             json = true;
+        } else if cmd == "check" && arg == "--target" && !latex {
+            if !args.next().is_some_and(|v| v == "latex") {
+                return Err("expected --target latex".into());
+            }
+            latex = true;
+        } else if cmd == "check" && arg == "--template" && template.is_none() {
+            template = Some(crate::latex_template(args.next())?);
+        } else if cmd == "check" && arg == "--compile" && !compile {
+            compile = true;
+        } else if cmd == "check" && arg == "--engine" && engine.is_none() {
+            let name = args.next().ok_or(USAGE)?;
+            engine = Some(Engine::parse(name.to_str().ok_or(USAGE)?)?);
         } else if !arg.as_encoded_bytes().starts_with(b"--") && input.is_none() {
             input = Some(PathBuf::from(arg));
         } else {
             return Err(USAGE.into());
         }
     }
+    if !latex && template.is_some() {
+        return Err("--template requires --target latex".into());
+    }
+    if compile && !latex {
+        return Err("--compile requires --target latex".into());
+    }
+    if engine.is_some() && !compile {
+        return Err("--engine requires --compile".into());
+    }
+    if compile && engine.is_none() {
+        engine = Some(Engine::parse("tectonic")?);
+    }
+    let latex = latex.then(|| (template.unwrap_or_default(), engine));
     let input = input.ok_or(USAGE)?;
     let base = input.parent().unwrap_or(Path::new("."));
     let kind = SourceKind::for_path(&input).unwrap_or_default();
-    let (analysis, pages) = match notum_assets::source(&input) {
+    let (analysis, pages, summary) = match notum_assets::source(&input) {
         Err(e) => {
             let mut a = Analysis::default();
             a.diagnostics
                 .push(Diagnostic::error("F0601", ROOT, 0..0, e.to_string()));
-            (a, None)
+            (a, None, None)
         }
-        Ok(src) if cmd == "check" => check(src, base, kind),
-        Ok(src) => (inspect(&src, base, kind, cmd == "lint"), None),
+        Ok(src) if cmd == "check" => check(src, base, kind, latex),
+        Ok(src) => (inspect(&src, base, kind, cmd == "lint"), None, None),
     };
     let view = View {
         input: &input,
@@ -51,13 +84,25 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
         .any(|d| d.severity == Severity::Error);
     if json {
         let diagnostics: Vec<_> = analysis.diagnostics.iter().map(|d| view.json(d)).collect();
-        let result = json!({"command":cmd, "input":input.to_string_lossy(), "ok":ok, "pages":pages, "diagnostics":diagnostics});
+        let mut result = json!({"command":cmd, "input":input.to_string_lossy(), "ok":ok, "pages":pages, "diagnostics":diagnostics});
+        if let Some(engine) = engine {
+            result["engine"] = json!(engine.name());
+        }
+        if let Some(stats) = summary {
+            result["latex"] = json!(stats);
+        }
         println!("{result}");
     } else {
         for d in &analysis.diagnostics {
             view.print(d);
         }
         if ok {
+            if let Some(stats) = summary {
+                println!(
+                    "LaTeX checked {} reference targets, {} cited works and {} figure files",
+                    stats.reference_targets, stats.cited_works, stats.figure_files
+                );
+            }
             match pages {
                 Some(n) => println!(
                     "{} passed ({n} page{})",
@@ -77,22 +122,63 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
 
 // Keep the compiler authoritative for check, including its resource limits
 // and warnings. Only pay for recovery and suggestion generation after errors.
-fn check(src: String, base: &Path, kind: SourceKind) -> (Analysis, Option<usize>) {
+fn check(
+    src: String,
+    base: &Path,
+    kind: SourceKind,
+    latex: Option<(notum_latex::Template, Option<Engine>)>,
+) -> (Analysis, Option<usize>, Option<Summary>) {
     let compiled = Project::parse_as(&src, base, kind).and_then(|(_, parsed)| {
-        Prepared::new(parsed.paper, base)?.typeset(&font_dir(), Output::Check)
+        let prepared = Prepared::new(parsed.paper, base)?;
+        if let Some((template, engine)) = latex {
+            let project = notum_latex::export_prepared(
+                &prepared,
+                notum_latex::Options {
+                    template,
+                    ..Default::default()
+                },
+            )?;
+            let mut validation = Default::default();
+            if let Some(engine) = engine {
+                validation =
+                    engine
+                        .check(&project)
+                        .unwrap_or_else(|error| crate::latex_check::Report {
+                            issues: vec![(true, error.to_string())],
+                            ..Default::default()
+                        });
+            }
+            Ok((
+                validation.pages,
+                project.warnings,
+                validation.issues,
+                validation.summary,
+            ))
+        } else {
+            let (_, report) = prepared.typeset(&font_dir(), Output::Check)?;
+            Ok((Some(report.page_count), report.warnings, vec![], None))
+        }
     });
     match compiled {
-        Ok((_, report)) => {
+        Ok((pages, warnings, issues, summary)) => {
             let mut a = Analysis::default();
-            if !report.warnings.is_empty() {
+            if !warnings.is_empty() || !issues.is_empty() {
                 a.files.add("main.notum", src);
-                for warning in report.warnings {
+                for warning in warnings {
                     let mut d = compiler_message(&a.files, "F0802", &warning);
                     d.severity = Severity::Warning;
                     a.diagnostics.push(d);
                 }
+                for (error, message) in issues {
+                    let mut d =
+                        compiler_message(&a.files, if error { "F0803" } else { "F0804" }, &message);
+                    if !error {
+                        d.severity = Severity::Warning;
+                    }
+                    a.diagnostics.push(d);
+                }
             }
-            (a, Some(report.page_count))
+            (a, pages, summary)
         }
         Err(e) => {
             let mut a = inspect(&src, base, kind, false);
@@ -121,7 +207,7 @@ fn check(src: String, base: &Path, kind: SourceKind) -> (Analysis, Option<usize>
                 a.diagnostics
                     .push(compiler_message(&a.files, "F0801", &e.to_string()));
             }
-            (a, None)
+            (a, None, None)
         }
     }
 }

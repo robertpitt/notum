@@ -22,7 +22,7 @@ fn nested_heading_counters_reset_when_a_parent_changes() {
         assert_eq!(blocks[index].text, text);
     }
     assert!(matches!(&blocks[0].inlines[1].kind,
-        InlineKind::Reference { target, label, target_node }
+        InlineKind::Reference { target, label, target_node, custom: false }
             if target=="sampling" && *target_node == blocks[4].node && label=="Section\u{a0}1.1.2"));
 }
 

@@ -34,7 +34,7 @@ pub(super) enum Cmd {
     Link,
     Palette(Panel),
     Format(preview::Format),
-    Export(&'static str),
+    Export(files::ExportTarget),
     Problem(bool),
     Find(bool),
     Match(bool),
@@ -163,11 +163,26 @@ const INSERT: &[(&str, Cmd)] = &[
     ("Bold", Emphasis("**")),
     ("Italic", Emphasis("*")),
 ];
+use files::ExportTarget::{File, Project};
+use notum_latex::Template;
 const EXPORT: &[(&str, Cmd)] = &[
-    ("Export PDF…", Export("pdf")),
-    ("Export HTML…", Export("html")),
-    ("Export current SVG page…", Export("svg")),
-    ("Export current PNG page…", Export("png")),
+    ("Export PDF…", Export(File("pdf"))),
+    ("Export HTML…", Export(File("html"))),
+    (
+        "Export LaTeX project (.zip)…",
+        Export(Project(Template::Article)),
+    ),
+    (
+        "Export IEEE conference LaTeX (.zip)…",
+        Export(Project(Template::Ieee)),
+    ),
+    (
+        "Export ACM conference LaTeX (.zip)…",
+        Export(Project(Template::Acm)),
+    ),
+    ("Export LaTeX source (.tex)…", Export(File("tex"))),
+    ("Export current SVG page…", Export(File("svg"))),
+    ("Export current PNG page…", Export(File("png"))),
 ];
 
 fn insertions() -> impl Iterator<Item = (&'static str, Cmd)> {
@@ -456,7 +471,7 @@ impl Workspace {
                 self.preview
                     .update(cx, |view, cx| view.choose_format(f, cx));
             }
-            Export(ext) => self.export(ext, cx),
+            Export(target) => self.export(target, cx),
             Problem(back) => self.problem(back, window, cx),
             Find(replace) => self
                 .editor

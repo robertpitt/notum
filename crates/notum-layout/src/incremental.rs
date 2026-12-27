@@ -58,7 +58,7 @@ impl Key {
         // Resolved colours, indent, heading spacing and table backgrounds
         // live in fragment SVG and bounds, including repeated table heads.
         // Mixed list markers, compound emphasis and formatted cells are
-        // already in line.svg. Link labels and destinations are keyed above.
+        // already in line.svg, including inline notes in table captions. Link labels and destinations are keyed above.
         // Outline page numbers are resolved before this check. Their leaders
         // are in line.svg and their linked digits in the fragment text.
         // Drawing paths, meshes, circuit connections, label transforms, ink and

@@ -24,6 +24,7 @@ notum-page = { path = "crates/notum-page" }
 web-time = "1"
 notum-pdf = { path = "crates/notum-pdf", default-features = false }
 notum-svg-write = { path = "crates/notum-svg-write" }
+notum-latex = { path = "crates/notum-latex" }
 notum-html = { path = "crates/notum-html" }
 notum-citations = { path = "crates/notum-citations" }
 notum-fonts = { path = "crates/notum-fonts" }

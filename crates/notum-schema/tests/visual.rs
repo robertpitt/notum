@@ -29,7 +29,7 @@ fn theme_names_and_roles_share_target_schemas() {
             );
         }
     }
-    for key in ["id", "caption", "source", "label", "data", "alt"] {
+    for key in ["id", "caption", "note", "source", "label", "data", "alt"] {
         assert!(visual_field(key).is_none());
     }
     for (role, key, good, bad) in [
@@ -73,5 +73,27 @@ fn theme_dependent_options_do_not_advertise_legacy_values_as_fixed_defaults() {
     ] {
         let option = lookup(context, name).unwrap().option(key).unwrap();
         assert!(option.default.is_none(), "{name}.{key}");
+    }
+}
+
+#[test]
+fn submission_fields_are_validated_and_excluded_from_theme_defaults() {
+    for (name, field, good, bad) in [
+        (
+            "author",
+            "orcid",
+            r#""0000-0002-1694-233X""#,
+            r#""0000-0002-1694-2331""#,
+        ),
+        ("author", "email", r#""first+last@example.org""#, r#""a@""#),
+        ("author", "corresponding", "true", "yes"),
+        ("title", "doi", r#""10.1234/alpha""#, r#""10.1234/""#),
+        ("title", "conference", r#""Science""#, r#""  ""#),
+    ] {
+        let option = command(name).unwrap().option(field).unwrap();
+        option.validate(good).unwrap();
+        assert!(option.validate(bad).is_err());
+        assert!(!option.is_theme_property());
+        assert!(visual_field(field).is_none());
     }
 }

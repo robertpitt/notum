@@ -164,7 +164,7 @@ impl Workspace {
         Task::ready(false)
     }
 
-    pub(super) fn export(&mut self, ext: &'static str, cx: &mut Context<Self>) {
+    pub(super) fn export(&mut self, target: files::ExportTarget, cx: &mut Context<Self>) {
         if self.mapped_revision != Some(self.revision) || self.pages.is_empty() {
             self.error = Some("Wait for a valid preview before exporting".into());
         } else {
@@ -173,13 +173,14 @@ impl Workspace {
                 .read(cx)
                 .current_page()
                 .min(self.pages.len() - 1);
-            let name = Path::new(&self.name()).with_extension(ext);
-            let output = files::export_bytes(ext, &self.pages, index, || {
+            let ext = target.extension();
+            let name = Path::new(&self.name()).with_extension(target.suffix());
+            let output = files::export_bytes(target, &self.pages, index, Path::new("."), || {
                 let revision = self
                     .revisions
                     .snapshot(self.editor.read(cx).text(), self.revisions.kind());
                 let (_, parsed) = revision.resolve(Path::new("."))?;
-                notum_html::export(&parsed, Path::new("."))
+                Ok(parsed)
             })
             .map_err(|e| e.to_string());
             match output

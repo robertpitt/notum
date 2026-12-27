@@ -10,10 +10,10 @@
 /// The project loader resolves this directive at a block boundary.
 pub const INCLUDE_DIRECTIVE: &str = "@include requires a project root";
 pub use notum_model::{
-    Bleed, Block, CellRun, CitationKey, Cite, CodeStyle, ColumnRegion, ColumnWidth, Container,
-    Float, Inline, InlineFormat, InlineKind, ListItem, NodeId, PageChange, PageGeometry, Paper,
-    ParsedPaper, Rgb, RunningText, Sources, Table, TableCell, TableRules, TextAlign, TextFace,
-    valid_https,
+    Author, Bleed, Block, CellRun, CitationKey, Cite, CodeStyle, ColumnRegion, ColumnWidth,
+    Container, Float, Inline, InlineFormat, InlineKind, ListItem, NodeId, PageChange, PageGeometry,
+    Paper, ParsedPaper, Publication, Rgb, RunningText, Sources, Table, TableCell, TableRules,
+    TextAlign, TextFace, valid_https,
 };
 use notum_schema::DEFAULT_PAPER;
 use std::{
@@ -465,6 +465,7 @@ enum BlockContext {
 mod book;
 mod graph;
 mod inline;
+mod metadata;
 mod paper;
 use notum_model::Dataset;
 
@@ -1096,6 +1097,21 @@ impl<'a> Parser<'a> {
                 if !content.caption.is_empty() {
                     b.text = format!("Table {n}. {}", content.caption);
                 }
+                if let Some(note) = args.quoted("note")? {
+                    if content.caption.trim().is_empty()
+                        || note.trim().is_empty()
+                        || note.contains(['\n', '\r'])
+                    {
+                        return Err(
+                            "a table note requires a caption and a nonempty single-line note"
+                                .into(),
+                        );
+                    }
+                    // The caption stays literal. The separate note can carry
+                    // references with byte spans in the authored revision.
+                    b.text.push(' ');
+                    prose = note.trim();
+                }
                 b.table = Some(content);
                 format!("Table {n}")
             }
@@ -1377,6 +1393,11 @@ impl<'a> Parser<'a> {
             }
             "title" | "author" | "abstract" => {
                 typography(&mut b, &mut args)?;
+                if name == "author" {
+                    b.author = args.author()?;
+                } else if name == "title" {
+                    self.paper.publication = args.publication()?;
+                }
                 prose = self.body()?;
             }
             "chapter" | "appendix" | "section" | "subsection" | "subsubsection" => {
@@ -1542,6 +1563,7 @@ pub use markdown_input::parse_markdown;
 
 fn default_paper() -> Paper {
     Paper {
+        publication: Publication::default(),
         column_regions: vec![],
         width_mm: DEFAULT_PAPER.width_mm,
         height_mm: DEFAULT_PAPER.height_mm,

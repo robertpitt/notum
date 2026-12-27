@@ -21,6 +21,7 @@ notum-ide.workspace = true
 anyhow = "1"
 lsp-types = "0.97"
 notum-pdf = { workspace = true, features = ["raster-images"] }
+notum-latex.workspace = true
 notum-html.workspace = true
 notum-fonts.workspace = true
 unicode-segmentation = "1"

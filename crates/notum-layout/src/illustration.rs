@@ -74,7 +74,7 @@ fn typeset(
 
 pub(super) struct Diagram {
     pub svg: String,
-    pub height: f64,
+    pub bounds: Bounds,
     pub ink: Drawing,
     circuit: Option<notum_draw::Connectivity>,
 }
@@ -263,7 +263,21 @@ pub(super) fn diagram(
     }
     Ok(Diagram {
         svg,
-        height: graphic.height * scale,
+        bounds: if b.bleed.is_some() {
+            Bounds {
+                x: 0.,
+                y: 0.,
+                width: cw,
+                height: space,
+            }
+        } else {
+            Bounds {
+                x: x0,
+                y: y0,
+                width: graphic.width * scale,
+                height: graphic.height * scale,
+            }
+        },
         ink,
         circuit,
     })
@@ -315,6 +329,19 @@ fn circuit_table(out: &mut String, circuit: &notum_draw::Connectivity, b: &Block
     Ok(())
 }
 
+fn figure_measure(b: &Block, sheet: notum_parser::PageGeometry) -> (f64, f64) {
+    match b.bleed {
+        Some(mode) => (
+            sheet.width_mm * MM * if mode == Bleed::Spread { 2. } else { 1. },
+            sheet.height_mm * MM,
+        ),
+        None => (
+            (sheet.width_mm - 2. * sheet.margin_x_mm) * MM,
+            f64::INFINITY,
+        ),
+    }
+}
+
 /// Load embedded faces once per article, even for many diagrams.
 pub struct FigureFonts {
     data: Vec<Cow<'static, [u8]>>,
@@ -330,6 +357,49 @@ impl FigureFonts {
             math: notum_fonts::family_math(&faces, math)?,
         })
     }
+
+    /// Compose one prepared illustration for a separate print asset. Keep the
+    /// caption and its links in the enclosing document. Full-page drawings use
+    /// the same sheet crop as the HTML article.
+    pub fn standalone(
+        &self,
+        b: &Block,
+        resources: &Resources,
+        paper: &Paper,
+        sheet: notum_parser::PageGeometry,
+    ) -> Result<FixedPage> {
+        let set = FontSet::from_bytes(&self.data)?;
+        let mut fonts = set.cached_session(None, &paper.features)?;
+        fonts.set_language(paper.language.as_deref())?;
+        fonts.record_drawing();
+        let (measure, space) = figure_measure(b, sheet);
+        let (_, bounds, graphic) =
+            figure_content(&mut fonts, &self.math, b, resources, measure, space, true)?;
+        let mut ink = Drawing::default();
+        ink.put(-bounds.x, -bounds.y, graphic);
+        Ok(FixedPage {
+            font: paper.font.clone(),
+            math_font: paper.math_font.clone(),
+            width: bounds.width,
+            height: bounds.height,
+            language: paper.language.clone().unwrap_or_else(|| "en".into()),
+            lines: vec![Placed {
+                id: Some(b.id.clone()),
+                role: "figure".into(),
+                language: b.language.clone(),
+                label: b.alt.as_ref().unwrap_or(&b.text).clone(),
+                anchor: false,
+                bounds: Bounds {
+                    x: 0.,
+                    y: 0.,
+                    ..bounds
+                },
+                source: Some(b.span.clone()),
+                ink,
+            }],
+        })
+    }
+
     /// Reflowable articles include a standalone vector view and a relationship list.
     pub fn html_prepared(
         &self,
@@ -354,16 +424,7 @@ impl FigureFonts {
         let set = FontSet::from_bytes(&self.data)?;
         let mut fonts = set.cached_session(None, &paper.features)?;
         fonts.set_language(paper.language.as_deref())?;
-        let (width, space) = match b.bleed {
-            Some(mode) => (
-                sheet.width_mm * MM * if mode == Bleed::Spread { 2. } else { 1. },
-                sheet.height_mm * MM,
-            ),
-            None => (
-                (sheet.width_mm - 2. * sheet.margin_x_mm) * MM,
-                f64::INFINITY,
-            ),
-        };
+        let (width, space) = figure_measure(b, sheet);
         let d = diagram(&mut fonts, &self.math, b, graph, width, space)?;
         let prefix = format!("graph!{}-", b.node.0);
         let mut out = format!(
@@ -372,7 +433,7 @@ impl FigureFonts {
             if b.bleed.is_some() {
                 space
             } else {
-                d.height + 10.
+                d.bounds.height + 10.
             }
         );
         for ((face, id), path) in fonts.paths() {

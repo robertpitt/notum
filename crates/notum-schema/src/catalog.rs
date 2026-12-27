@@ -470,6 +470,16 @@ pub(super) const BLOCKS: &[Cmd] = &[
         Inline,
         "Set the manuscript title",
         " { ${1:Title} }",
+        arg(
+            "keywords",
+            String,
+            "Comma-separated terms describing the paper"
+        ),
+        arg("conference", String, "Conference name"),
+        arg("date", String, "Conference or publication date"),
+        arg("location", String, "Conference location"),
+        arg("doi", String, "DOI of this paper"),
+        arg("isbn", String, "ISBN of the proceedings"),
         NAMED_STYLE,
         SIZE,
         LEADING,
@@ -483,6 +493,13 @@ pub(super) const BLOCKS: &[Cmd] = &[
         Inline,
         "Add an author byline",
         " { ${1:Author} }",
+        arg("affiliation", String, "Author's institution"),
+        arg("department", String, "Department or organisational unit"),
+        arg("city", String, "Affiliation city"),
+        arg("country", String, "Affiliation country"),
+        arg("email", String, "Author's email address"),
+        arg("orcid", String, "ORCID iD with hyphens"),
+        arg("corresponding", SWITCH, "Mark as a corresponding author").default("off"),
         NAMED_STYLE,
         SIZE,
         LEADING,
@@ -746,6 +763,11 @@ pub(super) const BLOCKS: &[Cmd] = &[
         ID,
         SPAN,
         arg("caption", String, "Table caption"),
+        arg(
+            "note",
+            String,
+            "Inline note for a captioned table, including citations"
+        ),
         DATA,
         arg(
             "align",

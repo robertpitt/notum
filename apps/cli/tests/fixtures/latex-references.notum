@@ -1,0 +1,23 @@
+@title { Reference integrity }
+@author { Example }
+@abstract { We follow results through the proof and appendix. }
+@chapter(id: first) { Measurements }
+@section(id: method) { Method }
+See @ref(first), @ref(method), @ref(pair), @ref(left), @ref(right), @ref(tab), @ref(th), @ref(lem), @ref(proof), @ref(prob), @ref(bound), @ref(notes) and @ref(method, text: "1").
+
+@panel(id: pair, caption: "Study groups") {
+ @box(id: left, caption: "First") { First cohort }
+ @box(id: right, caption: "Second") { Second cohort }
+}
+
+@table(id: tab, caption: "Values") {
+ Run | Time
+ 1 | 10
+}
+@theorem(id: th) { The first theorem. }
+@theorem(name: "Lemma", id: lem, tag: "L") { Auxiliary statement. }
+@proof(id: proof) { The proof. }
+@equation(id: prob, tag: "P") { \Pr(A) \geq 0 }
+@equation(id: bound) { \Pr(A) \leq 1 }
+@appendix(id: notes) { Sources }
+Check @ref(tab), @ref(lem) and @ref(left).

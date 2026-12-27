@@ -1,5 +1,6 @@
 mod benchmark;
 mod diagnostics;
+mod latex_check;
 mod publish;
 use notum_svg::{Output, Prepared, Raster, Result, font_dir, language::ParseError};
 use sha2::{Digest, Sha256};
@@ -10,17 +11,20 @@ use std::{
 };
 
 const USAGE: &str = "notum editor [INPUT.notum | INPUT.md | --smoke-test | --headless-smoke-test]
-notum check INPUT.notum [--json]     (compile and check page layout)
+notum check INPUT.notum [--json] [--target latex [--template NAME] [--compile [--engine NAME]]]
+  Offline LaTeX engines: tectonic (default), pdflatex, xelatex, lualatex
 notum validate INPUT.notum [--json]  (check project language without layout)
 notum lint INPUT.notum [--json]      (validate and suggest improvements)
 notum import-math INPUT.tex [--fragments] [--only NAME,NAME]  (print a reviewable @math block)
 notum preview INPUT.notum [--page N] [--out DIR]
-notum build INPUT.notum [--format pdf,html,png,svg] [--out DIR] [--replace] (default PDF)
+notum build INPUT.notum [--format pdf,html,png,svg,latex,latex-zip] [--out DIR] [--replace] (default PDF)
 notum png INPUT.notum [--out DIR] [--replace]
 notum svg INPUT.notum [--out DIR] [--replace]
 notum export INPUT.notum [--out DIR] [--replace]
 notum pdf INPUT.notum [--out DIR]
 notum html INPUT.notum [--out DIR]
+notum latex INPUT.notum [--zip] [--out DIR] [--replace]
+  LaTeX options for latex and build: [--template article|report|book|ieee|acm] [--body-only]
 notum bench INPUT.notum [--runs N]
 notum fonts
 notum --version
@@ -138,6 +142,21 @@ fn run() -> Result<process::ExitCode> {
     Ok(process::ExitCode::SUCCESS)
 }
 
+fn latex_template(name: Option<std::ffi::OsString>) -> Result<notum_latex::Template> {
+    use notum_latex::Template;
+    let name = name.ok_or(USAGE)?;
+    [
+        Template::Article,
+        Template::Report,
+        Template::Book,
+        Template::Ieee,
+        Template::Acm,
+    ]
+    .into_iter()
+    .find(|template| name.eq_ignore_ascii_case(template.name()))
+    .ok_or_else(|| "expected LaTeX template article, report, book, ieee or acm".into())
+}
+
 fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
     match cmd {
         "--help" | "-h" => {
@@ -189,7 +208,7 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
             }
         }
         "fonts" if args.next().is_none() => return describe_fonts(),
-        "preview" | "export" | "build" | "bench" | "pdf" | "html" | "png" | "svg" => {}
+        "preview" | "export" | "build" | "bench" | "pdf" | "html" | "png" | "svg" | "latex" => {}
         _ => return Err(USAGE.into()),
     }
     let input = PathBuf::from(args.next().ok_or(USAGE)?);
@@ -201,24 +220,37 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
     let mut formats = std::collections::BTreeSet::new();
     let mut out = Path::new("build").join(if cmd == "build" { stem } else { cmd });
     let (mut page, mut runs, mut replace) = (1, 11, false);
+    let mut template = None;
+    let mut body_only = false;
     while let Some(flag) = args.next() {
         match (cmd, flag.to_str()) {
-            ("build" | "png" | "svg" | "export", Some("--replace")) => replace = true,
+            ("latex", Some("--zip")) => {
+                formats.insert("latex-zip".to_owned());
+            }
+            ("latex" | "build", Some("--template")) if template.is_none() => {
+                template = Some(latex_template(args.next())?);
+            }
+            ("latex" | "build", Some("--body-only")) => body_only = true,
+            ("build" | "png" | "svg" | "export" | "latex", Some("--replace")) => replace = true,
             ("build", Some("--format")) => {
                 let list = args.next().ok_or(USAGE)?;
                 for format in list.to_str().ok_or(USAGE)?.split(',').map(str::trim) {
-                    if !matches!(format, "pdf" | "html" | "png" | "svg") {
+                    if !matches!(
+                        format,
+                        "pdf" | "html" | "png" | "svg" | "latex" | "latex-zip"
+                    ) {
                         return Err(format!(
-                            "unknown output format '{format}', expected pdf, html, png or svg"
+                            "unknown output format '{format}', expected pdf, html, png, svg, latex or latex-zip"
                         )
                         .into());
                     }
                     formats.insert(format.to_owned());
                 }
             }
-            ("preview" | "build" | "export" | "html" | "pdf" | "png" | "svg", Some("--out")) => {
-                out = args.next().ok_or(USAGE)?.into()
-            }
+            (
+                "preview" | "build" | "export" | "html" | "pdf" | "png" | "svg" | "latex",
+                Some("--out"),
+            ) => out = args.next().ok_or(USAGE)?.into(),
             ("preview", Some("--page")) => {
                 page = args.next().ok_or(USAGE)?.to_str().ok_or(USAGE)?.parse()?
             }
@@ -242,6 +274,11 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
             .to_owned(),
         );
     }
+    let tex = formats.contains("latex");
+    let zip = formats.contains("latex-zip");
+    if !tex && !zip && (template.is_some() || body_only) {
+        return Err("--template and --body-only require latex or latex-zip output".into());
+    }
     let src = notum_assets::source(&input).map_err(compile_err)?;
     let base = input.parent().unwrap_or(Path::new("."));
     let (_, parsed) = notum_document::Project::parse_as(
@@ -256,20 +293,51 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
         .then(|| notum_html::export_prepared(&prepared))
         .transpose()
         .map_err(compile_err)?;
-    // HTML skips fixed-page layout. Explicit families are embedded by the HTML writer.
-    if let Some(article) = &html
-        && formats.len() == 1
+    if cmd == "html"
+        && let Some(article) = &html
     {
-        let name = format!("{stem}.html");
-        return if cmd == "html" {
-            publish::file(&out, &name, article.as_bytes())
-        } else {
-            publish::generation(&out, replace, |files| files.add(&name, article.as_bytes()))
-        };
+        return publish::file(&out, &format!("{stem}.html"), article.as_bytes());
     }
+    let latex = (tex || zip)
+        .then(|| {
+            notum_latex::export_prepared(
+                &prepared,
+                notum_latex::Options {
+                    template: template.unwrap_or_default(),
+                    body_only,
+                },
+            )
+        })
+        .transpose()
+        .map_err(compile_err)?;
+    if let Some(project) = &latex {
+        for warning in &project.warnings {
+            eprintln!("warning: {warning}");
+        }
+    }
+    let logical = |files: &mut publish::Files<'_>| -> Result<()> {
+        if let Some(article) = &html {
+            files.add(&format!("{stem}.html"), article.as_bytes())?;
+        }
+        if let Some(project) = &latex {
+            if tex {
+                files.add(&format!("{stem}.tex"), project.source.as_bytes())?;
+                for (name, bytes) in &project.files {
+                    files.add(name, bytes)?;
+                }
+            }
+            if zip {
+                files.add(&format!("{stem}.zip"), &project.zip()?)?;
+            }
+        }
+        Ok(())
+    };
     let png = formats.contains("png");
     let pdf = formats.contains("pdf");
     let svg = formats.contains("svg");
+    if !png && !pdf && !svg && cmd != "preview" {
+        return publish::generation(&out, replace, logical);
+    }
     let target = match (pdf || png, svg) {
         (true, false) => Output::Print,
         (true, true) => Output::SvgAndPrint,
@@ -293,9 +361,7 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
             &notum_pdf::export_placed(&report.pages, &faces).map_err(compile_err)?,
         )?,
         _ => publish::generation(&out, replace, |files| {
-            if let Some(article) = html {
-                files.add(&format!("{stem}.html"), article.as_bytes())?;
-            }
+            logical(files)?;
             if pdf {
                 files.add(
                     &format!("{stem}.pdf"),

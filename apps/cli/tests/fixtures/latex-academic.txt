@@ -1,0 +1,125 @@
+@title { Thermal expansion }
+# Measurements
+We recorded 21 °C ± 0.2 °C. The change in length was 7.2 μm and the area was 4 cm².
+@equation { \Delta L = \alpha L_0 \Delta T }
+
+// ---
+@title { Marking reliability }
+# Agreement
+Reviewers agreed on 24 of 30 reports. The two estimates differ by 5%.
+@table(id: agreement, caption: "Ratings", note: "Each column reports a different reviewer.") {
+    Score | Reviewer A | Reviewer B
+    High | 14 | 16
+    Low | 16 | 14
+}
+The values in @ref(agreement) are counts.
+
+// ---
+@title { Signal processing }
+# Sampling
+See @ref(alias).
+@theorem(name: "Proposition", id: alias, title: "Periodicity") { The samples repeat after $n$ steps. }
+@proof { Substitute $t+n$ into the sequence. }
+
+// ---
+@title { Field interviews }
+# Sources
+The interviews were recorded in May@footnote{Anonymised after transcription.} and coded twice.
+# Method
+The first reviewer used **open coding**. The second checked the original transcripts.
+@footnote { The review was independent. }
+
+// ---
+@title { Relations on sets }
+@equation(id: union, tag: "U") { A \cup B = B \cup A }
+@equation(id: empty) { A \cap \emptyset = \emptyset }
+Compare @ref(union) with @ref(empty).
+
+// ---
+@title { Sources of bias }
+@outline(sections, pages: on)
+# Design {#design}
+## Recruitment
+Participants opted in.
+# Discussion
+See @ref(design, text: "the study design").
+@appendix(id: form) { Consent form }
+See @ref(design).
+
+// ---
+@title { Reproducing a simulation }
+@code {
+let outcome = simulate_population_trajectories_for_alternative_treatment_strategies(subjects);
+}
+The @literal { simulate_population_trajectories_for_alternative_treatment_strategies } function takes a cohort.
+
+// ---
+@title { Archive catalogue }
+Use @link("https://example.org/archive?id=31&format=raw#series") { the accession list }.
+The permanent record is https://example.org/archive/datasets/research-instruments/version-2026/measurements/observations.
+
+// ---
+@title { Estimating the mean }
+@equation { \bar{x} = \frac{x_1+x_2+x_3+x_4+x_5+x_6+x_7+x_8+x_9+x_{10}+x_{11}+x_{12}}{12} }
+The sample contains twelve observations.
+
+// ---
+@title { Paired samples }
+@table(caption: "Before and after", align: [left,decimal,decimal]) {
+    Sample | Before | After
+    A | 13.42 | 12.4
+    B | 8 | 7.123
+    C | 23.7 | 24
+}
+
+// ---
+@title { Spectral observations }
+@table(id: matrix, caption: "Relative intensities by wavelength") {
+    Observation | Ultraviolet | Violet band | Blue band | Green band | Yellow band | Red band | Infrared
+    Test A | 12 | 4 | 2 | 7 | 3 | 21 | 8
+    Test B | 11 | 3 | 2 | 9 | 5 | 12 | 7
+}
+See @ref(matrix).
+
+// ---
+@title { Regional migration }
+@table(caption: "Net flows", rich: true) {
+    Region | @span(2) { Annual counts }
+    @rows(2) { North } | **Arrivals** | 240
+    Departures | 197
+}
+
+// ---
+@title { Variable definitions }
+# Variables {#variables}
+The dependent variable is $y$. The predictor is $x$.
+@entry("Predictor", target: variables)
+@entry("Response", target: variables)
+@index
+
+// ---
+@sources {
+@article{example, author={Mueller, Eva}, title={Measuring {DNA}}, journal={Research Notes}, volume={12}, pages={4--8}, year={2022}}
+}
+@title { Replication notes }
+The baseline comes from [@example, p. 5].
+@bibliography(style: ieee)
+
+// ---
+@title(keywords: "ecology, migration") { Wetland survey }
+@author(affiliation: "Field Station", country: "UK", city: "York", corresponding: true, email: "field_team@example.org") { Field Team }
+@author(affiliation: "Data Centre", country: "UK", city: "London") { Data Team }
+@abstract { We compare two seasonal counts. }
+# Results
+We counted 37 birds in spring and 41 in autumn.
+
+// ---
+@title { Estimator stability }
+# Derivation
+@equation(id: estimate) {
+    \begin{aligned}
+      a &= x+y \\
+      b &= x-y
+    \end{aligned}
+}
+Eliminating $y$ in @ref(estimate) gives $2x=a+b$.

@@ -8,6 +8,7 @@ use notum_graphs::Graph;
 pub struct Resources {
     pub references: citations::References,
     pub tables: notum_charts::Tables,
+    external_bibliography: Option<String>,
     images: BTreeMap<String, notum_assets::Figure>,
     graphs: BTreeMap<String, Graph>,
 }
@@ -15,11 +16,10 @@ pub struct Resources {
 impl Resources {
     pub fn load(paper: &Paper, dir: &Path) -> Result<Self> {
         let mut inputs = Self::default();
-        let file;
         let bib = match &paper.sources {
             Some(Sources::File(name)) => {
-                file = notum_assets::bibliography(dir, name)?;
-                Some(file.as_str())
+                inputs.external_bibliography = Some(notum_assets::bibliography(dir, name)?);
+                inputs.external_bibliography.as_deref()
             }
             Some(Sources::Inline(raw)) => Some(raw.as_str()),
             None => None,
@@ -59,6 +59,12 @@ impl Resources {
             );
         }
         Ok(())
+    }
+
+    /// Original validated external bibliography from this preparation, if any.
+    /// Inline sources already belong to the logical paper.
+    pub fn external_bibliography(&self) -> Option<&str> {
+        self.external_bibliography.as_deref()
     }
 
     pub fn image(&self, name: &str) -> Result<&notum_assets::Figure> {

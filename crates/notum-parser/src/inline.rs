@@ -399,6 +399,7 @@ pub(super) fn lower(
                 InlineKind::Reference {
                     target: key.into(),
                     target_node: *target_node,
+                    custom: custom.is_some(),
                     label: label.into(),
                 },
             );

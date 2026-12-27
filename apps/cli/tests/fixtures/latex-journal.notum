@@ -1,0 +1,20 @@
+@sources {
+ @article{Smith_2020, author={Smith, Jane and Brown, Alex}, title={A test of adaptability}, journal={Example Journal}, year={2020}, volume={3}, number={1}, pages={1--12}, doi={10.1234/example}}
+ @book{Jones, author={Jones, A.}, title={A guide}, address={Leeds}, publisher={Example Press}, year={2021}}
+}
+@title(keywords: "science, testing", conference: "Research Days", date: "June 2026", location: "London", doi: "10.1234/abc", isbn: "978-0-00-000000-0") { Testing adaptability }
+@author(affiliation: "Example University", department: "Statistics", email: "a_b@example.org", city: "Leeds", country: "UK", corresponding: true) { A. Example }
+@abstract { We evaluate a small data set and describe our methods. }
+# Introduction
+
+The first result [@Smith_2020, p. 3] follows from earlier work [@Smith_2020; @Jones]. The change in β is −0.4 ± 0.1 μm. See @ref(eq) and @ref(tab).
+
+@equation(id: eq) { f(t)=\frac{1}{t} }
+
+@table(id: tab, caption: "Observed frequencies", note: "Source adapted from [@Jones].") {
+    Experiment | Sample
+    1 | 10
+    2 | 20
+}
+
+@bibliography(style: apa)

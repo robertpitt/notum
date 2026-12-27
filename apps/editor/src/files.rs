@@ -1,7 +1,67 @@
 use super::*;
-pub(super) use notem_ui::export_bytes;
+
 #[cfg(not(target_family = "wasm"))]
 use std::fs;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ExportTarget {
+    File(&'static str),
+    Project(notum_latex::Template),
+}
+
+impl ExportTarget {
+    pub(super) fn extension(self) -> &'static str {
+        match self {
+            Self::File(ext) => ext,
+            Self::Project(_) => "zip",
+        }
+    }
+
+    pub(super) fn suffix(self) -> String {
+        match self {
+            Self::Project(template) if template != notum_latex::Template::Article => {
+                format!("{}.zip", template.name())
+            }
+            _ => self.extension().to_owned(),
+        }
+    }
+}
+
+// Logical exports share the current revision on both desktop and web.
+// A single-file save must never leave dangling paths to companion files.
+pub(super) fn export_bytes<'a>(
+    target: ExportTarget,
+    pages: &'a [Arc<String>],
+    index: usize,
+    base: &Path,
+    parse: impl FnOnce() -> notum_svg::Result<Arc<notum_document::ParsedPaper>>,
+) -> notum_svg::Result<std::borrow::Cow<'a, [u8]>> {
+    let template = match target {
+        ExportTarget::Project(template) => template,
+        ExportTarget::File("tex") => notum_latex::Template::Article,
+        ExportTarget::File(ext) => {
+            return notem_ui::export_bytes(ext, pages, index, || {
+                notum_html::export(&*parse()?, base)
+            });
+        }
+    };
+    let project = notum_latex::export(
+        &parse()?.paper,
+        base,
+        notum_latex::Options {
+            template,
+            ..Default::default()
+        },
+    )?;
+    let bytes = if matches!(target, ExportTarget::Project(_)) {
+        project.zip()?
+    } else if project.files.is_empty() {
+        project.source.into_bytes()
+    } else {
+        return Err("This manuscript needs companion files. Choose Export LaTeX project (.zip) to include them.".into());
+    };
+    Ok(std::borrow::Cow::Owned(bytes))
+}
 
 // Most edits change the length, so the full comparison is rarely needed.
 fn differs(text: &Rope, saved: &str) -> bool {
@@ -188,7 +248,7 @@ impl Workspace {
     }
 
     #[cfg(not(target_family = "wasm"))]
-    pub(super) fn export(&mut self, ext: &'static str, cx: &mut Context<Self>) {
+    pub(super) fn export(&mut self, target: ExportTarget, cx: &mut Context<Self>) {
         if self.exporting || self.mapped_revision != Some(self.revision) || self.pages.is_empty() {
             self.error = Some("Wait for a valid preview before exporting".into());
             cx.notify();
@@ -200,7 +260,8 @@ impl Workspace {
             .and_then(Path::parent)
             .unwrap_or(Path::new("."))
             .to_owned();
-        let name = Path::new(&self.name()).with_extension(ext);
+        let ext = target.extension();
+        let name = Path::new(&self.name()).with_extension(target.suffix());
         let pick = cx.prompt_for_new_path(&base, name.to_str());
         let Some(parsed) = self.parsed.clone() else {
             return;
@@ -213,7 +274,7 @@ impl Workspace {
             let result = match pick.await {
                 Ok(Ok(Some(dest))) => {
                     cx.background_spawn(async move {
-                        export_snapshot(dest, path, ext, parsed, base, pages, index)
+                        export_snapshot(dest, path, target, parsed, base, pages, index)
                             .map(|_| true)
                             .map_err(|e| e.to_string())
                     })
@@ -240,12 +301,13 @@ impl Workspace {
 fn export_snapshot(
     mut dest: PathBuf,
     path: Option<PathBuf>,
-    ext: &str,
+    target: ExportTarget,
     paper: Arc<notum_document::ParsedPaper>,
     base: PathBuf,
     pages: Vec<Arc<String>>,
     index: usize,
 ) -> notum_svg::Result<()> {
+    let ext = target.extension();
     if dest.extension().is_none() {
         dest.set_extension(ext);
         if dest.try_exists()? {
@@ -262,7 +324,7 @@ fn export_snapshot(
     {
         return Err(format!("Choose a separate .{ext} output file").into());
     }
-    let bytes = export_bytes(ext, &pages, index, || notum_html::export(&paper, &base))?;
+    let bytes = export_bytes(target, &pages, index, &base, || Ok(paper))?;
     fs::write(dest, bytes)?;
     Ok(())
 }
@@ -275,7 +337,7 @@ pub(super) fn set_edited(window: &mut Window, dirty: bool) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Arc, Path, Rope, differs, export_snapshot, fs, save_file};
+    use super::{Arc, ExportTarget::*, Path, Rope, differs, export_snapshot, fs, save_file};
 
     #[test]
     fn only_text_that_differs_from_disk_counts_as_unsaved() {
@@ -355,7 +417,7 @@ mod tests {
         export_snapshot(
             out.clone(),
             Some("untitled.md".into()),
-            "html",
+            File("html"),
             notum_document::Revision::new(text.to_string(), notum_svg::SourceKind::Markdown)
                 .resolve(&root)
                 .unwrap()
@@ -372,7 +434,48 @@ mod tests {
     }
 
     #[test]
-    fn exports_selected_svg_and_png_full_pdf_and_logical_html() {
+    fn single_source_export_does_not_leave_missing_figures() {
+        let parsed = notum_document::Revision::new(
+            "@graph(direction: right) {\n A -> B\n}".to_string(),
+            notum_svg::SourceKind::Notum,
+        )
+        .parse()
+        .clone()
+        .unwrap();
+        let bytes = |ext| super::export_bytes(ext, &[], 0, Path::new("."), || Ok(parsed.clone()));
+        assert!(bytes(File("tex")).unwrap_err().to_string().contains(".zip"));
+        assert!(
+            bytes(Project(notum_latex::Template::Article))
+                .unwrap()
+                .starts_with(b"PK\x03\x04")
+        );
+    }
+
+    #[test]
+    fn conference_exports_have_distinct_names_and_classes() {
+        use notum_latex::Template;
+        let parsed = notum_document::Revision::new(
+            "@title { Example }\n@author { Lee }\n@abstract { A study. }\n# Results".into(),
+            notum_svg::SourceKind::Notum,
+        )
+        .parse()
+        .clone()
+        .unwrap();
+        for (template, suffix, class) in [
+            (Template::Ieee, "ieee.zip", "IEEEtran"),
+            (Template::Acm, "acm.zip", "acmart"),
+        ] {
+            let target = Project(template);
+            assert_eq!(target.suffix(), suffix);
+            assert_eq!(target.extension(), "zip");
+            let bytes =
+                super::export_bytes(target, &[], 0, Path::new("."), || Ok(parsed.clone())).unwrap();
+            assert!(bytes.windows(class.len()).any(|w| w == class.as_bytes()));
+        }
+    }
+
+    #[test]
+    fn exports_selected_pages_and_complete_documents() {
         let source = "First sheet.\n@pagebreak(A3)\nSecond sheet.\n@pagebreak(A4)\nThird sheet.";
         let pages: Vec<_> = notum_svg::Document::from_source(source, Path::new("."))
             .unwrap()
@@ -383,13 +486,21 @@ mod tests {
         assert_eq!(pages.len(), 3);
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../build");
         fs::create_dir_all(&root).unwrap();
-        for ext in ["svg", "png", "pdf", "html"] {
+        for target in [
+            File("svg"),
+            File("png"),
+            File("pdf"),
+            File("html"),
+            File("tex"),
+            Project(notum_latex::Template::Article),
+        ] {
+            let ext = target.extension();
             let path = root.join(format!("editor-output-{}.{ext}", std::process::id()));
             assert!(!path.exists());
             export_snapshot(
                 path.clone(),
                 None,
-                ext,
+                target,
                 notum_document::Revision::new(source.into(), notum_svg::SourceKind::Notum)
                     .parse()
                     .clone()
@@ -402,6 +513,12 @@ mod tests {
             let output = fs::read(&path).unwrap();
             fs::remove_file(path).unwrap();
             match ext {
+                "tex" => {
+                    let tex = String::from_utf8(output).unwrap();
+                    assert!(tex.starts_with("\\documentclass{article}"));
+                    assert!(tex.contains("First sheet.") && tex.contains("Third sheet."));
+                }
+                "zip" => assert!(output.starts_with(b"PK\x03\x04")),
                 "svg" => assert_eq!(output, pages[1].as_bytes()),
                 "png" => {
                     assert!(output.starts_with(b"\x89PNG\r\n\x1a\n"));

@@ -55,7 +55,7 @@ fn diagnostics_reach_every_command() {
     let p = Project::new("errors");
     p.write(b"First line\n  See @ref(\"lost\").");
     for action in [
-        "check", "build", "preview", "export", "pdf", "html", "bench",
+        "check", "build", "preview", "export", "pdf", "html", "latex", "bench",
     ] {
         failure(
             p.run(action, &[]),
@@ -368,6 +368,17 @@ A station manual [@survey].
     for name in ["works.bib", "strip.svg", "routes.csv"] {
         fs::remove_file(dir.join(name)).unwrap();
     }
+    let latex = notum_latex::export_prepared(&prepared, Default::default()).unwrap();
+    assert!(latex.source.contains(r"\citep{survey}"));
+    assert!(
+        std::str::from_utf8(&latex.files["references.bib"])
+            .unwrap()
+            .contains("Survey Manual")
+    );
+    assert_eq!(
+        latex.files.keys().filter(|k| k.ends_with(".pdf")).count(),
+        3
+    );
     let html = notum_html::export_prepared(&prepared).unwrap();
     assert!(html.contains("Survey Manual") && html.contains("Pier") && html.contains("Park"));
     let (pages, report) = prepared
@@ -502,4 +513,299 @@ $$
     assert_eq!(fs::read_to_string(p.0.join("paper.MD")).unwrap(), source);
     fs::write(p.0.join("sample.png"), b"invalid").unwrap();
     assert!(!run("check", &[]).status.success());
+}
+
+#[test]
+fn latex_projects_share_preparation_and_protect_edited_files() {
+    let p = Project::new("latex");
+    p.write(
+        br#"@sources {
+@book{a_1, author={Smith, Ada}, title={First}, publisher={Press}, year={2020}}
+@book{unused, author={Smith, Ada}, title={Unrelated}, year={2024}}
+}
+@title { Water & wind }
+# Results
+
+See @ref(eq:mean) and [@a_1, p. 12].
+
+@equation(id: eq:mean) { \frac{x+y}{2} }
+@bibliography"#,
+    );
+    let check = report(p.run("check", &["--target", "latex", "--json"]), true);
+    assert!(check["pages"].is_null());
+    assert!(!p.0.join("build").exists());
+    success(p.run("build", &["--format", "latex,html,latex-zip,pdf,svg"]));
+    let dir = p.0.join("build/paper");
+    let source = fs::read_to_string(dir.join("paper.tex")).unwrap();
+    assert!(source.contains(r"\title{Water \& wind}"));
+    assert!(source.contains(r"\eqref{eq:mean}"));
+    assert!(source.contains(r"\citep[p.~12]{a_1}"));
+    assert!(source.contains(r"\bibliography{references}"));
+    let bib = fs::read_to_string(dir.join("references.bib")).unwrap();
+    assert!(bib.contains("@book{a_1,") && !bib.contains("unused"));
+    let archive = fs::read(dir.join("paper.zip")).unwrap();
+    assert!(dir.join("paper.pdf").is_file() && dir.join("notum-1.svg").is_file());
+    success(p.run("latex", &["--zip"]));
+    assert_eq!(
+        archive,
+        fs::read(p.0.join("build/latex/paper.zip")).unwrap()
+    );
+    success(p.run("build", &["--format", "latex", "--body-only", "--replace"]));
+    let body = fs::read_to_string(dir.join("paper.tex")).unwrap();
+    assert!(!body.contains(r"\documentclass"));
+    assert!(body.contains(r"\section{Results}"));
+    assert!(!dir.join("paper.zip").exists());
+    fs::write(dir.join("references.bib"), "edited").unwrap();
+    failure(
+        p.run("build", &["--format", "latex", "--replace"]),
+        "modified",
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("references.bib")).unwrap(),
+        "edited"
+    );
+}
+
+#[test]
+fn latex_profiles_and_errors_skip_page_layout() {
+    let p = Project::new("latex-check");
+    p.write(b"@chapter { Data }\nResults.");
+    success(
+        p.command("latex")
+            .args(["--template", "report"])
+            .env("NOTUM_FONT_DIR", &p.0)
+            .output()
+            .unwrap(),
+    );
+    let dest = p.0.join("build/latex/paper.tex");
+    let original = fs::read_to_string(&dest).unwrap();
+    assert!(original.starts_with(r"\documentclass{report}"));
+    failure(
+        p.run("latex", &["--template", "unknown"]),
+        "expected LaTeX template",
+    );
+    failure(p.run("build", &["--body-only"]), "require latex");
+    p.write(b"Test\n\n@equation { \\ooint x }");
+    let failure_report = report(p.run("check", &["--target", "latex", "--json"]), false);
+    assert!(
+        failure_report
+            .to_string()
+            .contains("unsupported LaTeX contour integral"),
+        "{failure_report}"
+    );
+    failure(p.run("latex", &["--replace"]), "unsupported LaTeX");
+    assert_eq!(fs::read_to_string(dest).unwrap(), original);
+}
+
+/// Exercise an actual multi-pass TeX engine when a populated cache is available.
+#[test]
+#[ignore = "requires Tectonic and cached standard LaTeX resources"]
+fn latex_compiles_with_bibtex_and_numbered_links() {
+    let p = Project::new("latex-engine");
+    p.write(
+        br#"@sources {
+@book{a, author={Smith, Ada}, title={An Example}, publisher={Press}, address={London}, year={2020}}
+}
+@title { Proof & example }
+@author { A. Researcher }
+@abstract { A test of probability bounds. }
+# Measurements
+
+See @ref(prob), @ref(bound), @ref(steps) and [@a, p. 99].
+
+@equation(id: prob, tag: "P") { \Pr(A) \geq 0 }
+@equation(id: bound) { \Pr(A) \leq 1 }
+@graph(id: steps, direction: right, alt: "Setup followed by measurement", caption: "Workflow") {
+    Setup -> Measure
+}
+@bibliography"#,
+    );
+    for class in ["article", "report", "book", "ieee", "acm"] {
+        success(p.run("latex", &["--template", class, "--out", class]));
+        let dir = p.0.join(class);
+        let run = Command::new("tectonic")
+            .args([
+                "--only-cached",
+                "--untrusted",
+                "--keep-logs",
+                "--keep-intermediates",
+                "paper.tex",
+            ])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&run.stderr);
+        assert!(
+            run.status.success() && !stderr.contains("already defined"),
+            "{stderr}"
+        );
+        // Verify destinations and the actual BibTeX run for every class.
+        let aux = fs::read_to_string(dir.join("paper.aux")).unwrap();
+        for key in ["prob", "bound", "steps"] {
+            assert!(aux.contains(&format!(r"\newlabel{{{key}}}")), "{aux}");
+        }
+        let style = match class {
+            "ieee" => "IEEEtran.bst",
+            "acm" => "ACM-Reference-Format.bst",
+            _ => "IEEEtran.bst",
+        };
+        let blg = fs::read_to_string(dir.join("paper.blg")).unwrap();
+        assert!(
+            blg.contains(style) && !blg.contains("error message"),
+            "{blg}"
+        );
+        assert!(
+            fs::read_to_string(dir.join("paper.bbl"))
+                .unwrap()
+                .contains("An Example")
+        );
+        assert!(
+            !stderr.contains("could not represent character"),
+            "{stderr}"
+        );
+        let log = fs::read_to_string(dir.join("paper.log")).unwrap();
+        for issue in [
+            "undefined references",
+            "undefined citations",
+            "Missing character",
+        ] {
+            assert!(!log.contains(issue), "{class}: {issue}");
+        }
+        assert!(dir.join("paper.pdf").is_file());
+    }
+}
+
+#[test]
+fn check_and_export_conference_manuscripts() {
+    let p = Project::new("conference-exports");
+    p.write(
+        br#"@sources {
+@book{a, author={Smith, Ana}, title={One Book}, publisher={Press}, year={2021}}
+}
+@title { Results }
+@author { Ana Smith }
+@abstract { Summary. }
+# Introduction
+
+See [@a, p. 3].
+@bibliography(style: apa)"#,
+    );
+    for (profile, class, style) in [
+        ("ieee", "[conference]{IEEEtran}", "IEEEtran"),
+        ("acm", "[sigconf]{acmart}", "ACM-Reference-Format"),
+    ] {
+        let check = report(
+            p.run(
+                "check",
+                &["--target", "latex", "--template", profile, "--json"],
+            ),
+            true,
+        );
+        assert!(check["pages"].is_null());
+        let messages = check["diagnostics"].to_string();
+        assert!(messages.contains("conference draft") && messages.contains("APA"));
+        assert!(!p.0.join(profile).exists());
+        success(p.run(
+            "build",
+            &[
+                "--format",
+                "latex,latex-zip,pdf",
+                "--template",
+                profile,
+                "--out",
+                profile,
+            ],
+        ));
+        let dir = p.0.join(profile);
+        let src = fs::read_to_string(dir.join("paper.tex")).unwrap();
+        assert!(src.starts_with(&format!(r"\documentclass{class}")));
+        assert!(src.contains(&format!(r"\bibliographystyle{{{style}}}")));
+        assert!(src.contains(r"\cite[p.~3]{a}"));
+        assert!(!src.contains("plainnat") && !src.contains("unsrtnat"));
+        assert!(dir.join("references.bib").is_file() && dir.join("paper.pdf").is_file());
+        let archive = fs::read(dir.join("paper.zip")).unwrap();
+        assert!(archive.windows(src.len()).any(|w| w == src.as_bytes()));
+        success(p.run(
+            "latex",
+            &[
+                "--template",
+                profile,
+                "--body-only",
+                "--out",
+                profile,
+                "--replace",
+            ],
+        ));
+        let body = fs::read_to_string(dir.join("paper.tex")).unwrap();
+        assert!(!body.contains(r"\documentclass") && !body.contains(r"\maketitle"));
+        assert!(body.contains(&format!(r"\bibliographystyle{{{style}}}")));
+    }
+    failure(p.run("check", &["--template", "acm"]), "--target latex");
+}
+
+#[test]
+fn replace_checks_the_generated_font_and_license_files() {
+    let p = Project::new("latex-fonts");
+    p.write("Rice 米 and ماء.".as_bytes());
+    success(p.run("latex", &[]));
+    let dir = p.0.join("build/latex");
+    for file in [
+        "NotumArabic-Regular.ttf",
+        "OFL-Arabic.txt",
+        "NotumHan-Regular.ttf",
+        "OFL-Han.txt",
+    ] {
+        assert!(dir.join(file).is_file());
+    }
+    p.write("Rice 米.".as_bytes());
+    success(p.run("latex", &["--replace"]));
+    assert!(!dir.join("NotumArabic-Regular.ttf").exists());
+    fs::write(dir.join("OFL-Han.txt"), "changed").unwrap();
+    failure(p.run("latex", &["--replace"]), "modified");
+    assert_eq!(
+        fs::read_to_string(dir.join("OFL-Han.txt")).unwrap(),
+        "changed"
+    );
+}
+
+#[test]
+#[ignore = "requires Tectonic with cached packages and fonts"]
+fn kitchen_sync_latex_has_all_glyphs_and_fits_the_lines() {
+    let p = Project::new("kitchen-latex");
+    p.write(include_bytes!("../../../examples/kitchen-sync.notum"));
+    for template in ["article", "ieee", "acm"] {
+        success(p.run("latex", &["--template", template, "--out", template]));
+        let dir = p.0.join(template);
+        let tex = fs::read_to_string(dir.join("paper.tex")).unwrap();
+        assert!(tex.contains("ابدأ بتحضير") && tex.contains("现在开始做米饭"));
+        assert!(!tex.contains(r"\hfuzz") && !tex.contains(r"\hbadness"));
+        success(
+            Command::new("tectonic")
+                .current_dir(&dir)
+                .args([
+                    "--only-cached",
+                    "--untrusted",
+                    "--keep-logs",
+                    "--keep-intermediates",
+                    "paper.tex",
+                ])
+                .output()
+                .unwrap(),
+        );
+        let log = fs::read_to_string(dir.join("paper.log")).unwrap();
+        for issue in [
+            "Missing character",
+            "Overfull",
+            "undefined references",
+            "undefined citations",
+        ] {
+            assert!(
+                !log.contains(issue),
+                "unexpected {issue} in Kitchen Sync ({template})"
+            );
+        }
+        if template == "article" {
+            assert!(!log.contains("Underfull"));
+        }
+    }
 }

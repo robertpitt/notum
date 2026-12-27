@@ -17,6 +17,7 @@ notum-svg.workspace = true
 notum-fonts.workspace = true
 notum-assets.workspace = true
 notum-math-expand.workspace = true
+notum-latex.workspace = true
 notum-html.workspace = true
 notum-pdf.workspace = true
 serde.workspace = true

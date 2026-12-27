@@ -258,3 +258,13 @@ Milk | 40
         assert_eq!(locations, expected_locations);
     }
 }
+
+#[test]
+fn table_note_links_and_text_survive_edit_and_undo() {
+    let source = r#"# Experiment {#lab}
+@table(caption: "Observations", note: "Source from @ref(lab).") {
+Sample | Result
+A | 35
+}"#;
+    check_edits_and_undo(&[source.into(), source.replace("Source", "Data")]);
+}

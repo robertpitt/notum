@@ -140,6 +140,7 @@ impl Flow<'_> {
                 output.current.text = Cow::Owned(format!("{}.", self.table));
                 output.space();
                 output.text(&table.caption, None);
+                output.space();
             }
             _ => output.text(&block.prefix, None),
         }

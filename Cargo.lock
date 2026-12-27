@@ -4589,6 +4589,7 @@ dependencies = [
  "notum-document",
  "notum-fonts",
  "notum-html",
+ "notum-latex",
  "notum-math-expand",
  "notum-pdf",
  "notum-svg",
@@ -4648,6 +4649,7 @@ dependencies = [
  "notum-fonts",
  "notum-html",
  "notum-ide",
+ "notum-latex",
  "notum-macos",
  "notum-pdf",
  "notum-session",
@@ -4737,6 +4739,21 @@ dependencies = [
  "notum-pdf",
  "notum-svg",
  "notum-syntax",
+]
+
+[[package]]
+name = "notum-latex"
+version = "0.1.1"
+dependencies = [
+ "biblatex",
+ "crc32fast",
+ "notum-assets",
+ "notum-fonts",
+ "notum-layout",
+ "notum-math-syntax",
+ "notum-model",
+ "notum-parser",
+ "notum-pdf",
 ]
 
 [[package]]

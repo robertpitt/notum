@@ -47,6 +47,78 @@ fn language(tag: &str) -> bool {
         && parts.all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
+pub(crate) fn metadata(name: &str) -> bool {
+    matches!(
+        name,
+        "affiliation"
+            | "department"
+            | "city"
+            | "country"
+            | "email"
+            | "orcid"
+            | "keywords"
+            | "conference"
+            | "date"
+            | "location"
+            | "doi"
+            | "isbn"
+    )
+}
+
+fn orcid(value: &str) -> bool {
+    // ISO 7064 MOD 11-2, with the final symbol X representing 10.
+    let bytes = value.as_bytes();
+    if bytes.len() != 19 {
+        return false;
+    }
+    let mut rem = 0;
+    for (i, &b) in bytes[..18].iter().enumerate() {
+        match (i % 5, b) {
+            (4, b'-') => continue,
+            (4, _) => return false,
+            (_, b'0'..=b'9') => rem = ((rem + b - b'0') * 2) % 11,
+            _ => return false,
+        }
+    }
+    bytes[18] == b"0123456789X"[usize::from((12 - rem) % 11)]
+}
+
+fn validate_metadata(name: &str, raw: &str) -> Result<(), std::string::String> {
+    let text = quoted(raw).unwrap_or_default();
+    let value = text.trim();
+    if value.is_empty() || value.len() > 512 || text.contains(char::is_control) {
+        return Err(format!(
+            "expected a single-line quoted {name} of 1 to 512 bytes"
+        ));
+    }
+    let valid = match name {
+        "email" => {
+            !value.contains(char::is_whitespace)
+                && value.split_once('@').is_some_and(|(local, domain)| {
+                    !local.is_empty() && !domain.is_empty() && !domain.contains('@')
+                })
+        }
+        "orcid" => orcid(value),
+        "doi" => {
+            !value.contains(char::is_whitespace)
+                && value
+                    .strip_prefix("10.")
+                    .and_then(|s| s.split_once('/'))
+                    .is_some_and(|(prefix, suffix)| {
+                        !prefix.is_empty()
+                            && prefix.bytes().all(|b| b.is_ascii_digit())
+                            && !suffix.is_empty()
+                    })
+        }
+        "keywords" => value.split(',').all(|word| !word.trim().is_empty()),
+        _ => true,
+    };
+    if !valid {
+        return Err(format!("expected a valid {name}"));
+    }
+    Ok(())
+}
+
 impl ArgumentSpec {
     pub fn choices(&self) -> &'static [&'static str] {
         match self.kind {
@@ -74,6 +146,7 @@ impl ArgumentSpec {
         let canonical = self.canonical(raw.trim())?;
         let raw = canonical.as_ref();
         let expected = match self.kind {
+            String if metadata(self.name) => return validate_metadata(self.name, raw),
             Enum(items) => {
                 if !items.contains(&raw) {
                     if self.name == "paper" {

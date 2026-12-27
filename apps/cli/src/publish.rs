@@ -74,10 +74,16 @@ fn check_existing(dir: &Path, replace: bool) -> Result<bool> {
         let old_name = format!("notum-{}.svg", i + 1);
         let (digest, name) = line.split_once(' ').unwrap_or((line, &old_name));
         if Path::new(name).file_name().is_none_or(|n| n != name)
-            || !matches!(
+            || !(matches!(
+                name,
+                "NotumArabic-Regular.ttf"
+                    | "NotumHan-Regular.ttf"
+                    | "OFL-Arabic.txt"
+                    | "OFL-Han.txt"
+            ) || matches!(
                 Path::new(name).extension().and_then(|ext| ext.to_str()),
-                Some("pdf" | "html" | "png" | "svg")
-            )
+                Some("pdf" | "html" | "png" | "svg" | "tex" | "bib" | "zip")
+            ))
             || !names.remove(std::ffi::OsStr::new(name))
         {
             return Err("invalid output manifest".into());

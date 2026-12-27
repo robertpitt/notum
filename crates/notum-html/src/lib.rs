@@ -114,7 +114,13 @@ fn prose(out: &mut String, b: &Block, cites: &BTreeMap<NodeId, &Occurrence>) -> 
     Ok(())
 }
 
-fn table(out: &mut String, b: &Block, table: &Table, classic: bool) -> Result<()> {
+fn table(
+    out: &mut String,
+    b: &Block,
+    table: &Table,
+    classic: bool,
+    cites: &BTreeMap<NodeId, &Occurrence>,
+) -> Result<()> {
     use notum_parser::{ColumnWidth, TableRules};
     let id = esc(&b.id);
     let fixed = table.widths.iter().any(|w| *w != ColumnWidth::Auto);
@@ -180,9 +186,14 @@ fn table(out: &mut String, b: &Block, table: &Table, classic: bool) -> Result<()
     } else {
         write!(
             out,
-            r#"<div class="scroll"{container} tabindex="0" role="region" aria-labelledby="caption!{id}"><table id="{id}"{layout}><caption id="caption!{id}">{}</caption>{cols}<thead><tr>"#,
-            esc(&b.text)
+            r#"<div class="scroll"{container} tabindex="0" role="region" aria-labelledby="caption!{id}"><table id="{id}"{layout}><caption id="caption!{id}">"#
         )?;
+        if b.inlines.is_empty() {
+            out.push_str(&esc(&b.text));
+        } else {
+            prose(out, b, cites)?;
+        }
+        write!(out, "</caption>{cols}<thead><tr>")?;
     }
     use notum_parser::CellRun;
     let mut owners = vec![0; table.align.len()];
@@ -793,6 +804,7 @@ fn article(p: &Paper, resources: &notum_layout::Resources) -> Result<String> {
                 b,
                 b.table.as_ref().ok_or("missing table")?,
                 classic,
+                &cites,
             )?,
             "bibliography" => {
                 write!(

@@ -93,6 +93,7 @@ pub fn visual_field(name: &str) -> Option<&'static ArgumentSpec> {
             | "data"
             | "style"
             | "caption"
+            | "note"
             | "alt"
             | "template"
             | "master"
@@ -121,7 +122,9 @@ pub fn visual_field(name: &str) -> Option<&'static ArgumentSpec> {
             | "title"
             | "footer"
             | "language"
-    ) {
+            | "corresponding"
+    ) || crate::values::metadata(name)
+    {
         return None;
     }
     command("with").and_then(|s| s.option(name)).or_else(|| {

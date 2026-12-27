@@ -38,6 +38,8 @@ pub enum InlineKind {
         target: String,
         label: String,
         target_node: NodeId,
+        /// Keep explicit text even when it happens to equal the original counter.
+        custom: bool,
     },
     Literal(String),
     /// Authored link text and validated absolute HTTPS destination.
@@ -278,8 +280,33 @@ pub enum Bleed {
     Right,
 }
 
+/// Authored contact information for one byline. The name remains rich inline text.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Author {
+    pub affiliation: Option<String>,
+    pub department: Option<String>,
+    pub city: Option<String>,
+    pub country: Option<String>,
+    pub email: Option<String>,
+    pub orcid: Option<String>,
+    pub corresponding: bool,
+}
+
+/// Optional submission fields on the manuscript title, independent of its layout.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Publication {
+    pub keywords: Option<String>,
+    pub conference: Option<String>,
+    pub date: Option<String>,
+    pub location: Option<String>,
+    pub doi: Option<String>,
+    pub isbn: Option<String>,
+}
+
 #[derive(Deserialize, Debug, Default)]
 pub struct Block {
+    #[serde(skip)]
+    pub author: Option<Box<Author>>,
     #[serde(skip)]
     pub bleed: Option<Bleed>,
     /// The marker for this note is in its owner’s inline runs.
@@ -433,6 +460,7 @@ pub struct ColumnRegion {
 
 #[derive(Debug)]
 pub struct Paper {
+    pub publication: Publication,
     pub font: String,
     pub math_font: String,
     pub link_color: Option<Rgb>,

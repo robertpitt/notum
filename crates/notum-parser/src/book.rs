@@ -209,6 +209,7 @@ impl Parser<'_> {
                     kind: InlineKind::Reference {
                         target: key.into(),
                         target_node: node,
+                        custom: false,
                         label: label.clone(),
                     },
                 });

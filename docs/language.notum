@@ -240,7 +240,8 @@ at top level or inside the last column region. A title is independent of section
 @table(style: signatures) {
     Command or group | Positional fields | Named fields
     **Text** | — | text_align: left / center / right, style: StyleList, size: pt[6..64], leading: pt[6..72], color: Color, face: regular / italic / bold, space_after: pt[0..144]
-    **@title, @author** | — | Text
+    **@title** | — | Text, keywords: String, conference: String, date: String, location: String, doi: String, isbn: String
+    **@author** | — | Text, affiliation: String, department: String, city: String, country: String, email: String, orcid: String, corresponding: Switch = off
     **@abstract** | — | Text, inset: pt[0..144]
     **@chapter, @appendix, @subsection, @subsubsection** | — | Text, id: Label
     **@section** | — | Text, id: Label, level: 1 / 2 / 3 = 1
@@ -252,6 +253,11 @@ at top level or inside the last column region. A title is independent of section
     **@bibliography** | — | style: ieee / apa = ieee
     **@include** | path!: AssetPath | —
 }
+
+Use one author block per person. Title and author metadata strings contain 1 to 512 UTF-8 bytes
+after trimming, on one line. Separate keywords with commas. An email has one at sign and no
+spaces. An ORCID has four groups of four digits separated by hyphens and a valid check digit,
+which may be X. A DOI starts with 10. and has a registrant and suffix separated by a slash.
 
 @pagebreak
 ## Division and statement numbering {#sequences}
@@ -984,7 +990,7 @@ pages and page breaks. A master overrides a template. Local settings win.
 @table(style: signatures) {
     Command or group | Positional fields | Named fields
     **@data** | — | id!: Identifier, source: AssetPath
-    **@table** | — | style: StyleList, float: here / next / top, id: Label, span: column / all = column, caption: String, data: Dataset, align: AlignmentList, widths: TableWidths, Cells, rules: rows / grid / none / header = rows, stripe: Switch = off, rich: Switch, escaped: Switch = off, header: plain / shaded = plain
+    **@table** | — | style: StyleList, float: here / next / top, id: Label, span: column / all = column, caption: String, note: String, data: Dataset, align: AlignmentList, widths: TableWidths, Cells, rules: rows / grid / none / header = rows, stripe: Switch = off, rich: Switch, escaped: Switch = off, header: plain / shaded = plain
     **@table.span, @table.rows** | count!: Integer[2..256] | —
 }
 
@@ -1007,7 +1013,8 @@ AlignmentList accepts left, center, right or decimal, one per column. Explicit s
 second-row rules. A trailing colon selects right, both colons select centre, otherwise left.
 Without either, use decimal for complete numeric columns and left elsewhere. TableWidths
 adds positive physical lengths to track sizes. Both lists allow brackets or quoted comma lists.
-A record must fit with its repeated header.
+A record must fit with its repeated header. A captioned table accepts a nonempty single-line
+note with inline prose, including citations. The caption itself remains literal.
 
 @row(gap: 7mm) {
     @box(width: 51%) {

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
 
@@ -123,10 +124,22 @@ def check(page, url, revision=None):
         page.mouse.click(1223, 22)
     picker.value.set_files(ROOT / "examples/waves.notum")
     page.wait_for_function("builds.at(-1).pages?.length === 1")
+    page.wait_for_timeout(350)
+    modifier = "Meta" if page.evaluate("navigator.platform.startsWith('Mac')") else "Control"
+    for profile, document_class in [("ieee", b"[conference]{IEEEtran}"), ("acm", b"[sigconf]{acmart}")]:
+        page.keyboard.press(modifier + "+k")
+        page.keyboard.insert_text(">export " + profile)
+        with page.expect_download() as pending:
+            page.keyboard.press("Enter")
+        assert pending.value.suggested_filename == f"waves.{profile}.zip"
+        with ZipFile(pending.value.path()) as project:
+            assert project.testzip() is None
+            assert project.read("main.tex").startswith(b"\\documentclass" + document_class)
+            assert any(name.endswith(".pdf") for name in project.namelist())
     assert all(request.startswith(url) for request in requests), requests
     assert len([url for url in requests if url.endswith(".wasm")]) == 1
     assert not errors, errors
-    print("Documentation rendered, scrolled, edited, downloaded and recovered. Waves opened locally.")
+    print("Documentation rendered, edited and recovered. Waves exported to IEEE and ACM projects.")
 
 
 parser = argparse.ArgumentParser(description=__doc__)

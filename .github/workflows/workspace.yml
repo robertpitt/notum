@@ -79,6 +79,16 @@ jobs:
         run: |
           cargo test --workspace --offline --locked --release --all-targets
           cargo test --workspace --offline --locked --release --doc
+      - name: Compile the academic LaTeX corpus
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends texlive-latex-extra texlive-xetex texlive-luatex \
+            texlive-publishers texlive-bibtex-extra texlive-fonts-recommended texlive-fonts-extra \
+            texlive-plain-generic tex-gyre fonts-texgyre fonts-linuxlibertine fonts-inconsolata
+          for engine in pdflatex xelatex lualatex; do
+            NOTUM_TEST_TEX_ENGINE="$engine" cargo test --offline --locked --profile "$VERIFY_PROFILE" \
+              -p notum-cli --test latex_validation -- --ignored
+          done
       - name: Check Swift bindings and build unsigned iOS apps
         if: runner.os == 'macOS'
         env:
