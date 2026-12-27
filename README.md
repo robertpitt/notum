@@ -40,16 +40,16 @@ For sharper text, choose **1080p** or higher under **Settings → Quality** in Y
 
 **[Open Notum in your browser](https://robertpitt.github.io/notum/)** to read and edit the 39-page [documentation](docs/documentation.notum) without an account. The compiler runs locally using WebAssembly, so your manuscript stays in the browser. Use **Download** to save your changes before you leave.
 
-Download for **[macOS · Apple Silicon](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.2-aarch64-apple-darwin.tar.gz)** or **[Linux · x86-64](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.2-x86_64-unknown-linux-gnu.tar.gz)**.
-Unpack it and run this in the extracted folder. The fonts and example are included, so you can work offline without installing Rust or TeX.
+Download Notum to work offline without installing Rust or TeX.
 
-```sh
-./notum editor
-```
+| Platform | Download | Get started |
+|---|---|---|
+| Windows x64 | [Desktop editor and CLI (.zip)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.3-x86_64-pc-windows-msvc.zip) | Extract the ZIP and open `notum-editor.exe`. Keep the `fonts` folder beside the executables. |
+| Windows x64 | [Standalone CLI (.exe)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.3-x86_64-pc-windows-msvc.exe) | Rename the file to `notum.exe` and run `.\notum.exe --help` in PowerShell. Fonts are built in. |
+| macOS · Apple Silicon | [Desktop editor and CLI (.tar.gz)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.3-aarch64-apple-darwin.tar.gz) | Unpack the archive and run `./notum editor` in the extracted folder. |
+| Linux · x86-64 | [Desktop editor and CLI (.tar.gz)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.3-x86_64-unknown-linux-gnu.tar.gz) | Unpack the archive and run `./notum editor` in the extracted folder. |
 
-You’ll see [Kitchen Sync](examples/kitchen-sync.notum), an editable 24-page guide. **Click the title in the preview** to jump to its source. Change `@title { Kitchen Sync }` to `@title { My Cookbook }` and watch the page update.
-
-**Windows x64** builds are configured for the next [versioned release](https://github.com/robertpitt/notum/releases). Choose the standalone `x86_64-pc-windows-msvc.exe` download for the command line, or extract the matching ZIP and open `notum-editor.exe` for the desktop editor. Keep the ZIP’s `fonts` folder beside the executables.
+The desktop editor opens [Kitchen Sync](examples/kitchen-sync.notum), an editable 24-page guide. **Click the title in the preview** to jump to its source. Change `@title { Kitchen Sync }` to `@title { My Cookbook }` and watch the page update.
 
 You can also build the [Android](apps/android/README.md#run) and [iOS](apps/ios/README.md) prototypes for ARM64.
 
@@ -86,7 +86,7 @@ The table includes standard packages. The app and live preview rows cover offici
 <details>
 <summary>Feature notes and third-party options</summary>
 
-- **Apps.** Notum runs on macOS and Linux. The [web editor](https://robertpitt.github.io/notum/) is experimental and the [Android](apps/android/README.md) and [iOS](apps/ios/README.md) apps are prototypes. Typst provides a [web editor with live preview](https://typst.app/docs/web-app/).
+- **Apps.** Notum runs on Windows, macOS and Linux. The [web editor](https://robertpitt.github.io/notum/) is experimental and the [Android](apps/android/README.md) and [iOS](apps/ios/README.md) apps are prototypes. Typst provides a [web editor with live preview](https://typst.app/docs/web-app/).
 - **Third-party editors.** For Typst, options include [Tinymist for VS Code](https://marketplace.visualstudio.com/items?itemName=myriad-dreamin.tinymist) and [Typtic](https://play.google.com/store/apps/details?id=verbosus.typtic). For LaTeX, examples include [TeXstudio](https://www.texstudio.org/), [Overleaf](https://www.overleaf.com/) and [VerbTeX](https://play.google.com/store/apps/details?id=verbosus.verbtex).
 - **Typography.** Notum ships with [11 font faces](crates/notum-fonts/assets/), including Arabic and Simplified Chinese fallbacks. All three accept UTF-8 input. Glyph coverage depends on the fonts. The fontspec package requires XeLaTeX or LuaLaTeX.
 - **Markdown.** Notum opens Markdown files directly. The Typst and LaTeX packages let you include Markdown in a document. The [Typst web app](https://typst.app/pricing/) can also convert Markdown to Typst.
@@ -152,7 +152,7 @@ To export the fixed pages and a web page in one pass, run the following command.
 
 ### Export a LaTeX submission
 
-If your course or conference requires LaTeX source, you can write in Notum and submit an editable project. Build from this checkout to use the new templates and export settings.
+If your course or conference requires LaTeX source, you can write in Notum and submit an editable project.
 
 In the desktop or web editor, choose **Export LaTeX project (.zip)** or the IEEE or ACM conference export. The ZIP contains `main.tex` and any figures, cited BibTeX entries and fallback fonts the paper needs. Equations, tables, citations and cross-references remain editable. For a self-contained article you can also choose **Export LaTeX source (.tex)**.
 
