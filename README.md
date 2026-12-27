@@ -1,28 +1,33 @@
 <h1 align="center">Notum</h1>
 
 <p align="center">
-  Notum helps you create beautiful publications from plain text that’s easy to read and write. Use <code>@grid</code> to arrange content in columns, <code>@plot</code> to turn a function into a graph, and <code>@draw</code> to illustrate an idea. See your words, equations and figures come together on the page as you type.
+  Notum turns plain text into typeset pages as you write. Use <code>@grid</code> to arrange content in columns, <code>@plot</code> to graph a function and <code>@draw</code> to illustrate an idea.
+</p>
+
+<p align="center">
+  Our goal is for Notum to run natively on <strong>Mac, Windows, Linux, Android, iOS and the web</strong>.
 </p>
 
 <p align="center">
   <a href="#try-notum"><strong>Try Notum</strong></a> ·
   <a href="#features">Features</a> ·
+  <a href="#performance">Performance</a> ·
   <a href="#cli">CLI</a> ·
   <a href="#preview-the-examples">Preview the PDFs</a> ·
   <a href="docs/language.notum">Language specification</a>
 </p>
 
-![Notum in Split view. The source on the left uses @grid, @draw and @plot to typeset two equations, a unit circle and a graph of sine and cosine on the right.](.github/images/editor.png)
+![Notum on macOS shows the source beside a unit circle and a graph of sine and cosine. The Android editor shows the same page in Read view.](.github/images/editor.png)
 
 <p align="center">
-  <em>From circles to waves</em> ·
+  <em>From circles to waves</em> on macOS and Android ·
   <a href="examples/waves.notum">View the source</a> ·
   <a href="examples/waves.pdf">Preview the PDF</a>
 </p>
 
 ## Try Notum
 
-**[Open Notum in your browser](https://robertpitt.github.io/notum/)** to read and edit the 39-page [documentation](docs/documentation.notum) without an account. Your manuscript stays in the browser. Use **Download** to save your changes before you leave.
+**[Open Notum in your browser](https://robertpitt.github.io/notum/)** to read and edit the 39-page [documentation](docs/documentation.notum) without an account. The compiler runs locally using WebAssembly, so your manuscript stays in the browser. Use **Download** to save your changes before you leave.
 
 Download for **[macOS · Apple Silicon](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.0-aarch64-apple-darwin.tar.gz)** or **[Linux · x86-64](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.0-x86_64-unknown-linux-gnu.tar.gz)**.
 Unpack it and run this in the extracted folder. The fonts and example are included, so you can work offline without installing Rust or TeX.
@@ -33,16 +38,57 @@ Unpack it and run this in the extracted folder. The fonts and example are includ
 
 You’ll see [Kitchen Sync](examples/kitchen-sync.notum), an editable 24-page guide. **Click the title in the preview** to jump to its source. Change `@title { Kitchen Sync }` to `@title { My Cookbook }` and watch the page update.
 
+You can also [build the Android prototype](apps/android/README.md#run) for an ARM64 phone or emulator. Native Windows and iOS apps are planned.
+
 > [!NOTE]
 > **Notum 0.1 is a work in progress.** The language and page layout may change between builds. [Report a problem](https://github.com/robertpitt/notum/issues) with a small example of what you tried.
 
 ## Features
 
-- **Live preview** — Click a paragraph on the page to find its source. If an edit breaks the layout, the last good preview stays visible while you fix it.
-- **Markdown and Notum** — Open an existing Markdown file or use `.notum` for precise control over typography, columns, page headers and reusable layouts.
-- **Equations and citations** — Write inline maths, number equations, cite sources and link to figures, tables and sections by name.
-- **Charts and diagrams** — Turn a table into a chart, plot a function or draw a diagram directly in your manuscript.
-- **Offline export** — Save a PDF, HTML document or SVG page in the editor. The CLI also exports PNGs and can build all four formats at once.
+Notum updates the preview as you type. If an edit breaks the layout, the last good preview stays on screen.
+
+| Task | Notum | Typst | LaTeX |
+|---|---|---|---|
+| Jump to the source | Click the page in Split view | Click the [web preview](https://typst.app/blog/2023/march-update/) | [SyncTeX in Overleaf](https://docs.overleaf.com/navigating-in-the-editor/working-with-the-pdf-viewer/moving-between-the-editor-and-pdf) |
+| Use Markdown | Open `.md` files directly | [cmarker](https://typst.app/universe/package/cmarker/) package | [markdown](https://ctan.org/pkg/markdown) package |
+| Arrange columns | `@columns` or `@grid` | [columns](https://typst.app/docs/reference/layout/columns/) or [grid](https://typst.app/docs/reference/layout/grid/) | `twocolumn` or [multicol](https://ctan.org/pkg/multicol) |
+| Number equations | `@equation` | Set [`numbering`](https://typst.app/docs/reference/math/equation/#parameters-numbering) | [equation](https://www.overleaf.com/learn/latex/Mathematical_expressions) environment |
+| Cite sources | Inline BibTeX or a `.bib` file | [BibLaTeX or Hayagriva](https://typst.app/docs/reference/model/bibliography/) | [BibTeX](https://ctan.org/pkg/bibtex) or [biblatex](https://ctan.org/pkg/biblatex) |
+| Plot data and functions | `@chart` and `@plot` | [Lilaq](https://typst.app/universe/package/lilaq/) package | [PGFPlots](https://ctan.org/pkg/pgfplots) package |
+| Draw diagrams | `@draw` | [Built-in shapes](https://typst.app/docs/reference/visualize/) or [CeTZ](https://typst.app/universe/package/cetz/) | [TikZ](https://ctan.org/pkg/pgf) package |
+| Export pages offline | PDF, SVG and PNG | [PDF, SVG and PNG](https://typst.app/docs/web-app/export-and-preview/) | PDF, then [convert to SVG or PNG](https://manpages.debian.org/testing/poppler-utils/pdftocairo.1.en.html) |
+| Publish on the web | HTML with MathML | [Experimental HTML export](https://typst.app/docs/reference/html/) | [TeX4ht](https://ctan.org/pkg/tex4ht) for HTML and MathML |
+
+## Performance
+
+We exported the same survey to PDF on an Apple M2 Max, using Tectonic for LaTeX. Each time is the median of nine command-line runs.
+
+| Survey | Notum (ms) | Typst (ms) | LaTeX (ms) |
+|---|---:|---:|---:|
+| 1 page | 13.0 | 15.9 | 552.0 |
+| 10 pages | 17.7 | 24.7 | 561.6 |
+| 10 pages with images | 31.6 | 34.1 | 689.9 |
+| 100 pages | 58.8 | 104.5 | 732.1 |
+
+On the 100-page survey, Notum finished fastest at **58.8 ms** and LaTeX produced the smallest PDF at **186.5 KiB**.
+
+<details>
+<summary>PDF sizes and benchmark method</summary>
+
+| Survey | Notum (KiB) | Typst (KiB) | LaTeX (KiB) |
+|---|---:|---:|---:|
+| 1 page | 14.2 | 22.1 | 13.0 |
+| 10 pages | 43.4 | 85.1 | 30.1 |
+| 10 pages with images | 133.2 | 187.9 | 172.8 |
+| 100 pages | 323.2 | 707.9 | 186.5 |
+
+We wrote the survey in each tool’s own language, using Latin Modern, US Letter paper, one-inch margins and explicit page breaks. Each page has a heading, eight paragraphs, a numbered equation and a table. The illustrated version replaces four paragraphs on each page with the same PNG.
+
+We ran Notum 0.1.1, Typst 0.15.1 and Tectonic 0.17.0 on macOS. After one warm-up per case, we rotated the order of the tools and started a fresh process for every export. Timings include startup, reading the source and writing the PDF. Tectonic used cached resources and one LaTeX pass.
+
+We checked page counts and extracted text. Line breaks and PDF structure can differ. These timings cover command-line exports of this survey. Live preview uses a separate incremental compiler session.
+
+</details>
 
 ## CLI
 
