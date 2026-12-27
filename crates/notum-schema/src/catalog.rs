@@ -639,6 +639,22 @@ pub(super) const BLOCKS: &[Cmd] = &[
         "Preserve literal source and indentation",
         " {\n    ${0}\n}",
         arg("escaped", SWITCH, "Decode escaped braces and backslashes"),
+        arg(
+            "language",
+            Identifier,
+            "Language of the example, such as notum"
+        ),
+        NAMED_STYLE,
+        arg("frame", SWITCH, "Draw a border and background").default("off"),
+        arg("numbers", SWITCH, "Number the lines").default("off"),
+        arg("highlight", SWITCH, "Colour Notum syntax").default("off"),
+        arg("monospace", SWITCH, "Use the fixed-width face").default("off"),
+        SIZE,
+        LEADING,
+        TEXT_COLOR,
+        arg("fill", Color, "Background inside the frame"),
+        arg("border", Color, "Border and line number colour"),
+        SPACE_AFTER,
     ),
     cmd!(
         "theorem",

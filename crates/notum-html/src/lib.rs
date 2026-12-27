@@ -10,6 +10,7 @@ use std::{collections::BTreeMap, fmt::Write, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 use notum_page::escape as esc;
+mod code;
 
 fn styled(out: &mut String, run: &StyledRun) {
     let tags = [
@@ -345,6 +346,9 @@ fn typography(p: &Paper) -> Result<String> {
     if let Some(ink) = p.link_color {
         write!(css, "article a{{color:{ink}}}")?;
     }
+    if p.blocks.iter().any(|b| b.code.is_some()) {
+        css.push_str(code::CSS);
+    }
     let mut embed = |name: &str, style: &str, bytes: &[u8]| -> Result<()> {
         write!(
             css,
@@ -532,7 +536,10 @@ fn article(p: &Paper, resources: &notum_layout::Resources) -> Result<String> {
                     }
                 }
             }
-            "code" => write!(out, r#"<pre id="{id}"><code>{}</code></pre>"#, esc(&b.text))?,
+            "code" => match b.code {
+                None => write!(out, r#"<pre id="{id}"><code>{}</code></pre>"#, esc(&b.text))?,
+                Some(style) => code::listing(&mut out, b, style)?,
+            },
             "index" => write!(
                 out,
                 r#"<section role="doc-index" aria-labelledby="{id}"><h2 id="{id}">Index</h2><ul>"#

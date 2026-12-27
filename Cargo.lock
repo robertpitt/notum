@@ -4679,6 +4679,7 @@ dependencies = [
  "notum-layout",
  "notum-page",
  "notum-parser",
+ "notum-syntax",
  "roxmltree",
 ]
 
@@ -4716,6 +4717,7 @@ dependencies = [
  "notum-parser",
  "notum-plots",
  "notum-svg-write",
+ "notum-syntax",
  "roxmltree",
  "serde",
  "serde_json",

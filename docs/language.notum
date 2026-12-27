@@ -399,7 +399,7 @@ Compare $2x+1$ with ${x}_{i}$.
 @table(style: signatures) {
     Command or group | Positional fields | Named fields
     **@list** | kind: unordered / ordered = unordered | markers: Switch
-    **@code** | — | escaped: Switch
+    **@code** | — | style: StyleList, language: Identifier, frame: Switch = off, numbers: Switch = off, highlight: Switch = off, monospace: Switch = off, size: pt[6..64], leading: pt[6..72], color: Color, fill: Color, border: Color, space_after: pt[0..144], escaped: Switch
 }
 
 Shortcuts start on a fresh line in block context. A heading consumes one line. The number
@@ -425,7 +425,7 @@ braces and backslashes from shortcut expansion.
 @table(style: lookup) {
     Form | When to use it
     **Inline literal** | Surround a short piece of code with backticks to keep it in the sentence.
-    **Fenced block** | Put three or more backticks or tildes on a fresh line. A hint such as notum can follow the opening fence.
+    **Fenced block** | Put three or more backticks or tildes on a fresh line. The first word of a hint names its language.
     **Command** | Use @code with a braced body when the braces inside it balance.
 }
 
@@ -927,7 +927,7 @@ String length counts Unicode scalars. Collection length counts entries.
 
 **Roles.** Omitting the theme selects **`default`**. The page templates **`article`** and **`article-v1`**
 select the earlier theme. Neither may be combined with an explicit default theme. A theme groups visual properties by role. The roles are page, title,
-author (also byline), abstract, chapter, appendix, section, subsection, subsubsection, paragraph, theorem, equation,
+author (also byline), abstract, chapter, appendix, section, subsection, subsubsection, paragraph, code, theorem, equation,
 table, figure, chart, plot, graph, draw, columns, row, grid and panel. One nested level selects
 table header or cell, graph node or edge, or a style-bearing drawing, chart or plot mark.
 Content, IDs, sources and captions belong on elements.
@@ -936,7 +936,7 @@ Content, IDs, sources and captions belong on elements.
 enclosing **`@with`** scopes, named styles left to right and explicit fields. StyleList takes one
 style name or a bracketed comma list of 1 to 32. Each property must be valid on its target.
 A parenthesised style supplies visual fields. A targeted style defaults to paragraph or inherits
-its parent's target. Inheritance requires an earlier compatible rule.
+its parent's target. Inheritance requires an earlier compatible rule. Code ignores **`@with`**.
 
 **Templates.** A template supplies page properties and an optional paragraph style for explicit paragraphs.
 A page style also affects bare prose. A master supplies *`columns`*, *`widths`*, *`gap`*, *`balance`*,

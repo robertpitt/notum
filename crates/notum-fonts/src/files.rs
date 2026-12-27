@@ -20,6 +20,10 @@ static EMBEDDED: [&[u8]; 4] = [
     include_bytes!("../assets/latinmodern-math.otf"),
 ];
 
+/// The fixed-width face for code. Every family shares it.
+pub const MONO_NAME: &str = "lmmono10-regular.otf";
+static MONO: &[u8] = include_bytes!("../assets/lmmono10-regular.otf");
+
 static PAGELLA: [&[u8]; 4] = [
     include_bytes!("../assets/texgyrepagella-regular.otf"),
     include_bytes!("../assets/texgyrepagella-bold.otf"),
@@ -139,13 +143,17 @@ pub(super) fn embedded_index(bytes: &[u8]) -> Option<usize> {
         // An arbitrary FontSet supplied by a library caller must never start
         // reading external resources just to identify a cached face.
         #[cfg(feature = "shared-fallbacks")]
-        let faces = FACES.get()?.each_ref().map(Vec::as_slice);
+        let faces: &[&[u8]] = &FACES
+            .get()
+            .map(|f| f.each_ref().map(Vec::as_slice))
+            .unwrap_or_default();
         #[cfg(not(feature = "shared-fallbacks"))]
-        let faces = fallbacks().ok()?;
+        let faces: &[&[u8]] = &fallbacks().ok()?;
         faces
-            .into_iter()
-            .position(matches)
+            .iter()
+            .position(|face| matches(face))
             .map(|i| i + EMBEDDED.len())
+            .or_else(|| matches(MONO).then_some(EMBEDDED.len() + FALLBACK_NAMES.len()))
     })
 }
 
@@ -184,6 +192,7 @@ pub fn family_math(dir: &Path, name: &str) -> Result<Cow<'static, [u8]>> {
 }
 
 /// Resolve regular, bold and italic faces followed by the usual text fallbacks.
+/// The fixed-width code face is always last.
 pub fn family_faces(dir: &Path, name: &str) -> Result<Vec<Cow<'static, [u8]>>> {
     let mut bytes = (0..3)
         .map(|i| selected(dir, name, i))
@@ -201,6 +210,7 @@ pub fn family_faces(dir: &Path, name: &str) -> Result<Vec<Cow<'static, [u8]>>> {
     }
     // Explicitly supplied fonts have priority over the bundled fallbacks.
     bytes.extend(fallbacks()?.map(Cow::Borrowed));
+    bytes.push(Cow::Borrowed(MONO));
     Ok(bytes)
 }
 

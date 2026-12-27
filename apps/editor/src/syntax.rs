@@ -62,7 +62,7 @@ pub fn set_hover(
     });
 }
 
-type Run = (Range<usize>, Ink);
+use notum_syntax::highlight::Run;
 
 #[derive(Default)]
 struct Syntax {
@@ -179,7 +179,7 @@ impl Syntax {
                 styles.push((pos..span.start, HighlightStyle::default()));
             }
             let end = range.end.min(span.end);
-            styles.push((span.start.max(pos)..end, name.style()));
+            styles.push((span.start.max(pos)..end, colors::style(*name)));
             pos = end;
         }
         if pos < range.end {
@@ -308,7 +308,7 @@ mod tests {
         assert!(syntax.dots.contains(&(swatch, 0xff754b)));
         let hash = source.find("#FF754B").unwrap();
         let hash_style = syntax.visible(&(hash..hash + 1))[0].1;
-        assert_eq!(hash_style, Ink::String.style());
+        assert_eq!(hash_style, colors::style(Ink::String));
         assert!(hash_style.background_color.is_none() && hash_style.underline.is_none());
         let example = source.find("```notum\n@style").unwrap() + 10;
         assert!(

@@ -1530,7 +1530,13 @@ fn compose_pages<T>(
                             )?);
                         }
                     }
-                    "code" => body.extend(code::rows(&mut fonts, b, cw, layout.theme.ink())?),
+                    "code" => body.extend(code::rows(
+                        &mut fonts,
+                        b,
+                        cw,
+                        layout.theme.ink(),
+                        data.len() - 1,
+                    )?),
                     "chapter" | "appendix" | "index" | "section" | "subsection"
                     | "subsubsection" | "ordered-item" | "unordered-item" => {
                         body.extend(compose(&mut fonts, &b.id, &b.kind, words, cw, &inline)?)

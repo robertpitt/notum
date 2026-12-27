@@ -55,7 +55,8 @@ fn describe_fonts() -> Result<()> {
         .map(PathBuf::from)
         .into_iter()
         .chain(notum_fonts::fallback_paths())
-        .chain(notum_fonts::FALLBACK_NAMES.map(PathBuf::from));
+        .chain(notum_fonts::FALLBACK_NAMES.map(PathBuf::from))
+        .chain([PathBuf::from(notum_fonts::MONO_NAME)]);
     for (name, bytes) in names.zip(data) {
         println!("{:x}  {}", Sha256::digest(bytes), name.display());
     }

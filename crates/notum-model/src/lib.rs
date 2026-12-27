@@ -339,6 +339,9 @@ pub struct Block {
     pub math: Vec<notum_math_syntax::Tree>,
     #[serde(skip)]
     pub display_tree: Option<notum_math_syntax::Tree>,
+    /// Presentation of a code block. Plain blocks keep None.
+    #[serde(skip)]
+    pub code: Option<CodeStyle>,
     #[serde(skip)]
     pub table: Option<Table>,
     #[serde(skip)]
@@ -375,6 +378,24 @@ pub struct Block {
     /// Preserve the aspect ratio of imported images, networks and drawings.
     #[serde(skip)]
     pub max_height_pt: Option<f64>,
+}
+
+/// Optional furniture and colour for literal source. The text itself stays in
+/// `Block::text`, so numbers and colours never enter the logical document.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CodeStyle {
+    pub frame: bool,
+    pub numbers: bool,
+    /// Set only for a language with highlighting rules.
+    pub highlight: bool,
+    pub monospace: bool,
+    pub fill: Option<Rgb>,
+    pub border: Option<Rgb>,
+}
+
+impl CodeStyle {
+    pub const FILL: Rgb = Rgb([246, 248, 252]);
+    pub const BORDER: Rgb = Rgb([110, 124, 148]);
 }
 
 #[derive(Debug)]

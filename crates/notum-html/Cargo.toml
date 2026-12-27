@@ -10,6 +10,7 @@ notum-base64.workspace = true
 notum-page.workspace = true
 notum-layout.workspace = true
 notum-parser = { path = "../notum-parser" }
+notum-syntax.workspace = true
 notum-citations = { path = "../notum-citations" }
 
 [dev-dependencies]

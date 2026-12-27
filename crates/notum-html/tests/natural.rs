@@ -42,3 +42,30 @@ fn upgrade_a_pipe_table_without_rewriting_rows() {
         assert!(!page.contains("---"));
     }
 }
+
+#[test]
+fn framed_code_copies_as_its_source() {
+    let source = "@box { A < B }\n\nEnd";
+    let plain = html(&format!("~~~notum\n{source}\n~~~"));
+    assert!(plain.contains("><code>@box { A &lt; B }\n\nEnd</code></pre>"));
+    assert!(!plain.contains("listing"));
+    let page = html(&format!(
+        "@theme(default) {{ code {{ frame: on, numbers: on, highlight: on, border: blue }} }}\n~~~notum\n{source}\n~~~"
+    ));
+    let at = page.find("<pre id").unwrap();
+    let end = page.find("</pre>").unwrap() + 6;
+    let block = roxmltree::Document::parse(&page[at..end]).unwrap();
+    assert_eq!(
+        block.root_element().attribute("class"),
+        Some("listing framed numbered")
+    );
+    let text: String = block
+        .descendants()
+        .filter_map(|n| n.is_text().then(|| n.text()).flatten())
+        .collect();
+    assert_eq!(text, format!("{source}\n"));
+    assert!(
+        page.contains(r#"<span style="color:#6228b1">@box</span>"#)
+            || page.contains("color:#6228b1")
+    );
+}

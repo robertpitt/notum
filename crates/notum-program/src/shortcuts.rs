@@ -215,7 +215,8 @@ impl<'s> Lower<'s, '_> {
                             "expected matching closing code fence",
                         ));
                     }
-                    self.code(&input[..block.end], &input[block.content])?;
+                    let hint = input[..block.content.start].trim_start_matches(['`', '~']);
+                    self.code(&input[..block.end], hint, &input[block.content])?;
                     raw.len() - text.len() + block.end
                 }
                 Some((_, TokenKind::PipeRow)) => self.table(rest)?,
@@ -424,14 +425,25 @@ impl<'s> Lower<'s, '_> {
         self.emit(&escaped, data)
     }
 
-    fn code(&mut self, block: &str, content: &str) -> Result<()> {
+    fn code(&mut self, block: &str, hint: &str, content: &str) -> Result<()> {
         if content.len() > 256 * 1024 {
             return Err(Error::new(
                 span(self.source, block),
                 "code block exceeds 256 KiB",
             ));
         }
-        let mut encoded = String::from("@code(escaped: on) {\n");
+        // A hint can hold any text. Only a plain first word names a language.
+        let language = hint.split_whitespace().next().filter(|word| {
+            word.len() <= 64
+                && word.starts_with(|c: char| c.is_ascii_alphabetic())
+                && word.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        });
+        let mut encoded = String::from("@code(escaped: on");
+        if let Some(language) = language {
+            encoded.push_str(", language: ");
+            encoded.push_str(language);
+        }
+        encoded.push_str(") {\n");
         for c in content.chars() {
             if matches!(c, '{' | '}' | '\\') {
                 encoded.push('\\');

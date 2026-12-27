@@ -18,6 +18,7 @@ notum-charts.workspace = true
 notum-citations.workspace = true
 notum-fonts.workspace = true
 notum-parser.workspace = true
+notum-syntax.workspace = true
 notum-assets.workspace = true
 notum-page.workspace = true
 web-time.workspace = true

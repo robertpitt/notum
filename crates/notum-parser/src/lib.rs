@@ -10,9 +10,10 @@
 /// The project loader resolves this directive at a block boundary.
 pub const INCLUDE_DIRECTIVE: &str = "@include requires a project root";
 pub use notum_model::{
-    Bleed, Block, CellRun, CitationKey, Cite, ColumnRegion, ColumnWidth, Container, Float, Inline,
-    InlineFormat, InlineKind, ListItem, NodeId, PageChange, PageGeometry, Paper, ParsedPaper, Rgb,
-    RunningText, Sources, Table, TableCell, TableRules, TextAlign, TextFace, valid_https,
+    Bleed, Block, CellRun, CitationKey, Cite, CodeStyle, ColumnRegion, ColumnWidth, Container,
+    Float, Inline, InlineFormat, InlineKind, ListItem, NodeId, PageChange, PageGeometry, Paper,
+    ParsedPaper, Rgb, RunningText, Sources, Table, TableCell, TableRules, TextAlign, TextFace,
+    valid_https,
 };
 use notum_schema::DEFAULT_PAPER;
 use std::{
@@ -212,6 +213,25 @@ fn typography(b: &mut Block, args: &mut Args<'_>) -> Result<()> {
     b.space_after_pt = args.points("space_after", 0., 144.)?;
     b.color = args.options.remove("color").map(color).transpose()?;
     b.face = args.options.remove("face").map(text_face).transpose()?;
+    Ok(())
+}
+
+/// The language selects highlighting rules. An unknown one prints plainly.
+fn code_style(b: &mut Block, args: &mut Args<'_>) -> Result<()> {
+    let notum = args.identifier("language")? == Some("notum");
+    let style = CodeStyle {
+        frame: args.switch("frame", "on")?,
+        numbers: args.switch("numbers", "on")?,
+        highlight: args.switch("highlight", "on")? && notum,
+        monospace: args.switch("monospace", "on")?,
+        fill: args.options.remove("fill").map(color).transpose()?,
+        border: args.options.remove("border").map(color).transpose()?,
+    };
+    b.size_pt = args.points("size", 6., 64.)?;
+    b.leading_pt = args.points("leading", 6., 72.)?;
+    b.space_after_pt = args.points("space_after", 0., 144.)?;
+    b.color = args.options.remove("color").map(color).transpose()?;
+    b.code = (style != CodeStyle::default()).then_some(style);
     Ok(())
 }
 
@@ -1364,7 +1384,10 @@ impl<'a> Parser<'a> {
                 prose = self.numbered(&mut b, command, &mut args, n, context)?;
             }
             "p" => prose = self.paragraph().trim(),
-            "code" => b.text = self.code_body(args.switch("escaped", "on")?)?,
+            "code" => {
+                code_style(&mut b, &mut args)?;
+                b.text = self.code_body(args.switch("escaped", "on")?)?
+            }
             "pagebreak" | "columnbreak" => {
                 if self
                     .paper

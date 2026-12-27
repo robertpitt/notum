@@ -258,3 +258,21 @@ fn editing_partial_themes_and_empty_legacy_rules_is_safe() {
     let src = "@style blank {}\n@style paper for page { paragraph: blank }\n@page(A4, style: paper)\nText";
     assert!(expand(src).unwrap().text.ends_with("Text"));
 }
+
+#[test]
+fn code_takes_its_theme_role_and_ignores_scoped_prose_settings() {
+    let sample = "~~~notum\nA\n~~~";
+    let plain = expand(sample).unwrap().text;
+    let scoped = expand(&format!("@with(size: 12pt, color: red) {{\n{sample}\n}}")).unwrap();
+    assert!(scoped.text.contains(plain.trim()), "{}", scoped.text);
+    let themed = expand(&format!(
+        "@theme(default) {{ code {{ frame: on, size: 8pt }} }}\n@with(size: 12pt) {{\n{sample}\n}}"
+    ))
+    .unwrap();
+    let header = themed.text.lines().find(|l| l.contains("@code(")).unwrap();
+    assert!(
+        header.contains("frame: on") && header.contains("size: 8pt"),
+        "{header}"
+    );
+    assert!(header.contains("language: notum"), "{header}");
+}

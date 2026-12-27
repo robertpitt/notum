@@ -44,6 +44,7 @@ pub const THEME_ROLES: &[&str] = &[
     "subsection",
     "subsubsection",
     "paragraph",
+    "code",
     "theorem",
     "equation",
     "table",

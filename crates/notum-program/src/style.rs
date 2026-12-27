@@ -564,9 +564,13 @@ impl Styles {
         {
             defaults.extend(borrow_fields(&rule.fields));
         }
-        inherit_visual(&mut defaults, &self.layer, spec, |k| {
-            !wrapper_property(name, k)
-        });
+        // Scoped prose settings leave literal source alone, so samples keep one
+        // look wherever they appear. The theme and named styles set theirs.
+        if name != "code" {
+            inherit_visual(&mut defaults, &self.layer, spec, |k| {
+                !wrapper_property(name, k)
+            });
+        }
         if let Some(targeted) = self.targeted.get(role) {
             defaults.extend(borrow_fields(targeted));
         }

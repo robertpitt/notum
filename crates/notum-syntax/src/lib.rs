@@ -109,6 +109,7 @@ pub enum TokenKind {
 mod snapshot;
 pub use snapshot::Snapshot;
 mod arguments;
+pub mod highlight;
 pub mod program;
 pub mod shortcuts;
 

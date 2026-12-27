@@ -89,7 +89,8 @@ fn cff_banks_share_outlines_and_keep_distinct_unicode_sequences() {
 #[test]
 fn fallback_subsets_share_one_program_across_pages_and_encoding_banks() {
     let fonts = notum_fonts::load(Path::new("")).unwrap();
-    let han_index = fonts.len() - 1;
+    // The fixed-width code face follows the two bundled fallbacks.
+    let han_index = fonts.len() - 2;
     let arabic_index = han_index - 1;
     let han = Face::parse(&fonts[han_index], 0).unwrap();
     let arabic = Face::parse(&fonts[arabic_index], 0).unwrap();
@@ -169,7 +170,7 @@ fn fallback_subsets_share_one_program_across_pages_and_encoding_banks() {
 #[test]
 fn one_arabic_outline_keeps_two_distinct_unicode_sequences() {
     let fonts = notum_fonts::load(Path::new("")).unwrap();
-    let index = fonts.len() - 2;
+    let index = fonts.len() - 3;
     let face = Face::parse(&fonts[index], 0).unwrap();
     let glyph = face.glyph_index('أ').unwrap().0;
     // An alef with hamza can be authored as one scalar or a base and mark.

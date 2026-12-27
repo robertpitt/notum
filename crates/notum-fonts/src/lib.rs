@@ -230,7 +230,7 @@ impl Fonts<'_> {
         let mut glyphs = Vec::new();
         let mut ink = Drawing::default();
         let mut svg = String::new();
-        if self.faces.len() > 3 && font < 3 && !text.is_ascii() {
+        if self.faces.len() > 3 && !text.is_ascii() {
             let run = self.shape_run(font, text, 0, sz, self.language.as_ref(), &self.features)?;
             glyphs.reserve_exact(run.glyphs.len());
             let rtl = text.chars().any(rtl_character);
@@ -362,8 +362,8 @@ fn outline(
 
 mod files;
 pub use files::{
-    FALLBACK_NAMES, NAMES, bundled_fallbacks, fallback_paths, family_faces, family_math, load,
-    math, math_face, regular_face, shared_fallback_dir, text_faces,
+    FALLBACK_NAMES, MONO_NAME, NAMES, bundled_fallbacks, fallback_paths, family_faces, family_math,
+    load, math, math_face, regular_face, shared_fallback_dir, text_faces,
 };
 
 /// Visual token order for a line. Callers retain the original logical order
