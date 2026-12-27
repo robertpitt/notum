@@ -1,11 +1,9 @@
 //! Adapt Notum's UTF-8 syntax spans to GPUI Kit's editor. The editor keeps
 //! the rope, selections and undo history. A cancellable task owns each parse.
-mod colors;
 mod gutter;
 pub use gutter::Assets;
 pub(crate) mod service;
 use crate::document::Revisions;
-use colors::Ink;
 use gpui_kit::{
     App, Context, HighlightStyle, SharedString, Task, Window,
     base::input::{
@@ -14,6 +12,7 @@ use gpui_kit::{
     },
 };
 use notum_syntax::TokenKind;
+use notum_syntax::highlight::{self, Ink};
 use std::{cell::RefCell, ops::Range, rc::Rc, time::Duration};
 
 pub fn install(cx: &mut App) {
@@ -133,7 +132,7 @@ fn analyze(rope: &Rope, folding: bool, revisions: &Revisions) -> Syntax {
             .sort_unstable_by_key(|f| (f.start_line, std::cmp::Reverse(f.end_line)));
         syntax.folds.dedup_by_key(|f| f.start_line);
     }
-    colors::collect(&mut syntax.runs, source, tree, 0, true);
+    highlight::collect(&mut syntax.runs, source, tree, 0, true);
     syntax
 }
 
@@ -179,7 +178,7 @@ impl Syntax {
                 styles.push((pos..span.start, HighlightStyle::default()));
             }
             let end = range.end.min(span.end);
-            styles.push((span.start.max(pos)..end, colors::style(*name)));
+            styles.push((span.start.max(pos)..end, notem_ui::highlight_style(*name)));
             pos = end;
         }
         if pos < range.end {
@@ -308,7 +307,7 @@ mod tests {
         assert!(syntax.dots.contains(&(swatch, 0xff754b)));
         let hash = source.find("#FF754B").unwrap();
         let hash_style = syntax.visible(&(hash..hash + 1))[0].1;
-        assert_eq!(hash_style, colors::style(Ink::String));
+        assert_eq!(hash_style, notem_ui::highlight_style(Ink::String));
         assert!(hash_style.background_color.is_none() && hash_style.underline.is_none());
         let example = source.find("```notum\n@style").unwrap() + 10;
         assert!(

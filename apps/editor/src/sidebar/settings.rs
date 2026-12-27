@@ -1,8 +1,7 @@
 //! The settings screen replaces the editor and preview without dropping
 //! either entity, so returning to the document preserves selections and undo.
 use super::*;
-use gpui_kit::component::switch::Switch;
-use preview::Format;
+use ui::{kit::toggle, setting as item};
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum Section {
@@ -33,35 +32,6 @@ impl Section {
     }
 }
 
-fn item(title: &'static str, description: &'static str, control: impl IntoElement) -> Div {
-    div()
-        .w_full()
-        .flex()
-        .items_center()
-        .gap_5()
-        .py_4()
-        .border_b_1()
-        .border_color(rgb(RULE))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(div().font_weight(FontWeight::MEDIUM).child(title))
-                .child(div().text_sm().text_color(rgb(SUBTLE)).child(description)),
-        )
-        .child(div().flex_shrink_0().text_sm().child(control))
-}
-
-fn toggle(title: &'static str, checked: bool) -> Switch {
-    Switch::new(title)
-        .accessibility_label(title)
-        .checked(checked)
-        .color(rgb(ACCENT))
-}
-
 fn stepper(
     id: &'static str,
     value: String,
@@ -69,28 +39,21 @@ fn stepper(
     cx: &Context<Workspace>,
 ) -> Div {
     let control = |step: i32, icon| {
-        Button::new((id, usize::from(step > 0)))
-            .small()
-            .ghost()
-            .icon(icon)
-            .tooltip(format!(
-                "{} {id}",
-                if step < 0 { "Decrease" } else { "Increase" }
-            ))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                adjust(this, step, cx);
-                cx.notify();
-            }))
+        ui::kit::tool(
+            (id, usize::from(step > 0)),
+            format!("{} {id}", if step < 0 { "Decrease" } else { "Increase" }),
+        )
+        .icon(icon)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            adjust(this, step, cx);
+            cx.notify();
+        }))
     };
-    div()
-        .flex()
-        .items_center()
-        .border_1()
-        .border_color(rgb(RULE))
-        .rounded_md()
-        .child(control(-1, IconName::Minus))
-        .child(div().w(px(70.)).text_center().child(value))
-        .child(control(1, IconName::Plus))
+    ui::stepper(
+        value,
+        control(-1, IconName::Minus),
+        control(1, IconName::Plus),
+    )
 }
 
 fn frame_summary(samples: &std::collections::VecDeque<f64>) -> String {
@@ -135,79 +98,42 @@ impl Workspace {
 
     pub(crate) fn settings_screen(&self, cx: &Context<Self>) -> AnyElement {
         let current = self.sidebar.settings.unwrap_or_default();
-        let title = TitleBar::new()
-            .h(px(44.))
-            .bg(rgb(0xf2f2f8))
-            .border_b_1()
-            .border_color(rgb(RULE))
-            .child(
-                div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Settings")),
-            );
+        let title = ui::kit::title_bar().child(
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(div().font_weight(FontWeight::SEMIBOLD).child("Settings")),
+        );
         let note = div().p_2().text_xs().text_color(rgb(SUBTLE));
-        let nav = div()
-            .w(px(202.))
-            .h_full()
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .bg(rgb(PANEL))
-            .border_r_1()
-            .border_color(rgb(RULE))
-            .p_3()
-            .child(
-                div()
-                    .mb_1()
-                    .pb_2()
-                    .border_b_1()
-                    .border_color(rgb(RULE))
-                    .child(
-                        row("back", false)
-                            .h(px(35.))
-                            .text_color(rgb(ACCENT))
-                            .child(Icon::new(IconName::ChevronLeft).small())
-                            .child("Back to document")
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.close_settings(window, cx)),
-                            ),
-                    ),
-            )
-            .children(
-                [
-                    Section::Editor,
-                    Section::Preview,
-                    Section::Shortcuts,
-                    Section::Performance,
-                ]
-                .map(|section| {
-                    row(section.title(), false)
-                        .h(px(35.))
-                        .gap_2()
-                        .when(section == current, |el| {
-                            el.bg(rgb(0xffffff)).shadow_sm().text_color(rgb(ACCENT))
-                        })
-                        .child(Icon::new(section.icon()).small())
-                        .child(section.title())
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.shortcuts.cancel();
-                            this.sidebar.settings = Some(section);
-                            cx.notify();
-                        }))
-                }),
-            )
-            .child(div().flex_1())
-            .child(if current == Section::Shortcuts {
-                note.child("Applies to all windows")
-            } else if let Some(error) = preferences::error(cx) {
-                note.text_color(rgb(0xa72e42)).child(error)
-            } else {
-                note.child("Kept for the next launch")
-            });
+        let nav = ui::kit::settings_sidebar(
+            cx.listener(|this, _, window, cx| this.close_settings(window, cx)),
+        )
+        .children(
+            [
+                Section::Editor,
+                Section::Preview,
+                Section::Shortcuts,
+                Section::Performance,
+            ]
+            .map(|section| {
+                ui::kit::settings_link(section.title(), section.icon(), section == current)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.shortcuts.cancel();
+                        this.sidebar.settings = Some(section);
+                        cx.notify();
+                    }))
+            }),
+        )
+        .child(div().flex_1())
+        .child(if current == Section::Shortcuts {
+            note.child("Applies to all windows")
+        } else if let Some(error) = preferences::error(cx) {
+            note.text_color(rgb(color::ERROR)).child(error)
+        } else {
+            note.child("Kept for the next launch")
+        });
         let content = div()
             .id(current.title())
             .flex_1()
@@ -216,33 +142,20 @@ impl Workspace {
             .when(current != Section::Shortcuts, |el| el.overflow_y_scroll())
             .p_6()
             .child(
-                div()
-                    .w_full()
-                    .when(current == Section::Shortcuts, |el| el.h_full())
-                    .max_w(px(740.))
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .pb_4()
-                            .border_b_1()
-                            .border_color(rgb(RULE))
-                            .child(current.title()),
-                    )
-                    .children(match current {
+                ui::settings_page(current.title(), current == Section::Shortcuts).children(
+                    match current {
                         Section::Shortcuts => vec![self.shortcut_preferences(cx)],
                         Section::Editor => self.editor_preferences(cx).into(),
                         Section::Preview => self.preview_preferences(cx).into(),
                         Section::Performance => self.performance_preferences(cx).into(),
-                    }),
+                    },
+                ),
             );
         div()
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(0xffffff))
+            .bg(rgb(color::SURFACE))
             .child(title)
             .child(div().flex_1().min_h_0().flex().child(nav).child(content))
             .into_any_element()
@@ -289,44 +202,26 @@ impl Workspace {
     fn preview_preferences(&self, cx: &Context<Self>) -> [Div; 3] {
         let zoom = self.preview.read(cx).zoom();
         let current = self.preview.read(cx).format();
-        let formats = div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .p_1()
-            .rounded_md()
-            .bg(rgb(0xeeeef6))
-            .children(Format::ALL.into_iter().map(|format| {
-                div()
-                    .id(format.label())
-                    .rounded_md()
-                    .cursor_pointer()
-                    .px_2()
-                    .py_1()
-                    .when(format == current, |el| {
-                        el.bg(rgb(0xffffff)).shadow_sm().text_color(rgb(ACCENT))
-                    })
-                    .when(format != current, |el| el.hover(|el| el.bg(rgb(0xe6e6f2))))
-                    .child(format.label())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.preview
-                            .update(cx, |view, cx| view.choose_format(format, cx));
-                        cx.notify();
-                    }))
-            }));
+        let formats = ui::segments().children(preview::FORMATS.into_iter().map(|format| {
+            ui::segment(format.label(), format == current, Compact).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.preview
+                        .update(cx, |view, cx| view.choose_format(format, cx));
+                    cx.notify();
+                },
+            ))
+        }));
         let scale = div()
             .flex()
             .items_center()
             .gap_2()
             .child(
-                Button::new("fit")
-                    .small()
-                    .ghost()
-                    .label("Fit")
-                    .on_click(cx.listener(|this, _, _, cx| {
+                ui::action("fit", "Fit", Tone::Plain, Compact).on_click(cx.listener(
+                    |this, _, _, cx| {
                         this.preview.update(cx, |view, cx| view.set_zoom(1., cx));
                         cx.notify();
-                    })),
+                    },
+                )),
             )
             .child(stepper(
                 "page zoom",

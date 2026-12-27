@@ -332,45 +332,24 @@ impl Workspace {
             .map(|d| format!("{}    {}", d.code, d.message))
             .or_else(|| self.error.clone())
             .unwrap_or_default();
-        div()
-            .h(px(29.))
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_2()
-            .bg(rgb(0xf4f4fa))
-            .border_t_1()
-            .border_color(rgb(0xdadbe5))
-            .text_xs()
-            .text_color(rgb(0x565875))
+        ui::status_bar()
             .child(
-                Button::new("problems")
-                    .xsmall()
-                    .ghost()
+                ui::kit::quiet_action("problems")
                     .label(summary.problems())
                     .tooltip("Show problems and fixes")
                     .on_click(
                         cx.listener(|app, _, w, cx| app.show_palette(Panel::Problems, w, cx)),
                     ),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(rgb(if summary.errors > 0 || self.error.is_some() {
-                        0xa72e42
-                    } else {
-                        0x855013
-                    }))
-                    .child(message),
-            )
+            .child(ui::status_message(
+                message,
+                summary.errors > 0 || self.error.is_some(),
+            ))
             .when(issue.is_some_and(|d| !d.fixes.is_empty()), |el| {
                 el.child(
-                    Button::new("quick-fix")
-                        .xsmall()
-                        .label("Quick fix")
+                    ui::action("quick-fix", "Quick fix", Tone::Primary, Compact)
+                        .h(px(22.))
+                        .text_xs()
                         .on_click(
                             cx.listener(|app, _, w, cx| app.show_palette(Panel::Problems, w, cx)),
                         ),
@@ -378,33 +357,22 @@ impl Workspace {
             })
             .when_some(style, |el, s| {
                 el.child(
-                    Button::new("style")
-                        .xsmall()
-                        .ghost()
+                    ui::kit::quiet_action("style")
                         .label("Style")
                         .tooltip(s.to_owned()),
                 )
             })
             .when(self.word_count, |el| el.child(count(summary.words, "word")))
             .child(
-                Button::new("position")
-                    .xsmall()
-                    .ghost()
+                ui::kit::quiet_action("position")
                     .label(format!("Ln {}, Col {}", pos.line + 1, pos.character + 1))
                     .on_click(cx.listener(|app, _, w, cx| app.show_palette(Panel::Line, w, cx))),
             )
-            // A steady width keeps the caret position still while the status changes.
-            .child(
-                div()
-                    .min_w(px(112.))
-                    .flex()
-                    .justify_end()
-                    .child(if self.exporting {
-                        "Exporting…".to_owned()
-                    } else {
-                        self.status.clone()
-                    }),
-            )
+            .child(ui::build_status(if self.exporting {
+                "Exporting…".to_owned()
+            } else {
+                self.status.clone()
+            }))
             .into_any_element()
     }
 }

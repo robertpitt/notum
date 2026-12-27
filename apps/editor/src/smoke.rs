@@ -87,7 +87,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
     let tabs = cx.update(|cx| workspace.read(cx).tabs.upgrade().unwrap());
     let mut single_top = px(0.);
     let mut first_sheet = Size::<Pixels>::default();
-    let mut sheet_formats = preview::Format::ALL
+    let mut sheet_formats = preview::FORMATS
         .into_iter()
         .filter(|f| *f != preview::Format::Html);
     let mut sheet_index = 0;
@@ -1004,7 +1004,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                     });
                     continue;
                 }
-                run(cx, Cmd::New(tabs::MARKDOWN));
+                run(cx, Cmd::New(ui::MARKDOWN));
             }
             35 => {
                 let md = cx.update(|cx| tabs.read(cx).current().clone());

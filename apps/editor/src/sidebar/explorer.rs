@@ -1,8 +1,9 @@
 //! Enumerate one level per request on GPUI's background executor. Only
 //! expanded folders retain reads. A collapsed branch cancels its children.
 use super::*;
-use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{Icon, tooltip::Tooltip};
 use std::{borrow::Cow, collections::HashMap, fs, io};
+use ui::color::RULE;
 
 #[derive(Debug)]
 struct Entry {
@@ -195,62 +196,43 @@ impl Workspace {
         let entry = &explorer.rows[index];
         let path = entry.path.clone();
         let active = explorer.active.as_ref() == Some(&path);
-        let icon = match (entry.folder, entry.expanded) {
-            (false, _) => IconName::FileText,
-            (_, true) => IconName::FolderOpen,
-            _ => IconName::Folder,
-        };
-        row(("file", index), active)
-            .tooltip(path_tip(&path))
-            .pl(px(5. + 13. * entry.depth.min(9) as f32))
-            .child(div().w(px(11.)).when(entry.folder, |el| {
-                el.child(
-                    Icon::new(if entry.expanded {
-                        IconName::ChevronDown
-                    } else {
-                        IconName::ChevronRight
-                    })
-                    .xsmall(),
-                )
-            }))
-            .child(Icon::new(icon).small())
-            .child(div().flex_1().truncate().child(name(&path).into_owned()))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let explorer = &mut this.sidebar.explorer;
-                // Another async read can insert rows above the clicked file.
-                let Some(index) = explorer.rows.iter().position(|entry| entry.path == path) else {
-                    return;
-                };
-                let entry = &mut explorer.rows[index];
-                if !entry.folder {
-                    if explorer.active.as_ref() != Some(&path) {
-                        this.open_path(path.clone(), cx);
-                    }
-                    return;
+        ui::kit::file_row(
+            ("file", index),
+            name(&path).into_owned(),
+            active,
+            entry.depth,
+            entry.folder.then_some(entry.expanded),
+        )
+        .tooltip(path_tip(&path))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            let explorer = &mut this.sidebar.explorer;
+            // Another async read can insert rows above the clicked file.
+            let Some(index) = explorer.rows.iter().position(|entry| entry.path == path) else {
+                return;
+            };
+            let entry = &mut explorer.rows[index];
+            if !entry.folder {
+                if explorer.active.as_ref() != Some(&path) {
+                    this.open_path(path.clone(), cx);
                 }
-                if entry.expanded {
-                    explorer.collapse(index);
-                } else {
-                    entry.expanded = true;
-                    let depth = entry.depth + 1;
-                    explorer.scan(path.clone(), depth, cx);
-                }
-                cx.notify();
-            }))
-            .into_any_element()
+                return;
+            }
+            if entry.expanded {
+                explorer.collapse(index);
+            } else {
+                entry.expanded = true;
+                let depth = entry.depth + 1;
+                explorer.scan(path.clone(), depth, cx);
+            }
+            cx.notify();
+        }))
+        .into_any_element()
     }
 
     pub(super) fn explorer_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         self.sidebar.explorer.sync(self.path.as_deref(), cx);
         let explorer = &self.sidebar.explorer;
-        let label = |title: &'static str| {
-            div()
-                .pl_2()
-                .py_1()
-                .text_xs()
-                .text_color(rgb(SUBTLE))
-                .child(title)
-        };
+        use ui::caption as label;
         let header = div()
             .flex_shrink_0()
             .flex()
@@ -268,19 +250,13 @@ impl Workspace {
                     .child(name(&explorer.root).into_owned()),
             )
             .child(
-                Button::new("choose-folder")
-                    .small()
-                    .ghost()
+                ui::kit::tool("choose-folder", "Open folder")
                     .icon(IconName::FolderOpen)
-                    .tooltip("Open folder")
                     .on_click(cx.listener(|this, _, _, cx| this.choose_folder(cx))),
             )
             .child(
-                Button::new("refresh-files")
-                    .small()
-                    .ghost()
+                ui::kit::tool("refresh-files", "Refresh files")
                     .icon(IconName::RefreshCw)
-                    .tooltip("Refresh files")
                     .on_click(cx.listener(|this, _, _, cx| {
                         let explorer = &mut this.sidebar.explorer;
                         explorer.set_root(explorer.root.clone(), cx);
@@ -303,7 +279,7 @@ impl Workspace {
             .pt_2()
             .when(!recent.is_empty(), |el| el.child(label("Recent")))
             .children(recent.into_iter().enumerate().map(|(index, path)| {
-                row(("recent", index), false)
+                ui::row(("recent", index), false, Compact)
                     .tooltip(path_tip(&path))
                     .child(Icon::new(IconName::FileText).small())
                     .child(div().flex_1().truncate().child(name(&path).into_owned()))
@@ -311,18 +287,20 @@ impl Workspace {
             }))
             .child(label("Examples"))
             .children(
-                ["kitchen-sync.notum", "fold.notum", "graphics.notum"]
+                [ui::KITCHEN_SYNC, ui::FOLD, ui::GRAPHICS]
                     .into_iter()
                     .enumerate()
-                    .map(|(index, label)| {
-                        row(
+                    .map(|(index, template)| {
+                        let label = ui::TEMPLATES[template].filename;
+                        ui::row(
                             ("example", index),
                             self.path.is_none() && self.name() == label,
+                            Compact,
                         )
                         .child(Icon::new(IconName::FileText).small())
                         .child(label)
                         .on_click(
-                            cx.listener(move |this, _, _, cx| this.open_template(3 + index, cx)),
+                            cx.listener(move |this, _, _, cx| this.open_template(template, cx)),
                         )
                     }),
             );
@@ -334,7 +312,13 @@ impl Workspace {
             .gap_1()
             .child(header)
             .when_some(explorer.error.clone(), |el, error| {
-                el.child(div().p_2().text_xs().text_color(rgb(0xa72e42)).child(error))
+                el.child(
+                    div()
+                        .p_2()
+                        .text_xs()
+                        .text_color(rgb(color::ERROR))
+                        .child(error),
+                )
             })
             .when(explorer.rows.is_empty() && explorer.error.is_none(), |el| {
                 el.child(label(if explorer.pending.is_empty() {

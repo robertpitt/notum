@@ -29,12 +29,10 @@ mod syntax;
 use document::{Heading, Revision};
 use gpui_kit::{
     component::{
-        IconName, Sizable, Theme, ThemeMode, TitleBar,
-        button::{Button, ButtonVariants},
-        h_resizable,
+        IconName, Sizable, Theme, ThemeMode, TitleBar, h_resizable,
         input::{
-            Editor, EditorState, InputEvent, InputHitArea, RangeDecoration,
-            RangeDecorationCollection, Rope, RopeExt,
+            EditorState, InputEvent, InputHitArea, RangeDecoration, RangeDecorationCollection,
+            Rope, RopeExt,
         },
         resizable_panel,
         tooltip::Tooltip,
@@ -49,15 +47,9 @@ use std::{
     time::Duration,
 };
 
-const EXAMPLE: &str = include_str!("../../../examples/kitchen-sync.notum");
-// The browser opens this first. The desktop app starts with Kitchen Sync.
-const DOCUMENTATION: &str = include_str!("../../../docs/documentation.notum");
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Mode {
-    Write,
-    Split,
-    Read,
-}
+use notem_ui::{self as ui, Density::Compact, Mode, Tone, color};
+#[cfg(any(not(target_family = "wasm"), test))]
+const EXAMPLE: &str = ui::TEMPLATES[ui::KITCHEN_SYNC].source;
 
 struct Workspace {
     editor: Entity<EditorState>,
@@ -473,7 +465,10 @@ impl Workspace {
         // Decorate rather than select the source. Typing after a jump must
         // never replace an entire paragraph or figure.
         self.source_highlight.set(
-            vec![RangeDecoration::new(row.span.clone()).with_color(rgba(0x764ee32b).into())],
+            vec![
+                RangeDecoration::new(row.span.clone())
+                    .with_color(rgba(color::HIGHLIGHT_RGBA).into()),
+            ],
             cx,
         );
         self.minimap
@@ -519,132 +514,57 @@ impl Workspace {
     }
 
     fn title(&self, cx: &Context<Self>) -> impl IntoElement {
-        let modes = [
-            ("Write", Mode::Write),
-            ("Split", Mode::Split),
-            ("Read", Mode::Read),
-        ];
-        TitleBar::new()
-            .h(px(44.))
-            .bg(rgb(0xf2f2f8))
-            .border_b_1()
-            .border_color(rgb(0xdadbe5))
+        let leading = div()
+            .relative()
+            .size_full()
+            .flex()
+            .items_center()
             .child(
-                div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .pr_3()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .relative()
-                            .flex()
-                            .items_center()
-                            .child(
-                                Button::new("toggle-sidebar")
-                                    .small()
-                                    .ghost()
-                                    .icon(IconName::PanelLeft)
-                                    .tooltip(shortcuts::tip("Toggle sidebar", Cmd::Sidebar, cx))
-                                    .on_click(
-                                        cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)),
-                                    ),
-                            )
-                            .children(self.document_name(cx)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .gap_1()
-                            .items_center()
-                            .p(px(3.))
-                            .rounded_lg()
-                            .bg(rgb(0xe2e2ec))
-                            .children(modes.into_iter().map(|(label, mode)| {
-                                div()
-                                    .id(label)
-                                    .px_3()
-                                    .py_1()
-                                    .text_sm()
-                                    .rounded_md()
-                                    .cursor_pointer()
-                                    .tooltip({
-                                        let tip = shortcuts::tip(label, Cmd::Mode(mode), cx);
-                                        move |w, cx| Tooltip::new(tip.clone()).build(w, cx)
-                                    })
-                                    .when(self.mode == mode, |el| el.bg(rgb(0xffffff)).shadow_sm())
-                                    .when(self.mode != mode, |el| {
-                                        el.text_color(rgb(0x676880))
-                                            .hover(|el| el.bg(rgb(0xebebf3)))
-                                    })
-                                    .child(label)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.set_mode(mode, window, cx)
-                                    }))
-                            })),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .flex()
-                            .items_center()
-                            .justify_end()
-                            .gap_2()
-                            .when(self.mode == Mode::Split, |el| {
-                                el.child(self.sync_button(cx))
-                            })
-                            .child(self.panel_button("insert", "{ }", "Insert", Panel::Insert, cx))
-                            .child(self.panel_button(
-                                "tools",
-                                "Aa",
-                                "Text and navigation",
-                                Panel::Tools,
-                                cx,
-                            ))
-                            .child(self.panel_button(
-                                "export",
-                                "Export",
-                                "Export document",
-                                Panel::Export,
-                                cx,
-                            ))
-                            .child(
-                                Button::new("open")
-                                    .small()
-                                    .ghost()
-                                    .icon(IconName::FolderOpen)
-                                    .tooltip(shortcuts::tip("Open a document", Cmd::Open, cx))
-                                    .on_click(cx.listener(|this, _, _, cx| this.open(cx))),
-                            )
-                            .child(
-                                Button::new("save")
-                                    .small()
-                                    .label(if cfg!(target_family = "wasm") {
-                                        "Download"
-                                    } else if self.writing {
-                                        "Saving…"
-                                    } else {
-                                        "Save"
-                                    })
-                                    .tooltip(shortcuts::tip(
-                                        if cfg!(target_family = "wasm") {
-                                            "Download source"
-                                        } else {
-                                            "Save"
-                                        },
-                                        Cmd::Save(false),
-                                        cx,
-                                    ))
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.save(false, window, cx).detach()
-                                    })),
-                            ),
-                    ),
+                ui::kit::tool(
+                    "toggle-sidebar",
+                    shortcuts::tip("Toggle sidebar", Cmd::Sidebar, cx),
+                )
+                .icon(IconName::PanelLeft)
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
             )
+            .children(self.document_name(cx));
+        let modes = ui::segments().children(Mode::ALL.map(|mode| {
+            let tip = shortcuts::tip(mode.label(), Cmd::Mode(mode), cx);
+            ui::mode_button(mode, self.mode, Compact)
+                .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+                .on_click(cx.listener(move |this, _, window, cx| this.set_mode(mode, window, cx)))
+        }));
+        let (label, tip) = if cfg!(target_family = "wasm") {
+            ("Download", "Download source")
+        } else if self.writing {
+            ("Saving…", "Save")
+        } else {
+            ("Save", "Save")
+        };
+        let save_tip = shortcuts::tip(tip, Cmd::Save(false), cx);
+        let actions = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .when(self.mode == Mode::Split, |el| {
+                el.child(self.sync_button(cx))
+            })
+            .child(self.panel_button("insert", "{ }", "Insert", Panel::Insert, cx))
+            .child(self.panel_button("tools", "Aa", "Text and navigation", Panel::Tools, cx))
+            .child(self.panel_button("export", "Export", "Export document", Panel::Export, cx))
+            .child(
+                ui::kit::tool("open", shortcuts::tip("Open a document", Cmd::Open, cx))
+                    .icon(IconName::FolderOpen)
+                    .on_click(cx.listener(|this, _, _, cx| this.open(cx))),
+            )
+            .child(
+                ui::action("save", label, Tone::Primary, Compact)
+                    .tooltip(move |w, cx| Tooltip::new(save_tip.clone()).build(w, cx))
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.save(false, window, cx).detach()),
+                    ),
+            );
+        ui::kit::title_bar().child(ui::toolbar(leading, modes, actions))
     }
 
     // The tab strip names each document once there is more than one.
@@ -661,31 +581,14 @@ impl Workspace {
             tip.push_str("   ·   Unsaved changes");
         }
         Some(
-            div()
-                .id("document-name")
-                // The title bar grows to fit its content. Keep a long name out
-                // of that measurement, so the buttons stay on screen.
+            ui::document_name(name, self.dirty)
+                // Do not measure a long name as part of the title bar.
                 .absolute()
                 .top_0()
                 .bottom_0()
                 .left(px(32.))
                 .right_0()
-                .flex()
-                .items_center()
-                .gap_2()
-                .text_sm()
-                .text_color(rgb(0x4d4e66))
-                .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
-                .child(div().min_w_0().truncate().child(name))
-                .when(self.dirty, |el| {
-                    el.child(
-                        div()
-                            .size(px(6.))
-                            .flex_shrink_0()
-                            .rounded_full()
-                            .bg(rgb(0x7757da)),
-                    )
-                }),
+                .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx)),
         )
     }
 
@@ -696,12 +599,9 @@ impl Workspace {
         tip: &'static str,
         panel: Panel,
         cx: &Context<Self>,
-    ) -> Button {
-        Button::new(id)
-            .small()
-            .ghost()
-            .label(label)
-            .tooltip(tip)
+    ) -> impl IntoElement {
+        ui::action(id, label, Tone::Plain, Compact)
+            .tooltip(move |w, cx| Tooltip::new(tip).build(w, cx))
             .on_click(cx.listener(move |app, _, w, cx| app.show_palette(panel, w, cx)))
     }
 }
@@ -718,13 +618,7 @@ impl Render for Workspace {
             || (self.sidebar.peeking() && self.mode == Mode::Read);
         self.preview
             .update(cx, |view, cx| view.set_obscured(obscure, cx));
-        let root = div()
-            .relative()
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(rgb(0xffffff))
-            .text_color(rgb(0x232338))
+        let root = ui::workspace()
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::run));
         if settings {
@@ -732,24 +626,20 @@ impl Render for Workspace {
         }
         let source = div()
             .size_full()
-            .bg(rgb(0xffffff))
+            .bg(rgb(color::SURFACE))
             .overflow_hidden()
             .key_context("NotumSource")
             .capture_any_mouse_down(cx.listener(Self::fold_click))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::source_click))
-            .child(
-                Editor::new(&self.editor)
-                    .bordered(false)
-                    .appearance(false)
-                    .h(relative(1.))
-                    .font_family(if cfg!(target_family = "wasm") {
-                        "Fira Mono"
-                    } else {
-                        "Menlo"
-                    })
-                    .text_size(px(self.font_size))
-                    .aria_label("Notum source"),
-            );
+            .child(ui::kit::source_editor(
+                &self.editor,
+                if cfg!(target_family = "wasm") {
+                    "Fira Mono"
+                } else {
+                    "Menlo"
+                },
+                self.font_size,
+            ));
         let body = match self.mode {
             Mode::Write => {
                 let map = self.write_minimap(window, cx);
@@ -765,7 +655,7 @@ impl Render for Workspace {
                             .h_full()
                             .flex_shrink_0()
                             .border_l_1()
-                            .border_color(rgb(0xdadbe5))
+                            .border_color(rgb(color::RULE))
                             .child(map),
                     )
                     .into_any_element()
@@ -841,7 +731,12 @@ fn main() {
                 initialize(cx, true);
                 Theme::global_mut(cx).font_family = "Noto Sans".into();
                 Theme::global_mut(cx).mono_font_family = "Fira Mono".into();
-                launch(None, DOCUMENTATION.to_owned(), tabs::DOCUMENTATION, cx);
+                launch(
+                    None,
+                    ui::TEMPLATES[ui::DOCUMENTATION].source.to_owned(),
+                    ui::DOCUMENTATION,
+                    cx,
+                );
             });
     }
 }
@@ -881,7 +776,7 @@ fn main() -> notum_svg::Result<()> {
             if smoke {
                 smoke::start(cx);
             } else {
-                launch(path, source, 3, cx);
+                launch(path, source, ui::KITCHEN_SYNC, cx);
             }
         });
     Ok(())

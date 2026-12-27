@@ -4452,6 +4452,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "notem-ui"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "gpui",
+ "gpui-kit",
+ "image",
+ "notum-analysis",
+ "notum-document",
+ "notum-ide",
+ "notum-pdf",
+ "notum-session",
+ "notum-svg",
+ "notum-syntax",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "notify"
 version = "9.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4620,8 +4639,8 @@ dependencies = [
  "async-channel",
  "dirs 6.0.0",
  "gpui-kit",
- "image",
  "lsp-types",
+ "notem-ui",
  "notum-analysis",
  "notum-assets",
  "notum-diagnostics",

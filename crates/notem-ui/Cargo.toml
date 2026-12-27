@@ -1,0 +1,26 @@
+[package]
+name = "notem-ui"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[features]
+# Hosts with GPUI Kit can reuse its source editor, title bar and tooltips.
+kit = ["dep:gpui-kit"]
+
+[dependencies]
+anyhow = "1"
+image = { version = "0.25", default-features = false }
+gpui-kit = { version = "=1.1.0", optional = true, default-features = false, features = ["gpui-pre", "component", "assets"] }
+gpui = { version = "=0.3.0", default-features = false }
+notum-syntax.workspace = true
+notum-ide.workspace = true
+serde_json.workspace = true
+notum-session = { path = "../notum-session" }
+notum-svg = { workspace = true, features = ["raster-images"] }
+notum-document.workspace = true
+notum-analysis.workspace = true
+notum-pdf = { workspace = true, features = ["raster-images"] }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+serde.workspace = true

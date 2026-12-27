@@ -1,9 +1,8 @@
 use super::*;
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use std::cell::Cell;
 
-const MUTED: u32 = 0x666880;
-const ACCENT: u32 = 0x5139bd;
+use ui::kit::{Shortcut, ShortcutAction, ShortcutPanel};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Capture {
@@ -189,36 +188,6 @@ impl Workspace {
             })
             .collect();
         list.sort_by_key(|(_, e)| (e.key.is_empty(), e.label.to_lowercase()));
-        let header = div()
-            .flex()
-            .items_center()
-            .gap_3()
-            .py_3()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(Input::new(&pane.filter).small()),
-            )
-            .child(
-                Button::new("lookup-shortcut")
-                    .small()
-                    .label("Find by key")
-                    .on_click(
-                        cx.listener(|app, _, w, cx| app.start_recording(Capture::Lookup, w, cx)),
-                    ),
-            )
-            .child(
-                Button::new("reset-shortcuts")
-                    .small()
-                    .ghost()
-                    .label("Reset all")
-                    .on_click(cx.listener(|app, _, _, cx| {
-                        app.shortcuts.cancel();
-                        app.shortcuts.notice = change(&[], cx).err();
-                        cx.notify();
-                    })),
-            );
         let tip = if recording == Some(Capture::Lookup) {
             "Press a shortcut to look it up. Esc cancels.".to_string()
         } else if let Some(Capture::Assign(cmd)) = recording {
@@ -232,125 +201,52 @@ impl Workspace {
         } else {
             "Click a shortcut to change it. Changes apply to all windows.".to_string()
         };
-        div()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .child(header)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .pb_2()
-                    .text_sm()
-                    .text_color(rgb(if recording.is_some() { ACCENT } else { MUTED }))
-                    .child(div().flex_1().child(tip))
-                    .when(recording.is_some(), |el| {
-                        el.child(
-                            Button::new("cancel-recording")
-                                .small()
-                                .ghost()
-                                .label("Cancel")
-                                .on_click(cx.listener(|app, _, _, cx| {
-                                    app.shortcuts.cancel();
-                                    cx.notify();
-                                })),
-                        )
-                    }),
-            )
-            .when_some(error, |el, msg| {
-                el.child(
-                    div()
-                        .pb_2()
-                        .text_sm()
-                        .text_color(rgb(0xab3a29))
-                        .flex()
-                        .gap_2()
-                        .items_center()
-                        .child(msg.clone())
-                        .when(pane.swap.is_some(), |el| {
-                            el.child(
-                                Button::new("swap-keys")
-                                    .small()
-                                    .label("Swap shortcuts")
-                                    .on_click(cx.listener(|app, _, _, cx| {
-                                        app.shortcuts.confirm_swap(cx);
-                                        cx.notify();
-                                    })),
-                            )
-                        }),
-                )
-            })
-            .child(
-                div()
-                    .id("shortcut-rows")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&pane.scroll)
-                    .when(list.is_empty(), |el| {
-                        el.child(
-                            div()
-                                .py_4()
-                                .text_sm()
-                                .text_color(rgb(MUTED))
-                                .child("No matching shortcuts"),
-                        )
-                    })
-                    .children(list.into_iter().map(|(i, e)| {
-                        let cmd = e.cmd;
-                        let active = recording == Some(Capture::Assign(cmd));
-                        let default = e.default.clone();
-                        let label = if active {
-                            "Press keys…".to_string()
-                        } else if e.key.is_empty() {
-                            "Unassigned".to_string()
-                        } else {
-                            e.display.clone()
-                        };
-                        div()
-                            .flex()
-                            .items_center()
-                            .py_1p5()
-                            .px_1()
-                            .gap_2()
-                            .border_b_1()
-                            .border_color(rgb(0xeeeef4))
-                            .when(active, |el| el.bg(rgb(0xf2efff)))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_sm()
-                                    .child(e.label.clone()),
-                            )
-                            .child(div().w(px(62.)).when(e.key != e.default, |el| {
-                                el.child(
-                                    Button::new(("reset-key", i))
-                                        .small()
-                                        .ghost()
-                                        .label("Reset")
-                                        .on_click(cx.listener(move |app, _, _, cx| {
-                                            app.shortcuts.cancel();
-                                            app.shortcuts.propose(cmd, default.clone(), cx);
-                                            cx.notify();
-                                        })),
-                                )
-                            }))
-                            .child(
-                                Button::new(("record-key", i))
-                                    .small()
-                                    .min_w(px(122.))
-                                    .label(label)
-                                    .tooltip(format!("Change shortcut for {}", e.label))
-                                    .on_click(cx.listener(move |app, _, w, cx| {
-                                        app.start_recording(Capture::Assign(cmd), w, cx)
-                                    })),
-                            )
-                    })),
-            )
+        ShortcutPanel {
+            filter: &pane.filter,
+            scroll: &pane.scroll,
+            shortcuts: list
+                .into_iter()
+                .map(|(index, entry)| Shortcut {
+                    index,
+                    label: &entry.label,
+                    binding: &entry.display,
+                    customized: entry.key != entry.default,
+                    recording: recording == Some(Capture::Assign(entry.cmd)),
+                })
+                .collect(),
+            instruction: tip,
+            recording: recording.is_some(),
+            error: error.map(String::as_str),
+            can_swap: pane.swap.is_some(),
+        }
+        .render(cx.listener(Self::shortcut_request))
+    }
+
+    fn shortcut_request(
+        &mut self,
+        action: &ShortcutAction,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use ShortcutAction::*;
+        match *action {
+            Lookup => self.start_recording(Capture::Lookup, w, cx),
+            Record(index) => {
+                let cmd = cx.global::<Registry>().entries[index].cmd;
+                self.start_recording(Capture::Assign(cmd), w, cx);
+            }
+            Cancel => self.shortcuts.cancel(),
+            Reset(index) => {
+                let entry = &cx.global::<Registry>().entries[index];
+                self.shortcuts.cancel();
+                self.shortcuts.propose(entry.cmd, entry.default.clone(), cx);
+            }
+            ResetAll => {
+                self.shortcuts.cancel();
+                self.shortcuts.notice = change(&[], cx).err();
+            }
+            Swap => self.shortcuts.confirm_swap(cx),
+        }
+        cx.notify();
     }
 }

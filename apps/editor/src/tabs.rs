@@ -49,19 +49,6 @@ pub(super) fn quit(cx: &mut App) {
     }
 }
 
-pub(super) const MARKDOWN: usize = 6;
-pub(super) const DOCUMENTATION: usize = 7;
-const NAMES: [&str; 8] = [
-    "untitled",
-    "article",
-    "paper",
-    "kitchen-sync",
-    "fold",
-    "graphics",
-    "untitled",
-    "documentation",
-];
-
 impl Tabs {
     pub(super) fn new(
         path: Option<PathBuf>,
@@ -131,23 +118,23 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         let parent = cx.weak_entity();
-        let ext = if template == MARKDOWN { "md" } else { "notum" };
-        let mut name = format!("{}.{ext}", NAMES[template]);
+        let template = ui::TEMPLATES[template];
+        let mut name = template.filename.to_owned();
         if path.is_none() {
+            let (stem, ext) = template
+                .filename
+                .rsplit_once('.')
+                .expect("template extension");
             let mut number = 2;
             while self.documents.iter().any(|doc| doc.read(cx).name() == name) {
-                name = format!("{} {number}.{ext}", NAMES[template]);
+                name = format!("{stem} {number}.{ext}");
                 number += 1;
             }
         }
         let doc = cx.new(|cx| {
             let app = Workspace::new(parent, path, name, text, w, cx);
             if app.path.is_none()
-                && let Some(title) = match template {
-                    1 => Some("Article title"),
-                    2 => Some("Research title"),
-                    _ => None,
-                }
+                && let Some(title) = template.placeholder
                 && let Some(at) = app.saved.find(title)
             {
                 app.editor
@@ -169,26 +156,16 @@ impl Tabs {
     ) {
         match request {
             TabRequest::New(n) => {
-                use notum_ide::authoring::{ARTICLE, PAPER_TEMPLATE};
-                let examples = [
-                    "",
-                    ARTICLE,
-                    PAPER_TEMPLATE,
-                    EXAMPLE,
-                    include_str!("../../../examples/fold.notum"),
-                    include_str!("../../../examples/graphics.notum"),
-                    "",
-                    super::DOCUMENTATION,
-                ];
-                if matches!(*n, 3..=5 | DOCUMENTATION)
+                let template = ui::TEMPLATES[*n];
+                if template.example
                     && let Some(i) = self.documents.iter().position(|doc| {
                         let app = doc.read(cx);
-                        app.path.is_none() && app.untitled == format!("{}.notum", NAMES[*n])
+                        app.path.is_none() && app.untitled == template.filename
                     })
                 {
                     self.activate(i, false, w, cx);
                 } else {
-                    self.add(None, examples[*n].to_owned(), *n, w, cx);
+                    self.add(None, template.source.to_owned(), *n, w, cx);
                 }
             }
             #[cfg(target_family = "wasm")]
@@ -471,17 +448,7 @@ impl Workspace {
             return None;
         }
         Some(
-            div()
-                .id("document-tabs")
-                .flex_shrink_0()
-                .h(px(29.))
-                .w_full()
-                .flex()
-                .overflow_x_scroll()
-                .track_scroll(&tabs.scroll)
-                .bg(rgb(0xf4f4f9))
-                .border_b_1()
-                .border_color(rgb(0xdadbe5))
+            ui::tab_strip(&tabs.scroll, Compact)
                 .children(tabs.documents.iter().map(|doc| {
                     let id = doc.entity_id();
                     let selected = id == cx.entity_id();
@@ -492,52 +459,11 @@ impl Workspace {
                         .as_ref()
                         .map(|p| p.display().to_string())
                         .unwrap_or_else(|| name.clone());
-                    div()
-                        .id(("tab", id.as_u64()))
-                        .flex()
-                        .items_center()
-                        .h_full()
-                        .flex_shrink_0()
-                        .max_w(px(190.))
-                        .min_w(px(104.))
-                        .pl_2()
-                        .pr_1()
-                        .gap_1()
-                        .cursor_pointer()
-                        .border_r_1()
-                        .border_color(rgb(0xdfdfe9))
-                        .when(selected, |el| {
-                            el.bg(rgb(0xffffff))
-                                .text_color(rgb(0x372a81))
-                                .border_b_2()
-                                .border_color(rgb(0x7661d3))
-                        })
-                        .when(!selected, |el| {
-                            el.text_color(rgb(0x63647b))
-                                .hover(|el| el.bg(rgb(0xebebf3)))
-                        })
+                    ui::tab(("tab", id.as_u64()), name, selected, app.dirty)
                         .tooltip(move |w, cx| Tooltip::new(hint.clone()).build(w, cx))
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(TabRequest::Activate(id))))
-                        .when(app.dirty, |el| {
-                            el.child(
-                                div()
-                                    .size(px(5.))
-                                    .flex_shrink_0()
-                                    .rounded_full()
-                                    .bg(rgb(0x7757da)),
-                            )
-                        })
-                        .child(div().min_w_0().flex_1().text_xs().truncate().child(name))
                         .child(
-                            div()
-                                .id(("close-tab", id.as_u64()))
-                                .flex_shrink_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .size(px(18.))
-                                .rounded_sm()
-                                .hover(|el| el.bg(rgb(0xdedeea)))
+                            ui::inline_button(("close-tab", id.as_u64()), "Close tab")
                                 .child(Icon::new(IconName::Close).xsmall())
                                 .on_click(cx.listener(move |_, _, _, cx| {
                                     cx.stop_propagation();

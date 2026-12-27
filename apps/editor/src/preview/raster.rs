@@ -1,8 +1,6 @@
 //! The desktop executor and the browser raster worker draw the same page.
 use super::*;
-use notum_svg::PreviewFrame;
-
-type Rendered = (Arc<RenderImage>, Option<PreviewFrame>);
+use notem_ui::paint_sheet as paint;
 
 // Bound GPU allocations even for unusual manuscript dimensions.
 pub(super) fn dimensions(resolution: u32, aspect: f32) -> (u32, u32) {
@@ -11,37 +9,14 @@ pub(super) fn dimensions(resolution: u32, aspect: f32) -> (u32, u32) {
     (width.round() as u32, height.round() as u32)
 }
 
-fn paint(
-    svg: &Arc<String>,
-    width: u32,
-    height: u32,
-    png: bool,
-    previous: Option<(&PreviewFrame, &[u8])>,
-    renderer: &SvgRenderer,
-) -> anyhow::Result<Rendered> {
-    if png && png_fits(svg) {
-        let pixels = notum_svg::render(svg.as_bytes()).map_err(|e| anyhow::anyhow!("{e}"))?;
-        return Ok((
-            bitmap(pixels.width(), pixels.height(), pixels.take())?,
-            None,
-        ));
-    }
-    if let Some((frame, bytes)) = PreviewFrame::render_bgra(svg, width, height, previous) {
-        return Ok((bgra_image(width, height, bytes)?, Some(frame)));
-    }
-    let parsed = renderer.parse_svg(svg.as_bytes())?;
-    let size = size(DevicePixels(width as i32), DevicePixels(height as i32));
-    Ok((
-        renderer.render_parsed(&parsed, SvgSize::ExactSize(size))?,
-        None,
-    ))
-}
-
 #[cfg(target_family = "wasm")]
 mod web {
     use super::*;
+    use notum_svg::PreviewFrame;
     use wasm_bindgen::prelude::*;
     use web_sys::js_sys::{Array, Uint8Array};
+
+    type Rendered = (Arc<RenderImage>, Option<PreviewFrame>);
 
     #[wasm_bindgen(module = "/web/bridge.js")]
     extern "C" {

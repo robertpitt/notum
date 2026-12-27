@@ -1,0 +1,41 @@
+[package]
+name = "notum-android"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Keep the experimental Android backend out of desktop and web builds.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+async-channel = "2.5"
+gpui = { version = "=0.3.0", default-features = false }
+notem-ui = { path = "../../crates/notem-ui" }
+notum-analysis = { path = "../../crates/notum-analysis" }
+notum-assets = { path = "../../crates/notum-assets" }
+notum-diagnostics = { path = "../../crates/notum-diagnostics" }
+notum-document = { path = "../../crates/notum-document" }
+notum-html = { path = "../../crates/notum-html" }
+notum-ide = { path = "../../crates/notum-ide" }
+notum-session = { path = "../../crates/notum-session" }
+notum-syntax = { path = "../../crates/notum-syntax" }
+serde_json = "1"
+unicode-segmentation = "1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6.2", features = ["native-activity"] }
+android_logger = "0.15"
+gpui-mobile = { git = "https://github.com/itsbalamurali/gpui-mobile", rev = "a6d4262a4d2b5cb75faf609b9e325e4df08f78c4", default-features = false }
+jni = "0.22"
+log = "0.4"
+ndk = { version = "0.9", features = ["nativewindow"] }
+
+[profile.dev]
+debug = 0
+
+# Keep the viewer quick to rebuild while optimizing layout and rasterization.
+[profile.dev.package."*"]
+opt-level = 2

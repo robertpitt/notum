@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+notem-ui = { workspace = true, features = ["kit"] }
 notum-document.workspace = true
 web-time.workspace = true
 dirs = "6"
@@ -20,7 +21,6 @@ notum-ide.workspace = true
 anyhow = "1"
 lsp-types = "0.97"
 notum-pdf = { workspace = true, features = ["raster-images"] }
-image = { version = "0.25", default-features = false }
 notum-html.workspace = true
 notum-fonts.workspace = true
 unicode-segmentation = "1"

@@ -77,55 +77,19 @@ impl Workspace {
             .headings
             .get(index + 1)
             .is_some_and(|h| h.depth > entry.depth);
-        let marker = if branch {
-            let icon = if self.sidebar.outline.closed.contains(&index) {
-                IconName::ChevronRight
-            } else {
-                IconName::ChevronDown
-            };
-            div()
-                .id(("toggle-heading", index))
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(18.))
-                .rounded_sm()
-                .hover(|el| el.bg(rgb(0xd9d7e8)))
-                .child(Icon::new(icon).small())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.sidebar.outline.toggle(&this.headings, index);
-                    cx.notify();
-                }))
-                .into_any_element()
-        } else {
-            div()
-                .w(px(18.))
-                .flex()
-                .justify_center()
-                .text_color(rgb(SUBTLE))
-                .child(Icon::new(IconName::Menu).xsmall())
-                .into_any_element()
-        };
-        let full_title = format!("{}  ·  Line {}", entry.title, entry.line + 1);
-        row(("heading", index), active)
-            .tooltip(move |window, cx| {
-                gpui_kit::component::tooltip::Tooltip::new(full_title.clone()).build(window, cx)
-            })
-            .pl(px(3. + 12. * entry.depth.min(8) as f32))
-            .gap_1()
-            .child(marker)
-            .child(div().flex_1().truncate().child(entry.title.clone()))
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(SUBTLE))
-                    .child((entry.page + 1).to_string()),
-            )
-            .on_click(
-                cx.listener(move |this, _, window, cx| this.jump_to_heading(index, window, cx)),
-            )
-            .into_any_element()
+        let expanded = branch.then(|| !self.sidebar.outline.closed.contains(&index));
+        ui::kit::heading_row(
+            index,
+            entry,
+            active,
+            expanded,
+            cx.listener(move |this, _, _, cx| {
+                this.sidebar.outline.toggle(&this.headings, index);
+                cx.notify();
+            }),
+        )
+        .on_click(cx.listener(move |this, _, window, cx| this.jump_to_heading(index, window, cx)))
+        .into_any_element()
     }
 
     pub(super) fn outline_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {

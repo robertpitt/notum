@@ -2,6 +2,78 @@
 //! Invert the same curve when the preview leads, so changing direction
 //! or switching between panes does not change the correspondence.
 
+use notum_session::SourceLocation;
+
+/// A line can span many printed rows and a drawing can span many lines.
+/// Compute both limits on the compiler worker, before any scroll events.
+#[derive(Clone, Copy)]
+#[cfg_attr(target_family = "wasm", derive(serde::Serialize, serde::Deserialize))]
+pub struct Marker {
+    pub line: usize,
+    pub page: usize,
+    pub y: f64,
+}
+
+/// Build anchors in reading order, excluding out-of-order references.
+pub fn markers(source: &str, rows: &[SourceLocation]) -> Vec<Marker> {
+    let mut starts = vec![0];
+    starts.extend(source.match_indices('\n').map(|(i, _)| i + 1));
+    let line = |at| starts.partition_point(|&n| n <= at) - 1;
+    let mut points = Vec::with_capacity(rows.len() * 2);
+    for row in rows {
+        let Some(page) = row.page.checked_sub(1) else {
+            continue;
+        };
+        let first = line(row.span.start);
+        let last = line(row.span.end.saturating_sub(1).max(row.span.start));
+        let y = row.y.clamp(0., 1.);
+        let end = (row.y + row.height).clamp(y, 1.);
+        if first == last {
+            points.push(Marker {
+                line: first,
+                page,
+                y: (y + end) * 0.5,
+            });
+        } else {
+            points.push(Marker {
+                line: first,
+                page,
+                y,
+            });
+            points.push(Marker {
+                line: last,
+                page,
+                y: end,
+            });
+        }
+    }
+    points.sort_by_key(|p| p.line);
+    // A bibliography may print near the end despite being declared at
+    // the beginning. Keep the longest run in reading order, so these
+    // outliers cannot send the preview backwards or skip most pages.
+    let mut tails: Vec<usize> = vec![];
+    let mut parent = vec![None; points.len()];
+    for (i, p) in points.iter().enumerate() {
+        let j = tails.partition_point(|&k| (points[k].page, points[k].y) <= (p.page, p.y));
+        if j > 0 {
+            parent[i] = Some(tails[j - 1]);
+        }
+        if j == tails.len() {
+            tails.push(i);
+        } else {
+            tails[j] = i;
+        }
+    }
+    let mut ordered = Vec::with_capacity(tails.len());
+    let mut next = tails.last().copied();
+    while let Some(i) = next {
+        ordered.push(points[i]);
+        next = parent[i];
+    }
+    ordered.reverse();
+    ordered
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Knot {
     x: f64,
@@ -9,10 +81,13 @@ struct Knot {
     slope: f64,
 }
 
-pub(super) struct Curve(Vec<Knot>);
+/// Continuous, reversible mapping between editor and page coordinates.
+pub struct ScrollCurve(Vec<Knot>);
 
-impl Curve {
-    pub(super) fn new(
+impl ScrollCurve {
+    /// Build from ordered anchors and positive extents. The spacing groups
+    /// nearby points to avoid abrupt changes in scroll velocity.
+    pub fn new(
         points: impl Iterator<Item = (f64, f64)>,
         width: f64,
         height: f64,
@@ -82,12 +157,14 @@ impl Curve {
             + (b.x - a.x) * t * u * (a.slope * u - b.slope * t)
     }
 
-    pub(super) fn preview(&self, x: f64) -> f64 {
+    /// Convert a source position to a preview position.
+    pub fn preview(&self, x: f64) -> f64 {
         let (a, b) = self.segment(|p| p.x < x);
         Self::evaluate(a, b, ((x - a.x) / (b.x - a.x)).clamp(0., 1.))
     }
 
-    pub(super) fn source(&self, y: f64) -> f64 {
+    /// Convert a preview position to a source position.
+    pub fn source(&self, y: f64) -> f64 {
         let (a, b) = self.segment(|p| p.y < y);
         if y <= a.y {
             return a.x;
@@ -110,7 +187,7 @@ impl Curve {
 
 #[cfg(test)]
 mod tests {
-    use super::Curve;
+    use super::ScrollCurve as Curve;
     #[test]
     fn dense_drawing_and_tall_figure_have_continuous_reversible_motion() {
         let c = Curve::new(

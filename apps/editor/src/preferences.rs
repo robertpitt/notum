@@ -1,78 +1,13 @@
 //! Preferences and recent files outlive the window. Each has a small JSON file
 //! beside the shortcut overrides. The smoke test keeps both in memory.
 use super::*;
+#[cfg(test)]
 use preview::Format;
 use serde_json::{Map, Value, json};
-use std::{fs, io, io::Write, ops::RangeInclusive};
+use std::{fs, io, io::Write};
 
-pub(super) const TEXT_SIZE: RangeInclusive<f32> = 10.0..=30.0;
-pub(super) const COMPILE_DELAY: RangeInclusive<u64> = 0..=1000;
+pub(super) use notem_ui::{COMPILE_DELAY, Preferences, TEXT_SIZE};
 const RECENT: usize = 12;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Preferences {
-    pub font_size: f32,
-    pub word_count: bool,
-    pub hover_help: bool,
-    pub linked_scroll: bool,
-    pub compile_delay: u64,
-    pub format: Format,
-}
-
-impl Default for Preferences {
-    fn default() -> Self {
-        Self {
-            font_size: 14.,
-            word_count: true,
-            hover_help: true,
-            linked_scroll: false,
-            compile_delay: 0,
-            format: Format::default(),
-        }
-    }
-}
-
-impl Preferences {
-    // A value that is missing, damaged or meant for another platform falls
-    // back on its own, without discarding the rest.
-    fn parse(data: &Map<String, Value>) -> Self {
-        let base = Self::default();
-        let flag = |key: &str, or| data.get(key).and_then(Value::as_bool).unwrap_or(or);
-        Self {
-            font_size: data
-                .get("textSize")
-                .and_then(Value::as_f64)
-                .map_or(base.font_size, |n| {
-                    (n.round() as f32).clamp(*TEXT_SIZE.start(), *TEXT_SIZE.end())
-                }),
-            word_count: flag("wordCount", base.word_count),
-            hover_help: flag("hoverDocumentation", base.hover_help),
-            linked_scroll: flag("linkedScrolling", base.linked_scroll),
-            compile_delay: data
-                .get("previewDelay")
-                .and_then(Value::as_u64)
-                .map_or(base.compile_delay, |n| {
-                    n.clamp(*COMPILE_DELAY.start(), *COMPILE_DELAY.end())
-                }),
-            format: data
-                .get("outputFormat")
-                .and_then(Value::as_str)
-                .and_then(|name| Format::ALL.into_iter().find(|f| f.label() == name))
-                .unwrap_or(base.format),
-        }
-    }
-
-    fn entries(&self) -> [(&'static str, Value); 6] {
-        [
-            ("textSize", json!(self.font_size as u32)),
-            ("wordCount", json!(self.word_count)),
-            ("hoverDocumentation", json!(self.hover_help)),
-            ("linkedScrolling", json!(self.linked_scroll)),
-            ("previewDelay", json!(self.compile_delay)),
-            ("outputFormat", json!(self.format.label())),
-        ]
-    }
-}
 
 #[derive(Default)]
 struct Store {
@@ -121,7 +56,7 @@ impl Store {
         let mut store = Self::default();
         if let Some(folder) = &folder {
             match load_settings(folder) {
-                Ok(data) => store.current = Preferences::parse(&data),
+                Ok(data) => store.current = Preferences::parse(&data, &preview::FORMATS),
                 Err(e) => {
                     store.error = Some(format!("Using defaults. Could not load settings. {e}"))
                 }

@@ -1,6 +1,10 @@
 //! Continuous, demand-rendered paper. List rows know their aspect ratio before
 //! pixels arrive, so a background raster never changes the scroll position.
 use crate::{document::Page, preferences};
+#[cfg(any(target_family = "wasm", test))]
+use notem_ui::bgra_image;
+#[cfg(any(target_os = "macos", test))]
+use notem_ui::rgba_image as bitmap;
 use notum_session::SourceLocation;
 #[cfg(target_os = "macos")]
 mod article;
@@ -11,15 +15,8 @@ mod minimap;
 mod pdf;
 mod raster;
 mod schedule;
-use gpui_kit::{
-    assets::IconName,
-    component::{
-        Sizable,
-        button::{Button, ButtonVariants},
-    },
-    prelude::*,
-    *,
-};
+use gpui_kit::{prelude::*, *};
+use notem_ui::{self as ui, color};
 use std::{collections::BTreeMap, sync::Arc};
 
 const INSET: Pixels = px(10.);
@@ -34,57 +31,11 @@ pub struct ToggleRead;
 impl EventEmitter<PageScroll> for Preview {}
 impl EventEmitter<ToggleRead> for Preview {}
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Format {
-    #[default]
-    Svg,
-    Png,
-    #[cfg(target_os = "macos")]
-    Pdf,
-    Html,
-}
-impl Format {
-    #[cfg(target_os = "macos")]
-    pub const ALL: [Self; 4] = [Self::Svg, Self::Png, Self::Pdf, Self::Html];
-    #[cfg(not(target_os = "macos"))]
-    pub const ALL: [Self; 2] = [Self::Svg, Self::Png];
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Svg => "SVG",
-            Self::Png => "PNG",
-            #[cfg(target_os = "macos")]
-            Self::Pdf => "PDF",
-            Self::Html => "HTML",
-        }
-    }
-}
-
-fn bitmap(width: u32, height: u32, mut rgba: Vec<u8>) -> anyhow::Result<Arc<RenderImage>> {
-    // The PNG export and Core Graphics draw RGBA on white. GPUI uses BGRA.
-    for pixel in rgba.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
-    }
-    bgra_image(width, height, rgba)
-}
-
-fn bgra_image(width: u32, height: u32, bgra: Vec<u8>) -> anyhow::Result<Arc<RenderImage>> {
-    let pixels = image::RgbaImage::from_raw(width, height, bgra)
-        .ok_or_else(|| anyhow::anyhow!("Invalid page bitmap"))?;
-    Ok(Arc::new(RenderImage::new([image::Frame::new(pixels)])))
-}
-
-// Notum emits dimensions in points. Keep the native PNG grid for zooming,
-// except for sheets larger than our texture budget.
-fn png_fits(svg: &str) -> bool {
-    svg.split_once("viewBox=\"0 0 ")
-        .and_then(|(_, rest)| rest.split_once('"'))
-        .and_then(|(dims, _)| dims.split_once(' '))
-        .is_some_and(|(w, h)| {
-            [w, h]
-                .iter()
-                .all(|n| n.parse::<f32>().is_ok_and(|v| v > 0. && v <= 3072.))
-        })
-}
+pub use ui::PreviewFormat as Format;
+#[cfg(target_os = "macos")]
+pub const FORMATS: [Format; 4] = [Format::Svg, Format::Png, Format::Pdf, Format::Html];
+#[cfg(not(target_os = "macos"))]
+pub const FORMATS: [Format; 2] = [Format::Svg, Format::Png];
 
 pub struct PageClick {
     pub page: usize,
@@ -391,7 +342,7 @@ impl Preview {
 
     pub fn set_format(&mut self, format: Format, cx: &mut Context<Self>) {
         self.menu = false;
-        if self.format != format && Format::ALL.contains(&format) {
+        if self.format != format && FORMATS.contains(&format) {
             self.format = format;
             #[cfg(target_os = "macos")]
             {
@@ -430,50 +381,21 @@ impl Preview {
                 }
             }))
             .child(
-                div()
-                    .id(("paper", n))
-                    .relative()
-                    .w(relative(page.scale))
-                    .min_w(BORDER * 2. + px(1.))
-                    .min_h(BORDER * 2. + px(1.))
-                    .aspect_ratio(page.aspect)
-                    .bg(rgb(0xffffff))
-                    .shadow_sm()
-                    .border(BORDER)
-                    .border_color(rgb(0xd2d2dd))
-                    .overflow_hidden()
+                ui::paper(n, page.scale, page.aspect, BORDER)
                     .when_some(tile.and_then(|t| t.image.as_ref()), |this, image| {
                         this.child(img(image.clone()).size_full())
                     })
                     .when_some(
                         self.lens.as_ref().and_then(|area| minimap::band(area, n)),
-                        |el, band| {
-                            el.child(
-                                div()
-                                    .absolute()
-                                    .left_0()
-                                    .right_0()
-                                    .top(relative(band.start))
-                                    .h(relative(band.end - band.start))
-                                    .bg(rgba(0x7954da24))
-                                    .border_l_2()
-                                    .border_color(rgb(0x7350cf)),
-                            )
-                        },
+                        |el, band| el.child(ui::minimap_band(band)),
                     )
                     .when_some(highlight, |this, row| {
-                        this.child(
-                            div()
-                                .absolute()
-                                .left(relative(row.x as f32))
-                                .top(relative(row.y as f32))
-                                .w(relative(row.width as f32))
-                                .h(relative(row.height as f32))
-                                .rounded_sm()
-                                .border_1()
-                                .border_color(rgba(0x7045d690))
-                                .bg(rgba(0x764ee32b)),
-                        )
+                        this.child(ui::page_highlight(
+                            row.x as f32,
+                            row.y as f32,
+                            row.width as f32,
+                            row.height as f32,
+                        ))
                     })
                     .when(ready, |this| {
                         this.cursor_pointer().on_click(cx.listener(
@@ -495,7 +417,7 @@ impl Preview {
                     })
                     .when(tile.is_some_and(|t| t.failed), |this| {
                         this.p_4()
-                            .text_color(rgb(0xaa3333))
+                            .text_color(rgb(color::ERROR))
                             .child("Could not draw page")
                     }),
             )
@@ -508,28 +430,21 @@ impl Render for Preview {
         // The list borrows its state while measuring rows. Schedule once after layout.
         cx.defer_in(window, |view, _, cx| view.schedule(cx));
         let measure = cx.weak_entity();
-        let mut pane = div()
-            .relative()
-            .size_full()
-            .bg(rgb(if self.miniature { 0xf2f2f8 } else { 0xe3e4ec }))
-            .overflow_hidden()
-            .flex()
-            .justify_center()
-            .child(
-                canvas(
-                    move |bounds, _, cx| {
-                        let _ = measure.update(cx, |view, cx| view.resize(bounds, cx));
-                    },
-                    |_, _, _, _| (),
-                )
-                .absolute()
-                .inset_0(),
-            );
+        let mut pane = ui::preview_canvas(self.miniature).child(
+            canvas(
+                move |bounds, _, cx| {
+                    let _ = measure.update(cx, |view, cx| view.resize(bounds, cx));
+                },
+                |_, _, _, _| (),
+            )
+            .absolute()
+            .inset_0(),
+        );
         if self.pages.is_empty() {
             return pane
                 .items_center()
                 .text_sm()
-                .text_color(rgb(0x636379))
+                .text_color(rgb(color::SUBTLE))
                 .child(if self.miniature {
                     "…"
                 } else {
@@ -612,16 +527,6 @@ mod tests {
         assert!(tile.pending.is_none() && !tile.current());
         tile.finish(false, None);
         assert!(tile.failed && tile.image.is_some());
-    }
-
-    #[test]
-    fn intrinsic_png_pixels_obey_the_texture_budget_and_gpui_channel_order() {
-        assert!(super::png_fits(
-            r#"<svg width="595pt" height="842pt" viewBox="0 0 595 842">"#
-        ));
-        assert!(!super::png_fits(r#"<svg viewBox="0 0 3100 840">"#));
-        let image = super::bitmap(1, 1, vec![31, 125, 204, 255]).unwrap();
-        assert_eq!(image.as_bytes(0).unwrap(), &[204, 125, 31, 255]);
     }
 
     #[test]

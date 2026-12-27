@@ -1,10 +1,9 @@
 //! Follow the viewport, independently of click navigation and text selection.
-mod curve;
 use super::*;
 use crate::preview::PageScroll;
-use curve::Curve;
 use document::Marker;
 use gpui_kit::component::{Icon, Selectable};
+use notem_ui::ScrollCurve as Curve;
 use preview::Paper;
 
 pub(super) struct ScrollSync {
@@ -125,17 +124,17 @@ impl Workspace {
     }
 
     pub(super) fn sync_button(&self, cx: &Context<Self>) -> impl IntoElement {
-        Button::new("link-scroll")
-            .small()
-            .ghost()
-            .icon(Icon::new(gpui_kit::assets::IconName::Link))
-            .selected(self.linked_scroll)
-            .tooltip(if self.linked_scroll {
+        ui::kit::tool(
+            "link-scroll",
+            if self.linked_scroll {
                 "Unlink scrolling"
             } else {
                 "Link source and preview scrolling"
-            })
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_sync(cx)))
+            },
+        )
+        .icon(Icon::new(gpui_kit::assets::IconName::Link))
+        .selected(self.linked_scroll)
+        .on_click(cx.listener(|this, _, _, cx| this.toggle_sync(cx)))
     }
 
     pub(super) fn toggle_sync(&mut self, cx: &mut Context<Self>) {

@@ -111,6 +111,8 @@ Both files land in `build/supper/`. Already have a Markdown file? Open it with `
 
 With Rust installed through rustup and the native build tools for your platform, run `./notum editor` from the repository root. The first run downloads dependencies and compiles the editor. The [workflow](.github/workflows/workspace.yml) lists the Linux development libraries.
 
+The experimental [ARM64 Android editor](apps/android/README.md) opens and saves self-contained Notum and Markdown documents through Android's system picker. Run `./apps/launch-android.sh` with a connected device after setting up the Android toolchain. The mobile, browser and desktop editors compose their interfaces from [the shared GPUI components](crates/notem-ui/README.md).
+
 For the experimental browser editor, install the Wasm target and the binding generator once, then start the local server.
 
 ```sh

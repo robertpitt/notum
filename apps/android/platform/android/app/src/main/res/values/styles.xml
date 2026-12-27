@@ -1,0 +1,10 @@
+<resources>
+    <style name="NotumTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#5139BD</item>
+        <item name="android:windowBackground">#E3E4EC</item>
+        <item name="android:statusBarColor">#F2F2F8</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

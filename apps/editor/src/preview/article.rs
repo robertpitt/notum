@@ -99,9 +99,9 @@ impl Preview {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(rgb(0xffffff))
+                    .bg(rgb(color::SURFACE))
                     .text_sm()
-                    .text_color(rgb(0x636379))
+                    .text_color(rgb(color::SUBTLE))
                     .child(error.unwrap_or_else(|| "Preparing article…".into()))
                     .child(
                         canvas(

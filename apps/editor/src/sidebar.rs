@@ -6,15 +6,10 @@ mod outline;
 mod settings;
 
 use super::*;
-use gpui_kit::component::Icon;
+use ui::color::SUBTLE;
 
 const RAIL: f32 = 44.;
 const WIDTH: f32 = 238.;
-const PANEL: u32 = 0xf5f5fa;
-const RULE: u32 = 0xdadbe5;
-const SUBTLE: u32 = 0x666880;
-const ACCENT: u32 = 0x5139bd;
-const SELECTED: u32 = 0xe7e3fc;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Section {
@@ -88,22 +83,6 @@ impl Sidebar {
     }
 }
 
-fn row(id: impl Into<ElementId>, active: bool) -> Stateful<Div> {
-    div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap_2()
-        .w_full()
-        .h(px(28.))
-        .px_2()
-        .rounded_md()
-        .cursor_pointer()
-        .text_sm()
-        .when(active, |el| el.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
-        .when(!active, |el| el.hover(|el| el.bg(rgb(0xe9e9f1))))
-}
-
 impl Workspace {
     pub(super) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.sidebar.dismiss_peek();
@@ -162,18 +141,7 @@ impl Workspace {
     }
 
     pub(super) fn sidebar(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let rail = div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .w(px(RAIL))
-            .h_full()
-            .flex_shrink_0()
-            .py_2()
-            .gap_1()
-            .bg(rgb(0xefeff7))
-            .border_r_1()
-            .border_color(rgb(RULE))
+        let rail = ui::rail(RAIL)
             .children(Section::ALL.iter().copied().map(|section| {
                 let active = self.sidebar.section == section
                     && (self.sidebar.pinned || self.sidebar.peeking);
@@ -186,29 +154,26 @@ impl Workspace {
                         this.hover_sidebar(Some(section), *inside, cx)
                     }))
                     .child(
-                        div()
-                            .rounded_md()
-                            .when(active, |el| {
-                                el.bg(rgb(0xffffff)).shadow_sm().text_color(rgb(ACCENT))
-                            })
-                            .child(
-                                Button::new(("rail", section as usize))
-                                    .ghost()
-                                    .icon(section.icon())
-                                    .tooltip(section.title())
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.activate_section(section, cx)
-                                    })),
-                            ),
+                        ui::kit::rail_tool(
+                            ("rail", section as usize),
+                            section.icon(),
+                            section.title(),
+                            active,
+                        )
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.activate_section(section, cx)),
+                        ),
                     )
             }))
             .child(div().flex_1())
             .child(
-                Button::new("settings")
-                    .ghost()
-                    .icon(IconName::Settings)
-                    .tooltip(shortcuts::tip("Settings", Cmd::Settings, cx))
-                    .on_click(cx.listener(|this, _, window, cx| this.toggle_settings(window, cx))),
+                ui::kit::rail_tool(
+                    "settings",
+                    IconName::Settings,
+                    shortcuts::tip("Settings", Cmd::Settings, cx),
+                    false,
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.toggle_settings(window, cx))),
             );
         div()
             .flex()
@@ -221,15 +186,7 @@ impl Workspace {
 
     pub(super) fn sidebar_overlay(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.sidebar.peeking.then(|| {
-            div()
-                .id("sidebar-overlay")
-                .absolute()
-                .left(px(RAIL))
-                .top_0()
-                .bottom_0()
-                .w(px(WIDTH))
-                .occlude()
-                .shadow_lg()
+            ui::panel_overlay(RAIL, WIDTH)
                 .on_hover(
                     cx.listener(|this, inside: &bool, _, cx| this.hover_sidebar(None, *inside, cx)),
                 )
@@ -245,44 +202,20 @@ impl Workspace {
         } else {
             IconName::PanelLeftOpen
         };
-        div()
-            .w(px(WIDTH))
-            .h_full()
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .bg(rgb(PANEL))
-            .border_r_1()
-            .border_color(rgb(RULE))
-            .p_2()
+        ui::panel(WIDTH)
             .child(
-                div()
-                    .h(px(35.))
-                    .flex_shrink_0()
-                    .mb_2()
-                    .pl_2()
-                    .border_b_1()
-                    .border_color(rgb(RULE))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(section.title()),
+                ui::panel_title(section.title()).child(
+                    ui::kit::tool(
+                        "pin-sidebar",
+                        if self.sidebar.pinned {
+                            "Unpin sidebar"
+                        } else {
+                            "Pin sidebar"
+                        },
                     )
-                    .child(
-                        Button::new("pin-sidebar")
-                            .small()
-                            .ghost()
-                            .icon(pin)
-                            .tooltip(if self.sidebar.pinned {
-                                "Unpin sidebar"
-                            } else {
-                                "Pin sidebar"
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
-                    ),
+                    .icon(pin)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+                ),
             )
             .child(match section {
                 #[cfg(not(target_family = "wasm"))]

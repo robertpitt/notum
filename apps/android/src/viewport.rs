@@ -1,0 +1,380 @@
+//! Page layout and gesture coordinates in logical pixels, below the toolbar.
+
+pub const MIN_ZOOM: f32 = 1.;
+pub const MAX_ZOOM: f32 = 5.;
+const GAP: f32 = 14.;
+
+#[derive(Clone, Copy, Debug)]
+pub struct PageRect {
+    pub index: usize,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+pub struct Viewport {
+    // Paper coordinates in units of the widest sheet, excluding fixed gutters.
+    pages: Vec<PageRect>,
+    width: f32,
+    height: f32,
+    zoom: f32,
+    left: f32,
+    top: f32,
+}
+
+impl Default for Viewport {
+    fn default() -> Self {
+        Self {
+            pages: Vec::new(),
+            width: 0.,
+            height: 0.,
+            zoom: MIN_ZOOM,
+            left: 0.,
+            top: 0.,
+        }
+    }
+}
+
+impl Viewport {
+    pub fn set_pages(&mut self, sizes: impl IntoIterator<Item = (f32, f32)>) {
+        self.zoom = MIN_ZOOM;
+        self.left = 0.;
+        self.top = 0.;
+        self.update_pages(sizes);
+    }
+
+    /// Reflow an edited document without jumping back to the first page.
+    pub fn update_pages(&mut self, sizes: impl IntoIterator<Item = (f32, f32)>) {
+        // Preserve source indices even if one page has unusable dimensions.
+        let sizes: Vec<_> = sizes
+            .into_iter()
+            .map(|(w, h)| {
+                if w > 0. && h > 0. && w.is_finite() && h.is_finite() {
+                    (w, h)
+                } else {
+                    (1., 1.)
+                }
+            })
+            .collect();
+        let widest = sizes.iter().map(|&(w, _)| w).fold(0., f32::max);
+        self.pages.clear();
+        let mut y = 0.;
+        for (index, (w, h)) in sizes.into_iter().enumerate() {
+            let width = w / widest;
+            let height = h / widest;
+            self.pages.push(PageRect {
+                index,
+                x: (1. - width) * 0.5,
+                y,
+                width,
+                height,
+            });
+            y += height;
+        }
+        self.clamp_offsets();
+    }
+
+    pub fn zoom(&self) -> f32 {
+        self.zoom
+    }
+
+    fn paper_width(&self) -> f32 {
+        (self.width - 2. * GAP).max(1.) * self.zoom
+    }
+
+    fn rect(&self, page: &PageRect) -> PageRect {
+        let scale = self.paper_width();
+        PageRect {
+            index: page.index,
+            x: GAP + page.x * scale - self.left,
+            y: GAP * (page.index + 1) as f32 + page.y * scale - self.top,
+            width: page.width * scale,
+            height: page.height * scale,
+        }
+    }
+
+    fn first_below(&self, y: f32) -> usize {
+        self.pages.partition_point(|page| {
+            let rect = self.rect(page);
+            rect.y + rect.height <= y
+        })
+    }
+
+    pub fn visible_pages(&self) -> impl Iterator<Item = PageRect> {
+        self.pages[self.first_below(0.)..]
+            .iter()
+            .map(|p| self.rect(p))
+            .take_while(|rect| rect.y < self.height)
+    }
+
+    pub fn current_page(&self) -> usize {
+        let last = self.pages.len().saturating_sub(1);
+        if self.top <= 0. {
+            0
+        } else if self.top >= self.max_top() {
+            last
+        } else {
+            self.first_below(self.height / 3. - GAP / 2.).min(last)
+        }
+    }
+
+    fn max_top(&self) -> f32 {
+        let Some(last) = self.pages.last() else {
+            return 0.;
+        };
+        let paper = (last.y + last.height) * self.paper_width();
+        paper + (self.pages.len() + 1) as f32 * GAP - self.height
+    }
+
+    fn clamp_offsets(&mut self) {
+        let max_left = (self.paper_width() + 2. * GAP - self.width).max(0.);
+        self.left = self.left.clamp(0., max_left);
+        let max_top = self.max_top();
+        self.top = if max_top < 0. {
+            max_top * 0.5 // centre a short document vertically
+        } else {
+            self.top.clamp(0., max_top)
+        };
+    }
+
+    /// Positive deltas move the viewport right and down through the document.
+    pub fn scroll_by(&mut self, dx: f32, dy: f32) {
+        if dx.is_finite() && dy.is_finite() {
+            self.left += dx;
+            self.top += dy;
+            self.clamp_offsets();
+        }
+    }
+
+    /// Linked scrolling includes the gutter in each page's travel. Otherwise
+    /// crossing any page break would cause a discontinuous jump of GAP pixels.
+    pub fn follow(&mut self, position: f64) {
+        let i = (position as usize).min(self.pages.len().saturating_sub(1));
+        if let Some(page) = self.pages.get(i) {
+            let rect = self.rect(page);
+            let fraction = (position - i as f64).clamp(0., 1.) as f32;
+            self.top += rect.y - GAP + fraction * (rect.height + GAP);
+            self.clamp_offsets();
+        }
+    }
+
+    pub fn position(&self) -> Option<f64> {
+        let page = self.visible_pages().next()?;
+        let offset = ((GAP - page.y) / (page.height + GAP)).clamp(0., 1.);
+        Some(page.index as f64 + offset as f64)
+    }
+
+    pub fn go_to(&mut self, index: usize) {
+        self.reveal(index, 0.);
+    }
+
+    pub fn reveal(&mut self, index: usize, y: f32) {
+        if let Some(page) = self.pages.get(index) {
+            let rect = self.rect(page);
+            self.top += rect.y + rect.height * y - GAP;
+            self.clamp_offsets();
+        }
+    }
+
+    pub fn resize(&mut self, width: f32, height: f32) {
+        if width <= 0. || height <= 0. || !width.is_finite() || !height.is_finite() {
+            return;
+        }
+        if (width, height) == (self.width, self.height) {
+            return;
+        }
+        // On rotation, keep the top line and the horizontal centre in view.
+        if self.width > 0. {
+            self.rescale(width, self.zoom, self.width * 0.5, GAP);
+        } else {
+            self.width = width;
+        }
+        self.height = height;
+        self.clamp_offsets();
+    }
+
+    /// Multiply the current zoom about a point in the reading area.
+    pub fn zoom_at(&mut self, factor: f32, x: f32, y: f32) {
+        if factor <= 0. || !factor.is_finite() || !x.is_finite() || !y.is_finite() {
+            return;
+        }
+        let zoom = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        if self.zoom != zoom {
+            self.rescale(self.width, zoom, x, y);
+            self.clamp_offsets();
+        }
+    }
+
+    pub fn fit_width(&mut self) {
+        self.rescale(self.width, MIN_ZOOM, self.width * 0.5, self.height / 3.);
+        self.clamp_offsets();
+    }
+
+    fn rescale(&mut self, width: f32, zoom: f32, x: f32, y: f32) {
+        let old = self.paper_width();
+        // Only paper scales. In a gutter, anchor to the nearest paper edge
+        // and keep the remaining distance to that edge in logical pixels.
+        let paper_y = self
+            .pages
+            .get(self.first_below(y))
+            .or(self.pages.last())
+            .map_or(0., |page| {
+                let rect = self.rect(page);
+                page.y + (y - rect.y).clamp(0., rect.height) / old
+            });
+        let paper_x = (self.left + x - GAP) / old;
+        let recenter = (self.width - width) * 0.5;
+        self.width = width;
+        self.zoom = zoom;
+        let delta = self.paper_width() - old;
+        self.left += paper_x * delta + recenter;
+        self.top += paper_y * delta;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn viewport() -> Viewport {
+        let mut v = Viewport::default();
+        v.resize(328., 440.);
+        v.set_pages([(600., 900.), (450., 900.), (600., 600.)]);
+        v
+    }
+
+    fn check(a: f32, b: f32) {
+        assert!((a - b).abs() < 0.001, "{a} vs {b}");
+    }
+
+    #[test]
+    fn linked_motion_is_continuous_through_gutters() {
+        let mut v = viewport();
+        v.resize(328., 190.);
+        for n in 0..=2000 {
+            let target = n as f64 / 1000.;
+            let previous = v.top;
+            v.follow(target);
+            assert!((v.position().unwrap() - target).abs() < 1e-5);
+            assert!((0.0..0.5).contains(&(v.top - previous)));
+        }
+    }
+
+    #[test]
+    fn edits_preserve_the_view_but_replacement_resets_it() {
+        let mut v = viewport();
+        v.zoom_at(2., 164., 200.);
+        v.reveal(1, 0.25);
+        let before = (v.top, v.left, v.zoom());
+        v.update_pages([(600., 900.), (450., 900.), (600., 600.)]);
+        assert_eq!((v.top, v.left, v.zoom()), before);
+        v.update_pages([(600., 900.)]);
+        check(v.top, v.max_top());
+        v.set_pages([(600., 900.)]);
+        assert_eq!((v.top, v.left, v.zoom()), (0., 0., 1.));
+    }
+
+    #[test]
+    fn pages_keep_relative_size_and_a_fixed_gutter() {
+        let mut v = viewport();
+        let first = v.visible_pages().next().unwrap();
+        assert_eq!(
+            (first.x, first.y, first.width, first.height),
+            (14., 14., 300., 450.)
+        );
+        assert_eq!(v.visible_pages().count(), 1);
+        v.scroll_by(100., 300.);
+        let pages: Vec<_> = v.visible_pages().collect();
+        assert_eq!(pages.len(), 2);
+        check(pages[1].y - pages[0].y - pages[0].height, GAP);
+        check(pages[1].x, 51.5);
+        check(pages[1].width, 225.);
+        assert_eq!(v.current_page(), 0);
+        v.scroll_by(0., 50.);
+        assert_eq!(v.current_page(), 1);
+        v.go_to(1);
+        check(v.visible_pages().next().unwrap().y, GAP);
+    }
+
+    #[test]
+    fn focal_point_stays_on_the_same_word_on_later_pages() {
+        let mut v = viewport();
+        v.scroll_by(0., 387.);
+        let word = |v: &Viewport| {
+            let page = v.visible_pages().find(|page| page.index == 1).unwrap();
+            ((121. - page.x) / page.width, (182. - page.y) / page.height)
+        };
+        let before = word(&v);
+        v.zoom_at(2.4, 121., 182.);
+        let after = word(&v);
+        check(before.0, after.0);
+        check(before.1, after.1);
+        v.fit_width();
+        check(v.zoom(), 1.);
+        check(v.left, 0.);
+    }
+
+    #[test]
+    fn zoom_in_a_gap_does_not_stretch_the_gap() {
+        let mut v = viewport();
+        v.scroll_by(0., 360.);
+        v.zoom_at(2., 121., 109.);
+        let pages: Vec<_> = v.visible_pages().collect();
+        check(pages[0].y + pages[0].height, 104.);
+        check(pages[1].y, 118.);
+    }
+
+    #[test]
+    fn pan_and_zoom_stop_at_the_edges() {
+        let mut v = viewport();
+        v.zoom_at(100., 164., 200.);
+        check(v.zoom(), MAX_ZOOM);
+        v.scroll_by(1e6, 1e6);
+        let last = v.visible_pages().last().unwrap();
+        assert_eq!(v.current_page(), 2);
+        check(last.x + last.width, v.width - GAP);
+        check(last.y + last.height, v.height - GAP);
+        v.scroll_by(-1e6, -1e6);
+        v.zoom_at(0.01, 164., 200.);
+        check(v.zoom(), MIN_ZOOM);
+        let first = v.visible_pages().next().unwrap();
+        check(first.x, GAP);
+        check(first.y, GAP);
+    }
+
+    #[test]
+    fn rotation_preserves_the_top_line_and_horizontal_centre() {
+        let mut v = viewport();
+        v.go_to(1);
+        v.zoom_at(2., 110., 170.);
+        let position = |v: &Viewport| {
+            let page = v.visible_pages().next().unwrap();
+            (
+                (v.width / 2. - page.x) / page.width,
+                (GAP - page.y) / page.height,
+            )
+        };
+        let before = position(&v);
+        v.resize(540., 300.);
+        let after = position(&v);
+        assert_eq!(v.current_page(), 1);
+        check(before.0, after.0);
+        check(before.1, after.1);
+    }
+
+    #[test]
+    fn empty_and_short_documents_ignore_spurious_events() {
+        let mut v = Viewport::default();
+        v.resize(328., 440.);
+        v.go_to(1);
+        assert_eq!(v.current_page(), 0);
+        assert_eq!(v.visible_pages().count(), 0);
+        v.set_pages([(0., f32::NAN)]);
+        v.scroll_by(0., 10.);
+        v.resize(0., 0.);
+        v.zoom_at(f32::NAN, 0., 0.);
+        let page = v.visible_pages().next().unwrap();
+        check(page.y + page.height / 2., 220.);
+    }
+}

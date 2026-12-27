@@ -1,6 +1,6 @@
 //! The input belongs to the overlay, independent of the manuscript selection.
 use super::*;
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use notum_analysis::SymbolKind;
 use notum_diagnostics::Span;
 use notum_ide::{Expansion, navigation};
@@ -250,28 +250,10 @@ impl Workspace {
     pub(super) fn palette_view(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let p = self.palette.as_ref()?;
 
-        let block = div()
-            .id("command-surface")
-            .w(px(570.))
-            .max_w(relative(0.92))
-            .flex()
-            .flex_col()
-            .p_2()
-            .bg(rgb(0xffffff))
-            .border_1()
-            .border_color(rgb(0xd2d4e3))
-            .rounded_xl()
-            .shadow_lg()
-            .occlude()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(Input::new(&p.input))
+        let block = ui::command_panel()
+            .child(ui::kit::search(&p.input, "Filter commands"))
             .child(
-                div()
-                    .id("commands")
-                    .max_h(px(300.))
-                    .mt_1()
-                    .overflow_y_scroll()
-                    .track_scroll(&p.scroll)
+                ui::command_list(&p.scroll)
                     .when(p.items.is_empty(), |el| {
                         el.child(div().p_3().text_sm().child(if p.panel == Panel::Problems {
                             "No matching problems"
@@ -280,45 +262,17 @@ impl Workspace {
                         }))
                     })
                     .children(p.items.iter().enumerate().map(|(i, (label, choice))| {
-                        div()
-                            .id(("choice", i))
-                            .text_sm()
-                            .truncate()
-                            .py_1p5()
-                            .px_2()
-                            .rounded_md()
-                            .cursor_pointer()
-                            .when(i == p.current, |el| {
-                                el.bg(rgb(0xeae7fc)).text_color(rgb(0x482aa6))
-                            })
-                            .hover(|el| el.bg(rgb(0xf1effb)))
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(div().flex_1().min_w_0().truncate().child(label.clone()))
-                            .when_some(
-                                match choice {
-                                    Choice::Run(cmd) => shortcuts::hint(*cmd, cx),
-                                    _ => None,
-                                },
-                                |el, hint| {
-                                    el.child(div().text_xs().text_color(rgb(0x686985)).child(hint))
-                                },
-                            )
+                        let hint = match choice {
+                            Choice::Run(cmd) => shortcuts::hint(*cmd, cx),
+                            _ => None,
+                        };
+                        ui::command_row(i, label.clone(), hint, i == p.current, Compact)
                             .on_click(cx.listener(move |app, _, w, cx| app.choose(i, w, cx)))
                     })),
             );
         Some(
-            div()
-                .id("palette")
-                .absolute()
-                .inset_0()
+            ui::scrim("palette")
                 .pt(px(64.))
-                .flex()
-                .items_start()
-                .justify_center()
-                .occlude()
-                .bg(rgba(0x19173425))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|app, _, w, cx| {

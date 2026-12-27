@@ -1,4 +1,5 @@
 use super::*;
+pub(super) use notem_ui::export_bytes;
 #[cfg(not(target_family = "wasm"))]
 use std::fs;
 
@@ -270,32 +271,6 @@ pub(super) fn set_edited(window: &mut Window, dirty: bool) {
     window.set_window_edited(dirty);
     #[cfg(target_family = "wasm")]
     browser::unsaved(dirty);
-}
-
-// Native saves and browser downloads use identical page selection and encoders.
-// Only HTML needs the logical paper.
-pub(super) fn export_bytes<'a>(
-    ext: &str,
-    pages: &'a [Arc<String>],
-    index: usize,
-    html: impl FnOnce() -> notum_svg::Result<String>,
-) -> notum_svg::Result<std::borrow::Cow<'a, [u8]>> {
-    use std::borrow::Cow;
-    Ok(match ext {
-        "svg" => Cow::Borrowed(pages[index].as_bytes()),
-        "png" => Cow::Owned(
-            notum_svg::Document {
-                pages: pages.to_vec(),
-            }
-            .preview(index + 1)?,
-        ),
-        "pdf" => Cow::Owned(notum_pdf::export_svg(
-            &pages.iter().map(|p| p.as_str()).collect::<Vec<_>>(),
-            &notum_svg::font_dir(),
-        )?),
-        "html" => Cow::Owned(html()?.into_bytes()),
-        _ => return Err("Unknown export format".into()),
-    })
 }
 
 #[cfg(test)]

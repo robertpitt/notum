@@ -61,19 +61,22 @@ pub(super) enum System {
 
 // A native menu draws a separator between groups. The palette joins them.
 type Groups = &'static [&'static [(&'static str, Cmd)]];
+const fn template(index: usize) -> (&'static str, Cmd) {
+    (ui::TEMPLATES[index].label, New(index))
+}
 const FILE: Groups = &[
     &[
-        ("New blank document", New(0)),
-        ("New Markdown document", New(tabs::MARKDOWN)),
-        ("New article", New(1)),
-        ("New two-column paper", New(2)),
+        template(ui::BLANK),
+        template(ui::MARKDOWN),
+        template(ui::ARTICLE),
+        template(ui::PAPER),
     ],
     &[
         ("Open…", Open),
-        ("Notum documentation", New(tabs::DOCUMENTATION)),
-        ("Kitchen Sync example", New(3)),
-        ("Fold example", New(4)),
-        ("Graphics example", New(5)),
+        template(ui::DOCUMENTATION),
+        template(ui::KITCHEN_SYNC),
+        template(ui::FOLD),
+        template(ui::GRAPHICS),
     ],
     #[cfg(not(target_family = "wasm"))]
     &[("Save", Save(false)), ("Save As…", Save(true))],
@@ -207,7 +210,7 @@ pub(super) fn list(panel: Panel) -> Vec<(String, Cmd)> {
         .map(|(label, cmd): (&str, Cmd)| (label.to_owned(), cmd))
         .collect();
     if all || panel == Panel::Tools {
-        entries.extend(preview::Format::ALL.map(|f| (format!("Preview {}", f.label()), Format(f))));
+        entries.extend(preview::FORMATS.map(|f| (format!("Preview {}", f.label()), Format(f))));
     }
     entries
 }
@@ -388,7 +391,7 @@ pub(super) fn menus(cx: &mut App) {
             MenuItem::action("Select All", SelectAll),
         ],
     ];
-    let formats = preview::Format::ALL
+    let formats = preview::FORMATS
         .map(|f| MenuItem::action(format!("Preview {}", f.label()), Format(f)))
         .into();
     let mut menus = vec![
