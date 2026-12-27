@@ -2,6 +2,11 @@
 #![forbid(unsafe_code)]
 
 mod archive;
+mod project;
+pub use project::valid_filename;
+pub use references::Bibliography;
+#[cfg(not(target_family = "wasm"))]
+pub mod check;
 mod figures;
 mod fonts;
 mod math;
@@ -26,9 +31,31 @@ pub enum Template {
     Book,
     Ieee,
     Acm,
+    Springer,
+    Elsevier,
+    Lncs,
+    Revtex,
+    Thesis,
 }
 
 impl Template {
+    pub const ALL: [Self; 10] = [
+        Self::Article,
+        Self::Report,
+        Self::Book,
+        Self::Thesis,
+        Self::Ieee,
+        Self::Acm,
+        Self::Springer,
+        Self::Elsevier,
+        Self::Lncs,
+        Self::Revtex,
+    ];
+
+    pub fn conference(self) -> bool {
+        matches!(self, Self::Ieee | Self::Acm)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Article => "article",
@@ -36,6 +63,11 @@ impl Template {
             Self::Book => "book",
             Self::Ieee => "ieee",
             Self::Acm => "acm",
+            Self::Springer => "springer",
+            Self::Elsevier => "elsevier",
+            Self::Lncs => "lncs",
+            Self::Revtex => "revtex",
+            Self::Thesis => "thesis",
         }
     }
 }
@@ -46,6 +78,37 @@ pub struct Options {
     pub body_only: bool,
 }
 
+/// Application-selected publication settings. Never inferred from the manuscript.
+#[derive(Default, Clone, Debug)]
+pub struct Settings {
+    pub options: Options,
+    pub anonymous: bool,
+    pub split: bool,
+    pub bibliography: Bibliography,
+    pub language: Option<String>,
+    pub declaration: Option<String>,
+    pub acknowledgements: Option<String>,
+    /// User-selected directory containing a template with explicit insertion points.
+    pub custom: Option<std::path::PathBuf>,
+    /// Class and style files supplied separately by a publisher.
+    pub template_assets: Option<std::path::PathBuf>,
+}
+
+impl From<Options> for Settings {
+    fn from(options: Options) -> Self {
+        Self {
+            options,
+            ..Self::default()
+        }
+    }
+}
+impl std::ops::Deref for Settings {
+    type Target = Options;
+    fn deref(&self) -> &Options {
+        &self.options
+    }
+}
+
 /// Relative, generated filenames only. Source is separate so the caller can name it.
 #[derive(Default)]
 pub struct Project {
@@ -53,6 +116,11 @@ pub struct Project {
     pub files: BTreeMap<String, Vec<u8>>,
     figure_files: BTreeMap<usize, String>,
     pub warnings: Vec<String>,
+    pub requires_unicode: bool,
+    pub biber: bool,
+    custom: bool,
+    blocks: Vec<(usize, std::ops::Range<usize>)>,
+    file_lines: BTreeMap<String, Vec<(std::ops::Range<usize>, usize)>>,
     /// Destination keys and first manuscript use, for checking resolved auxiliary files.
     pub referenced_labels: BTreeMap<String, Option<usize>>,
     /// Cited keys and first manuscript use, including locators and grouped citations.
@@ -65,10 +133,18 @@ impl Project {
     /// Map a one-based TeX body line to its original one-based manuscript line.
     /// Generated package declarations have no corresponding block.
     pub fn manuscript_line(&self, tex_line: usize) -> Option<usize> {
-        let i = self
-            .lines
-            .partition_point(|(range, _)| range.end <= tex_line);
-        self.lines
+        self.file_line("main.tex", tex_line)
+    }
+
+    /// Resolve a one-based line in generated source, including split chapters.
+    pub fn file_line(&self, path: &str, tex_line: usize) -> Option<usize> {
+        let lines = if path == "main.tex" {
+            &self.lines
+        } else {
+            self.file_lines.get(path)?
+        };
+        let i = lines.partition_point(|(range, _)| range.end <= tex_line);
+        lines
             .get(i)
             .filter(|(range, _)| range.contains(&tex_line))
             .map(|(_, n)| *n)
@@ -76,17 +152,43 @@ impl Project {
 }
 
 pub fn export(paper: &Paper, assets: &Path, options: Options) -> Result<Project> {
-    article(paper, &Resources::load(paper, assets)?, options)
+    export_with(paper, assets, &options.into())
 }
 
 pub fn export_prepared(prepared: &Prepared, options: Options) -> Result<Project> {
-    let (paper, resources) = prepared.article();
-    article(paper, resources, options)
+    export_prepared_with(prepared, &options.into())
 }
 
-fn article(paper: &Paper, resources: &Resources, options: Options) -> Result<Project> {
+pub fn export_with(paper: &Paper, assets: &Path, settings: &Settings) -> Result<Project> {
+    article(paper, &Resources::load(paper, assets)?, settings)
+}
+
+pub fn export_prepared_with(prepared: &Prepared, settings: &Settings) -> Result<Project> {
+    let (paper, resources) = prepared.article();
+    article(paper, resources, settings)
+}
+
+fn article(paper: &Paper, resources: &Resources, settings: &Settings) -> Result<Project> {
+    let mut conventions;
+    let settings = if settings.custom.is_some()
+        && settings.template == Template::Article
+        && paper.blocks.iter().any(|b| b.kind == "chapter")
+    {
+        conventions = settings.clone();
+        conventions.options.template = Template::Report;
+        &conventions
+    } else {
+        settings
+    };
+    settings.validate()?;
     let mut out = Project::default();
+    if settings.custom.is_some() || settings.template_assets.is_some() {
+        out.warnings.push("Custom template. Compile only trusted TeX files and check the class and bibliography requirements.".into());
+    }
     for block in &paper.blocks {
+        if settings.anonymous && block.kind == "byline" {
+            continue;
+        }
         for cite in &block.cites {
             for key in &cite.keys {
                 out.cited_keys.entry(key.clone()).or_insert(block.line);
@@ -101,10 +203,11 @@ fn article(paper: &Paper, resources: &Resources, options: Options) -> Result<Pro
         }
     }
     figures::collect(paper, resources, &mut out)?;
-    references::collect(paper, resources, &mut out, options.template)?;
-    out.source = writer::write(paper, &mut out, options)?;
+    project::prepare_figures(&mut out, paper, settings)?;
+    references::collect(paper, resources, &mut out, settings)?;
+    out.source = writer::write(paper, &mut out, settings)?;
     let lines = out.source.lines().count();
-    fonts::prepare(&mut out, options, paper)?;
+    fonts::prepare(&mut out, settings, paper)?;
     // The project can travel without the CLI or editor that created it.
     // Keep the class declaration first for tools that inspect the first line.
     if !out.warnings.is_empty() {
@@ -122,6 +225,11 @@ fn article(paper: &Paper, resources: &Resources, options: Options) -> Result<Pro
         range.start += extra;
         range.end += extra;
     }
+    for (_, range) in &mut out.blocks {
+        range.start += extra;
+        range.end += extra;
+    }
+    project::finish(&mut out, paper, settings)?;
     Ok(out)
 }
 

@@ -4,6 +4,7 @@ extern crate gpui_kit as gpui;
 mod commands;
 mod document;
 mod folding;
+mod latex;
 mod line_edit;
 mod palette;
 mod preferences;
@@ -67,6 +68,7 @@ struct Workspace {
     snippets: snippets::Snippets,
     shortcuts: shortcuts::Pane,
     palette: Option<palette::Palette>,
+    latex: latex::Config,
     review: Option<review::Review>,
     // Outlives the review during an edit, so the status bar does not blink.
     summary: review::Summary,
@@ -295,6 +297,7 @@ impl Workspace {
             summary: Default::default(),
             shortcuts,
             palette: None,
+            latex: latex::Config::default(),
             problem_index: None,
             analysis_job: None,
             pages: vec![],

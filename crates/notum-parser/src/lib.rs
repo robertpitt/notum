@@ -12,8 +12,8 @@ pub const INCLUDE_DIRECTIVE: &str = "@include requires a project root";
 pub use notum_model::{
     Author, Bleed, Block, CellRun, CitationKey, Cite, CodeStyle, ColumnRegion, ColumnWidth,
     Container, Float, Inline, InlineFormat, InlineKind, ListItem, NodeId, PageChange, PageGeometry,
-    Paper, ParsedPaper, Publication, Rgb, RunningText, Sources, Table, TableCell, TableRules,
-    TextAlign, TextFace, valid_https,
+    Paper, ParsedPaper, Publication, Rgb, RunningText, Sources, Statement, StatementNumbering,
+    Table, TableCell, TableRules, TextAlign, TextFace, valid_https,
 };
 use notum_schema::DEFAULT_PAPER;
 use std::{

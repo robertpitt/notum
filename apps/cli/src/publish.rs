@@ -51,11 +51,7 @@ fn check_existing(dir: &Path, replace: bool) -> Result<bool> {
     if !dir.try_exists()? {
         return Ok(false);
     }
-    let mut names = fs::read_dir(dir)?
-        .map(|entry| entry.map(|entry| entry.file_name()))
-        .collect::<std::io::Result<std::collections::BTreeSet<_>>>()?;
-    let count = names.len();
-    if count == 0 {
+    if fs::read_dir(dir)?.next().is_none() {
         return Ok(true);
     }
     if !replace {
@@ -66,14 +62,49 @@ fn check_existing(dir: &Path, replace: bool) -> Result<bool> {
         return Err("unrecognised export directory".into());
     }
     let expected = fs::read_to_string(&path)?;
-    if expected.lines().count() + 1 != count || count < 2 {
+    // Walk the actual tree without following links, including empty extra
+    // directories. Only remove the prior generation if every leaf is known.
+    let mut names = std::collections::BTreeSet::new();
+    let mut pending = vec![String::new()];
+    let count = expected.lines().count();
+    while let Some(prefix) = pending.pop() {
+        let mut empty = true;
+        for entry in fs::read_dir(dir.join(&prefix))? {
+            empty = false;
+            let entry = entry?;
+            let leaf = entry
+                .file_name()
+                .into_string()
+                .map_err(|_| "export directory contents changed")?;
+            let name = format!("{prefix}{leaf}");
+            if name == MANIFEST {
+                continue;
+            }
+            let kind = entry.file_type()?;
+            if kind.is_dir() && notum_latex::valid_filename(&name) {
+                pending.push(format!("{name}/"));
+            } else if kind.is_file() {
+                names.insert(name);
+            } else {
+                return Err("export directory contents changed".into());
+            }
+            if names.len() + pending.len() > count {
+                return Err("export directory contents changed".into());
+            }
+        }
+        if empty {
+            return Err("export directory contents changed".into());
+        }
+    }
+    if names.len() != count || count == 0 {
         return Err("export directory contents changed".into());
     }
     for (i, line) in expected.lines().enumerate() {
         // Earlier SVG-only manifests listed page hashes in numerical order.
         let old_name = format!("notum-{}.svg", i + 1);
         let (digest, name) = line.split_once(' ').unwrap_or((line, &old_name));
-        if Path::new(name).file_name().is_none_or(|n| n != name)
+        if (Path::new(name).file_name().is_none_or(|n| n != name)
+            && !notum_latex::valid_filename(name))
             || !(matches!(
                 name,
                 "NotumArabic-Regular.ttf"
@@ -82,9 +113,28 @@ fn check_existing(dir: &Path, replace: bool) -> Result<bool> {
                     | "OFL-Han.txt"
             ) || matches!(
                 Path::new(name).extension().and_then(|ext| ext.to_str()),
-                Some("pdf" | "html" | "png" | "svg" | "tex" | "bib" | "zip")
+                Some(
+                    "pdf"
+                        | "html"
+                        | "png"
+                        | "svg"
+                        | "tex"
+                        | "bib"
+                        | "zip"
+                        | "cls"
+                        | "clo"
+                        | "sty"
+                        | "def"
+                        | "cfg"
+                        | "bst"
+                        | "bbx"
+                        | "cbx"
+                        | "lbx"
+                        | "jpg"
+                        | "jpeg"
+                )
             ))
-            || !names.remove(std::ffi::OsStr::new(name))
+            || !names.remove(name)
         {
             return Err("invalid output manifest".into());
         }
@@ -113,7 +163,14 @@ impl Files<'_> {
         if name.contains(['\n', '\r']) {
             return Err("line break in output name".into());
         }
-        write(&self.stage.join(name), bytes, sync_member)?;
+        let path = self.stage.join(name);
+        if Path::new(name).file_name().is_none_or(|n| n != name) {
+            if !notum_latex::valid_filename(name) {
+                return Err("invalid project path".into());
+            }
+            fs::create_dir_all(path.parent().ok_or("missing project root")?)?;
+        }
+        write(&path, bytes, sync_member)?;
         self.hashes
             .push_str(&format!("{:x} {name}\n", Sha256::digest(bytes)));
         Ok(())

@@ -23,7 +23,7 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
     let mut input = None;
     let mut json = false;
     let mut latex = false;
-    let mut template = None;
+    let mut options = crate::latex_options::LatexOptions::default();
     let mut compile = false;
     let mut engine = None;
     let mut args = args;
@@ -35,8 +35,8 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
                 return Err("expected --target latex".into());
             }
             latex = true;
-        } else if cmd == "check" && arg == "--template" && template.is_none() {
-            template = Some(crate::latex_template(args.next())?);
+        } else if cmd == "check" && options.parse(&arg, &mut args)? {
+            continue;
         } else if cmd == "check" && arg == "--compile" && !compile {
             compile = true;
         } else if cmd == "check" && arg == "--engine" && engine.is_none() {
@@ -48,9 +48,7 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
             return Err(USAGE.into());
         }
     }
-    if !latex && template.is_some() {
-        return Err("--template requires --target latex".into());
-    }
+    let settings = options.finish(latex, true)?;
     if compile && !latex {
         return Err("--compile requires --target latex".into());
     }
@@ -60,7 +58,7 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
     if compile && engine.is_none() {
         engine = Some(Engine::parse("tectonic")?);
     }
-    let latex = latex.then(|| (template.unwrap_or_default(), engine));
+    let latex = latex.then_some((settings, engine));
     let input = input.ok_or(USAGE)?;
     let base = input.parent().unwrap_or(Path::new("."));
     let kind = SourceKind::for_path(&input).unwrap_or_default();
@@ -89,7 +87,7 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
             result["engine"] = json!(engine.name());
         }
         if let Some(stats) = summary {
-            result["latex"] = json!(stats);
+            result["latex"] = json!({"reference_targets":stats.reference_targets,"cited_works":stats.cited_works,"figure_files":stats.figure_files});
         }
         println!("{result}");
     } else {
@@ -126,18 +124,12 @@ fn check(
     src: String,
     base: &Path,
     kind: SourceKind,
-    latex: Option<(notum_latex::Template, Option<Engine>)>,
+    latex: Option<(notum_latex::Settings, Option<Engine>)>,
 ) -> (Analysis, Option<usize>, Option<Summary>) {
     let compiled = Project::parse_as(&src, base, kind).and_then(|(_, parsed)| {
         let prepared = Prepared::new(parsed.paper, base)?;
-        if let Some((template, engine)) = latex {
-            let project = notum_latex::export_prepared(
-                &prepared,
-                notum_latex::Options {
-                    template,
-                    ..Default::default()
-                },
-            )?;
+        if let Some((settings, engine)) = latex {
+            let project = notum_latex::export_prepared_with(&prepared, &settings)?;
             let mut validation = Default::default();
             if let Some(engine) = engine {
                 validation =

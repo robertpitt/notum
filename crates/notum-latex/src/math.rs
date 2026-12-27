@@ -1,12 +1,22 @@
 //! Emit mathematics from the validated expression tree. Only known command
 //! spellings enter the output. In particular, operator names can be author text.
 use crate::{Result, escape};
-use notum_math_syntax::{Element, Kind, Tree};
+use notum_math_syntax::{Element, Kind, MathEnvironment, Tree};
 use std::{collections::BTreeMap, sync::LazyLock};
 
 pub(crate) fn render(tree: &Tree) -> Result<String> {
     sequence(&tree.root().children)
 }
+
+/// Keep the native commands if supplied by the class. Otherwise overlay one
+/// closed path on the AMS double or triple integral at the current math size.
+pub(crate) const CONTOUR_PREAMBLE: &str = r"\newcommand{\NotumContour}[2]{%
+  \vcenter{\hbox{\ooalign{%
+    \hfil$#1#2$\hfil\crcr
+    \hfil\scalebox{\ifx#2\iint 1.3\else 2.1\fi}[1]{$#1\bigcirc$}\hfil\crcr}}}}
+\providecommand{\ooint}{\mathop{\mathpalette\NotumContour\iint}\nolimits}
+\providecommand{\oiiint}{\mathop{\mathpalette\NotumContour\iiint}\nolimits}
+";
 
 /// The estimate only chooses break opportunities. TeX measures the result
 /// with the actual class and fonts, then shrinks only if it still overflows.
@@ -55,6 +65,14 @@ pub(crate) fn display(tree: &Tree, narrow: bool) -> Result<String> {
             && gap.kind==Kind::Space && gap.attribute("width")==Some("2em"));
     let fit = needs_fit(tree, narrow);
     if !fit && !array_gap {
+        // AMS split requires a surrounding equation. A measured formula is
+        // instead set in a math box, where the equivalent aligned is valid.
+        if let [grid] = nodes
+            && grid.environment == Some(MathEnvironment::Split)
+            && grid.attribute("rowlines").is_none()
+        {
+            return table(grid, Some("split"));
+        }
         return render(tree);
     }
     let mut lines = Vec::new();
@@ -179,7 +197,27 @@ pub(crate) fn symbol(ch: char) -> Result<String> {
         'Τ' => "T",
         'Χ' => "X",
         '{' | '}' | '%' | '#' | '$' | '_' | '&' => return Ok(format!(r"\{ch}")),
-        '∯' | '∰' => return Err(format!("unsupported LaTeX contour integral '{ch}'").into()),
+        '↤' => r"\mathrel{\leftarrow\!\vert}",
+        'ℂ' => r"\mathbb{C}",
+        'ℍ' => r"\mathbb{H}",
+        'ℕ' => r"\mathbb{N}",
+        'ℙ' => r"\mathbb{P}",
+        'ℚ' => r"\mathbb{Q}",
+        'ℝ' => r"\mathbb{R}",
+        'ℤ' => r"\mathbb{Z}",
+        'ℬ' => r"\mathcal{B}",
+        'ℰ' => r"\mathcal{E}",
+        'ℱ' => r"\mathcal{F}",
+        'ℋ' => r"\mathcal{H}",
+        'ℐ' => r"\mathcal{I}",
+        'ℒ' => r"\mathcal{L}",
+        'ℳ' => r"\mathcal{M}",
+        'ℛ' => r"\mathcal{R}",
+        '℧' => r"\mho",
+        '∆' => r"\Delta",
+        'Ω' => r"\Omega",
+        'µ' => r"\mu",
+        '∎' => r"\blacksquare",
         c if c.is_ascii() => return Ok(c.to_string()),
         _ => {
             let name = NAMES
@@ -333,7 +371,7 @@ fn scripts(e: &Element) -> Result<String> {
         return Ok(out);
     }
     if stacked && base.attribute("movablelimits").is_none() && !matches!(base.kind, Under | Over) {
-        if matches!(base.text(), Some("∫" | "∬" | "∭" | "⨌" | "∮")) {
+        if matches!(base.text(), Some("∫" | "∬" | "∭" | "⨌" | "∮" | "∯" | "∰")) {
             out.push_str(r"\limits");
         } else {
             if let Some(lo) = lo {
@@ -429,6 +467,14 @@ fn table(e: &Element, env: Option<&str>) -> Result<String> {
     let env = env.unwrap_or_else(|| {
         if e.attribute("rowlines").is_some() || e.attribute("columnlines").is_some() {
             "array"
+        } else if let Some(hint) = e.environment {
+            match hint {
+                MathEnvironment::Gathered => "gathered",
+                MathEnvironment::Split => "aligned",
+                MathEnvironment::AlignedAt(_) => "alignedat",
+                MathEnvironment::SmallMatrix => "smallmatrix",
+                MathEnvironment::Multlined => "multlined",
+            }
         } else if e.attribute("columnspacing").is_some() && align.is_some() {
             "aligned"
         } else if align == Some("center") && cols == 1 {
@@ -446,6 +492,9 @@ fn table(e: &Element, env: Option<&str>) -> Result<String> {
     } else {
         format!(r"\begin{{{env}}}")
     };
+    if let ("alignedat", Some(MathEnvironment::AlignedAt(pairs))) = (env, e.environment) {
+        out.push_str(&format!("{{{pairs}}}"));
+    }
     if env == "array" {
         let mut lines = e
             .attribute("columnlines")
@@ -567,6 +616,13 @@ fn element(e: &Element) -> Result<String> {
             )
         }
         Superscript | Subscript | SubSup | Under | Over | UnderOver => scripts(e)?,
+        Style
+            if matches!(children.as_slice(), [grid]
+            if grid.environment == Some(MathEnvironment::SmallMatrix)
+                && grid.attribute("rowlines").is_none()) =>
+        {
+            element(&children[0])?
+        }
         Style => {
             let text = sequence(children)?;
             if e.attribute("mathvariant").is_some() {
@@ -609,6 +665,17 @@ mod tests {
 
     fn tex(input: &str) -> String {
         render(&display_tree(input, 1).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn all_registered_single_character_symbols_have_an_export_spelling() {
+        for (name, ch) in notum_math_syntax::symbol_names() {
+            let spelling = symbol(ch).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(
+                !spelling.is_empty() && spelling.is_ascii(),
+                "{name}: {spelling}"
+            );
+        }
     }
 
     #[test]
@@ -656,6 +723,6 @@ mod tests {
         );
         assert_eq!(tex(r"\in put"), r"\in put");
         assert_eq!(tex(r"A\text{⋐}B"), r"A\Subset B");
-        assert!(render(&display_tree(r"\ooint", 1).unwrap()).is_err());
+        assert_eq!(tex(r"\ooint_S + \oiiint_V"), r"\ooint_{S}+\oiiint_{V}");
     }
 }

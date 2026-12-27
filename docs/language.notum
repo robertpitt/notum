@@ -1431,7 +1431,7 @@ and upwards. Clip marks to the viewport. Nonfinite samples interrupt a curve.
     **control** | backslash ( letters or *one supported punctuation or spacing character* ) *operands determined by the control word*
     **letters** | letter { letter }
     **environment** | "\begin{" env "}" *environment-specific contents* "\end{" env "}"
-    **env** | "matrix" or "pmatrix" or "bmatrix" or "Bmatrix" or "vmatrix" or "Vmatrix" or "smallmatrix" or "aligned" or "alignedat" or "align" or "align\*" or "alignat" or "alignat\*" or "split" or "array" or "cases" or "dcases" or "gather" or "gather\*" or "gathered" or "eqnarray" or "eqnarray\*" or "scriptsize" or "tikzcd"
+    **env** | "matrix" or "pmatrix" or "bmatrix" or "Bmatrix" or "vmatrix" or "Vmatrix" or "smallmatrix" or "aligned" or "alignedat" or "align" or "align\*" or "alignat" or "alignat\*" or "split" or "array" or "cases" or "dcases" or "gather" or "gather\*" or "gathered" or "multline" or "multline\*" or "multlined" or "eqnarray" or "eqnarray\*" or "scriptsize" or "tikzcd"
 }
 
 @table(style: signatures) {
@@ -1492,7 +1492,8 @@ See @ref(moment).
 **Matrices.** The names after **`\begin`** and **`\end`** must agree. Separate cells with *`&`* and
 rows with **`\\`** or **`\cr`**. Matrices have equal row widths. Cases take a value and an optional
 condition. **`dcases`** uses display style, **`smallmatrix`** script style. Centred displays and
-gathered rows use line breaks without an alignment point.
+gathered rows use line breaks without an alignment point. The environments **`multline`**,
+**`multline*`** and **`multlined`** also take one cell per row for a single long formula.
 
 @row(gap: 7mm) {
     @box(width: 53%) {

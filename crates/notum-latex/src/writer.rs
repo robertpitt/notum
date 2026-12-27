@@ -1,21 +1,97 @@
 //! Write the logical manuscript. Leave counters, line breaking and floats to LaTeX.
-use crate::{Options, Project, Result, Template, escape, math};
-use notum_model::{Block, InlineKind, Paper};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt::Write,
-};
+mod statements;
 
-fn preamble(paper: &Paper, out: &mut Project, options: Options) -> Result<String> {
+use crate::{Project, Result, Settings, Template, escape, math};
+use notum_model::{Block, Float, InlineKind, Paper};
+use statements::Statements;
+use std::{collections::BTreeMap, fmt::Write};
+
+fn journal(t: Template) -> bool {
+    matches!(
+        t,
+        Template::Elsevier | Template::Lncs | Template::Revtex | Template::Springer
+    )
+}
+
+fn has_chapters(t: Template) -> bool {
+    matches!(t, Template::Report | Template::Book | Template::Thesis)
+}
+
+fn two_columns(t: Template) -> bool {
+    t.conference() || t == Template::Revtex
+}
+
+fn minipages(t: Template) -> bool {
+    // The caption package behind subcaption replaces these classes' formatting.
+    matches!(t, Template::Ieee | Template::Revtex)
+}
+
+pub(super) fn placement(policy: Float, wide: bool) -> &'static str {
+    match (policy, wide) {
+        (Float::Auto, false) => "htbp",
+        (Float::Here, false) => "!ht",
+        (Float::Here | Float::Top, _) => "!t",
+        (Float::Next, _) => "p",
+        (Float::Auto, true) => "tp",
+    }
+}
+
+fn start_figure(tex: &mut String, b: &Block, wide: bool) -> Result<()> {
+    let env = if wide { "figure*" } else { "figure" };
+    writeln!(
+        tex,
+        "\n\\begin{{{env}}}[{}]\n\\centering",
+        placement(b.float, wide)
+    )?;
+    Ok(())
+}
+
+fn end_figure(tex: &mut String, wide: bool) {
+    tex.push_str(if wide {
+        "\\end{figure*}\n"
+    } else {
+        "\\end{figure}\n"
+    });
+}
+
+fn thesis_sections(tex: &mut String, settings: &Settings) -> Result<()> {
+    if settings.anonymous {
+        return Ok(());
+    }
+    for (heading, value) in [
+        ("Declaration", &settings.declaration),
+        ("Acknowledgements", &settings.acknowledgements),
+    ] {
+        if let Some(text) = value {
+            writeln!(
+                tex,
+                "\n\\chapter*{{{heading}}}\n\\addcontentsline{{toc}}{{chapter}}{{{heading}}}"
+            )?;
+            for paragraph in text.split("\n\n") {
+                writeln!(tex, "{}\\par", escape(paragraph.trim()))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn preamble(
+    paper: &Paper,
+    out: &mut Project,
+    settings: &Settings,
+    statements: &Statements<'_>,
+) -> Result<String> {
+    let options = settings.options;
     let mut tex = String::new();
     let template = options.template;
     let ieee = template == Template::Ieee;
     let acm = template == Template::Acm;
-    let conference = ieee || acm;
-    let article = conference || template == Template::Article;
+    let conference = two_columns(template);
+    let article = !has_chapters(template);
     let has = |kind: &str| paper.blocks.iter().any(|b| b.kind == kind);
     let mut packages = String::new();
-    if has("equation")
+    if template == Template::Springer // sn-jnl calls \allowdisplaybreaks at begin-document
+        || has("equation")
         || paper
             .blocks
             .iter()
@@ -27,13 +103,13 @@ fn preamble(paper: &Paper, out: &mut Project, options: Options) -> Result<String
             "\\usepackage{mathtools,amssymb}\n"
         });
     }
-    if !conference && (has("theorem") || has("proof")) {
+    if !ieee && !acm && template != Template::Lncs && (has("theorem") || has("proof")) {
         packages.push_str("\\usepackage{amsthm}\n");
     }
     if !acm && has("figure") {
         packages.push_str("\\usepackage{graphicx}\n");
     }
-    if !ieee && has("panel") {
+    if !minipages(template) && has("panel") {
         packages.push_str("\\usepackage{subcaption}\n");
     }
     crate::tables::packages(&mut packages, paper, conference);
@@ -48,17 +124,15 @@ fn preamble(paper: &Paper, out: &mut Project, options: Options) -> Result<String
         }
         packages.push_str(math::FIT_PREAMBLE);
     }
-    packages.push_str(&crate::bibliography_preamble(paper, template));
+    packages.push_str(&crate::bibliography_preamble(paper, settings));
     // A report resets the page number after its title page. Generate unique
     // link destinations even when the same page number occurs twice.
-    if matches!(options.template, Template::Report) {
+    if matches!(template, Template::Report | Template::Thesis) {
         packages.push_str("\\usepackage[hidelinks,hypertexnames=false]{hyperref}\n");
-    } else if !acm {
+    } else if !acm && template != Template::Springer {
         packages.push_str("\\usepackage[hidelinks]{hyperref}\n");
     }
-    if !acm && has("theorem") {
-        packages.push_str("\\newtheorem{theorem}{Theorem}\n");
-    }
+    statements.packages(&mut packages, template)?;
     if options.body_only {
         tex.push_str("% Add the following to the enclosing document's preamble as needed.\n");
         for line in packages.lines() {
@@ -67,7 +141,22 @@ fn preamble(paper: &Paper, out: &mut Project, options: Options) -> Result<String
     } else {
         match template {
             Template::Ieee => tex.push_str("\\documentclass[conference]{IEEEtran}\n"),
+            Template::Acm if settings.anonymous => {
+                tex.push_str("\\documentclass[sigconf,anonymous,review]{acmart}\n")
+            }
             Template::Acm => tex.push_str("\\documentclass[sigconf]{acmart}\n"),
+            Template::Elsevier => tex.push_str("\\documentclass[preprint,12pt]{elsarticle}\n"),
+            Template::Lncs => tex.push_str("\\documentclass[runningheads]{llncs}\n"),
+            Template::Revtex => {
+                tex.push_str("\\documentclass[aps,prl,reprint,amsmath,amssymb]{revtex4-2}\n")
+            }
+            Template::Springer => {
+                tex.push_str("\\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}\n");
+                if settings.template_assets.is_none() {
+                    out.warnings.push("Supply sn-jnl.cls and sn-mathphys-num.bst from the Springer Nature template alongside the exported source.".into());
+                }
+            }
+            Template::Thesis => tex.push_str("\\documentclass[oneside,openany]{book}\n"),
             _ => writeln!(tex, "\\documentclass{{{}}}", template.name())?,
         }
         tex.push_str(&packages);
@@ -78,7 +167,9 @@ fn preamble(paper: &Paper, out: &mut Project, options: Options) -> Result<String
                 .into(),
         );
     }
-    if !options.body_only && has("subsubsection") && (!article || has("chapter") || has("appendix"))
+    if !options.body_only
+        && has("subsubsection")
+        && (!article || has("chapter") || has("appendix") || template == Template::Lncs)
     {
         // Keep referenced headings numbered even after the article fallback adds a level.
         tex.push_str("\\setcounter{secnumdepth}{4}\n");
@@ -95,29 +186,40 @@ fn preamble(paper: &Paper, out: &mut Project, options: Options) -> Result<String
     Ok(tex)
 }
 
-pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Result<String> {
-    let mut tex = preamble(paper, out, options)?;
+pub(crate) fn write(paper: &Paper, out: &mut Project, settings: &Settings) -> Result<String> {
+    let options = settings.options;
+    let statements = Statements::new(paper);
+    let mut tex = preamble(paper, out, settings, &statements)?;
     let template = options.template;
     let ieee = template == Template::Ieee;
     let acm = template == Template::Acm;
-    let conference = ieee || acm;
-    let article = conference || template == Template::Article;
-    // ACM numbers theorems by section. Forward links must use its counter
-    // for targets emitted as native theorem environments.
-    let mut theorems = BTreeSet::new();
-    for b in &paper.blocks {
-        if b.kind == "theorem" && b.prefix == format!("Theorem {}. ", theorems.len() + 1) {
-            theorems.insert(b.id.as_str());
-        }
-    }
+    let conference = two_columns(template);
+    let article = !has_chapters(template);
+    // A section-only manuscript in the book class would otherwise start
+    // at section 0.1. Keep the authored hierarchy below each appendix.
+    let promote = template == Template::Thesis && !paper.blocks.iter().any(|b| b.kind == "chapter");
     let doc = Document {
         blocks: &paper.blocks,
         template,
-        theorems,
+        settings,
+        statements,
+        thesis_chapters: paper
+            .blocks
+            .iter()
+            .take_while(|b| promote && b.kind != "appendix")
+            .filter(|b| b.kind == "section")
+            .map(|b| b.id.as_str())
+            .collect(),
         by_id: paper.blocks.iter().map(|b| (b.id.as_str(), b)).collect(),
     };
-    let title = doc.frontmatter(&mut tex, paper, out, options)?;
-    let make_title = !options.body_only && (title.is_some() || conference);
+    let front = paper
+        .blocks
+        .iter()
+        .take_while(|b| matches!(b.kind.as_str(), "title" | "byline" | "abstract"))
+        .count();
+    let title = doc.frontmatter(&mut tex, paper, out, front)?;
+    let make_title =
+        !options.body_only && (title.is_some() || template.conference() || journal(template));
     let mut lists = Vec::new();
     let mut appendix = false;
     let mut equations = 0;
@@ -125,6 +227,11 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
     let mut continued_tables = false;
     let mut line = tex.lines().count() + 1;
     for (i, b) in paper.blocks.iter().enumerate() {
+        if i == front && options.body_only && template == Template::Thesis {
+            let pos = tex.len();
+            thesis_sections(&mut tex, settings)?;
+            line += tex[pos..].lines().count();
+        }
         let start = tex.len();
         let next = paper.blocks.get(i + 1);
         let id = &b.id;
@@ -138,7 +245,7 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
         let panel = b.container.as_ref().filter(|c| c.panel);
         if let Some(c) = panel {
             if c.first == i {
-                tex.push_str("\n\\begin{figure}[htbp]\n\\centering\n");
+                start_figure(&mut tex, b, c.span && conference)?;
             }
             if let Some(col) = c.column
                 && (c.first == i
@@ -148,15 +255,28 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
                         .and_then(|prev| prev.column)
                         != Some(col))
             {
-                // The caption package behind subcaption overrides IEEEtran's
-                // own caption formatting. Use ordinary minipages in that class.
-                let env = if ieee { "minipage" } else { "subfigure" };
+                let env = if minipages(template) {
+                    "minipage"
+                } else {
+                    "subfigure"
+                };
                 writeln!(
                     tex,
                     "\\begin{{{env}}}[t]{{{:.4}\\linewidth}}\n\\centering",
                     c.widths[col] * 0.95
                 )?;
             }
+        }
+        if settings.anonymous && kind == "byline" {
+            continue;
+        }
+        if kind == "abstract"
+            && i < front
+            && !options.body_only
+            && (acm || journal(template) || template == Template::Thesis)
+        {
+            // The title section has already emitted this abstract in class order.
+            continue;
         }
         let text = doc.prose(b)?;
         match kind {
@@ -169,7 +289,7 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
             "title" => {
                 writeln!(tex, "\n\\section*{{{text}}}\\phantomsection\\label{{{id}}}")?;
                 let venue = crate::metadata::venue(&paper.publication);
-                if !venue.is_empty() {
+                if !settings.anonymous && !venue.is_empty() {
                     writeln!(tex, "\\noindent {venue}\\par")?;
                 }
                 if paper.publication.keywords.is_some()
@@ -183,11 +303,14 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
                 let name = crate::metadata::author(&text, b.author.as_deref(), None)?;
                 writeln!(tex, "\n\\begin{{center}}{name}\\end{{center}}")?;
             }
-            "abstract" if acm && make_title => {}
             "abstract" => {
                 match template {
-                    Template::Book => writeln!(tex, "\n\\chapter*{{Abstract}}\n{text}")?,
-                    Template::Acm => writeln!(tex, "\n\\section*{{Abstract}}\n{text}")?,
+                    Template::Book | Template::Thesis => {
+                        writeln!(tex, "\n\\chapter*{{Abstract}}\n{text}")?
+                    }
+                    Template::Acm | Template::Elsevier | Template::Revtex | Template::Springer => {
+                        writeln!(tex, "\n\\section*{{Abstract}}\n{text}")?
+                    }
                     _ => writeln!(tex, "\n\\begin{{abstract}}\n{text}\n\\end{{abstract}}")?,
                 }
                 if next.is_none_or(|n| n.kind != "abstract") {
@@ -211,11 +334,19 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
                     "section" if chapter && article => "subsection",
                     "subsection" if chapter && article => "subsubsection",
                     "subsubsection" if chapter && article => "paragraph",
+                    "section" if promote && !appendix => "chapter",
+                    "subsection" if promote && !appendix => "section",
+                    "subsubsection" if promote && !appendix => "subsection",
                     _ => kind,
                 };
                 writeln!(tex, "\n\\{command}{{{text}}}\\label{{{id}}}")?;
             }
             "p" => {
+                let text = crate::fonts::paragraph(
+                    text,
+                    b,
+                    settings.language.as_deref().or(paper.language.as_deref()),
+                );
                 let code = crate::typography::inline_code(b, options);
                 if code {
                     tex.push('\n');
@@ -274,28 +405,26 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
                     writeln!(tex, "\\end{{{}}}", lists.pop().unwrap())?;
                 }
             }
-            "theorem" if doc.theorems.contains(id.as_str()) => {
-                writeln!(
-                    tex,
-                    "\n\\begin{{theorem}}\\label{{{id}}}\n{text}\n\\end{{theorem}}"
-                )?;
-            }
-            // Custom theorem counters, names and tags are resolved together in the prefix.
-            "theorem" => writeln!(
-                tex,
-                "\n\\phantomsection\\label{{{id}}}\\noindent\\textbf{{{}}} {text}",
-                escape(b.prefix.trim_end())
-            )?,
+            "theorem" => doc.statements.write(&mut tex, b, &text)?,
             "proof" if ieee => writeln!(
                 tex,
                 "\n\\begin{{IEEEproof}}[{}]\\phantomsection\\label{{{id}}}\n{text}\n\\end{{IEEEproof}}",
                 escape(b.prefix.trim_end_matches(['.', ' ']))
             )?,
-            "proof" => writeln!(
-                tex,
-                "\n\\begin{{proof}}[{}]\\phantomsection\\label{{{id}}}\n{text}\n\\end{{proof}}",
-                escape(b.prefix.trim_end_matches(['.', ' ']))
-            )?,
+            "proof" => {
+                let title = b.prefix.trim_end_matches(['.', ' ']);
+                // LNCS prefixes the optional proof argument with its own name.
+                let title = if template == Template::Lncs {
+                    title.strip_prefix("Proof ").unwrap_or(title)
+                } else {
+                    title
+                };
+                writeln!(
+                    tex,
+                    "\n\\begin{{proof}}[{}]\\phantomsection\\label{{{id}}}\n{text}\n\\end{{proof}}",
+                    escape(title)
+                )?;
+            }
             "equation" => {
                 let tree = b.display_tree.as_ref().ok_or("missing display equation")?;
                 let body = math::display(tree, conference).map_err(|e| at(b, e))?;
@@ -330,10 +459,13 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
                 }
             }
             "code" => crate::typography::code(&mut tex, &b.text, conference)?,
-            "panel" => writeln!(tex, "\\caption{{{text}}}\\label{{{id}}}\n\\end{{figure}}")?,
+            "panel" => {
+                caption(&mut tex, b, &text, false)?;
+                end_figure(&mut tex, conference && panel.is_some_and(|c| c.span));
+            }
             "subcaption" | "figure" => {
                 if panel.is_none() {
-                    tex.push_str("\n\\begin{figure}[htbp]\n\\centering\n");
+                    start_figure(&mut tex, b, conference && b.span_all)?;
                 }
                 if kind == "figure" {
                     let path = crate::figure_name(i, out)
@@ -355,17 +487,41 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
                             escape(&alt.replace(['\n', '\r'], " "))
                         )?;
                     }
-                    writeln!(
+                    let align = match b.graphic_align {
+                        Some(0.) => Some("l"),
+                        Some(1.) => Some("r"),
+                        _ => None,
+                    };
+                    let height = if let Some(pt) = b.max_height_pt {
+                        // Keep the class page limit even for very tall artwork.
+                        format!(
+                            "{{\\ifdim {pt:.3}bp<0.8\\textheight {pt:.3}bp\\else 0.8\\textheight\\fi}}"
+                        )
+                    } else {
+                        "0.8\\textheight".to_owned()
+                    };
+                    if let Some(align) = align {
+                        write!(tex, "\\makebox[\\linewidth][{align}]{{")?;
+                    }
+                    write!(
                         tex,
-                        "\\includegraphics[width={width}\\linewidth,height=0.8\\textheight,keepaspectratio]{{{path}}}"
+                        "\\includegraphics[width={width}\\linewidth,height={height},keepaspectratio]{{{path}}}"
                     )?;
+                    if align.is_some() {
+                        tex.push('}');
+                    }
+                    tex.push('\n');
                 }
-                if ieee && panel.is_some() {
+                if minipages(template) && panel.is_some() {
                     writeln!(
                         tex,
-                        "\\par\\phantomsection\\label{{{id}}}{}{text}\n\\end{{minipage}}\\hfill",
+                        "\\par\\phantomsection\\label{{{id}}}{}{text}",
                         escape(&b.prefix)
                     )?;
+                    if !b.note.is_empty() {
+                        writeln!(tex, "\\par{{\\small {}}}", escape(&b.note))?;
+                    }
+                    tex.push_str("\\end{minipage}\\hfill\n");
                 } else {
                     caption(&mut tex, b, &text, panel.is_some())?;
                     if acm && kind == "figure" {
@@ -378,11 +534,11 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
                             ));
                         }
                     }
-                    tex.push_str(if panel.is_some() {
-                        "\\end{subfigure}\\hfill\n"
+                    if panel.is_some() {
+                        tex.push_str("\\end{subfigure}\\hfill\n");
                     } else {
-                        "\\end{figure}\n"
-                    });
+                        end_figure(&mut tex, conference && b.span_all);
+                    }
                 }
             }
             "table" => {
@@ -397,7 +553,7 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
             }
             "index" => tex.push_str("\n\\section*{Index}\n"),
             "index-entry" => writeln!(tex, "\n\\noindent {}{text}", escape(&b.prefix))?,
-            "bibliography" => writeln!(tex, "\n{}", crate::bibliography(paper, template))?,
+            "bibliography" => writeln!(tex, "\n{}", crate::bibliography(paper, settings))?,
             _ => {
                 return Err(format!(
                     "line {}: unsupported LaTeX block {kind}",
@@ -407,12 +563,18 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, options: Options) -> Resul
             }
         }
         let end = line + tex[start..].bytes().filter(|&b| b == b'\n').count();
+        if end > line {
+            out.blocks.push((i, line..end));
+        }
         if let Some(origin) = b.line
             && end > line
         {
             out.lines.push((line..end, origin));
         }
         line = end;
+    }
+    if options.body_only && template == Template::Thesis && front == paper.blocks.len() {
+        thesis_sections(&mut tex, settings)?;
     }
     if !options.body_only {
         // Flush outstanding continuation floats before acmart balances
@@ -432,7 +594,9 @@ fn at(b: &Block, e: Box<dyn std::error::Error>) -> Box<dyn std::error::Error> {
 struct Document<'a> {
     blocks: &'a [Block],
     template: Template,
-    theorems: BTreeSet<&'a str>,
+    settings: &'a Settings,
+    statements: Statements<'a>,
+    thesis_chapters: std::collections::BTreeSet<&'a str>,
     by_id: BTreeMap<&'a str, &'a Block>,
 }
 
@@ -442,30 +606,31 @@ impl Document<'_> {
         tex: &mut String,
         paper: &'a Paper,
         out: &mut Project,
-        options: Options,
+        front_count: usize,
     ) -> Result<Option<&'a Block>> {
+        let options = self.settings.options;
+        let anonymous = self.settings.anonymous;
         let ieee = self.template == Template::Ieee;
         let acm = self.template == Template::Acm;
         let conference = ieee || acm;
-        let front = paper
-            .blocks
-            .iter()
-            .take_while(|b| matches!(b.kind.as_str(), "title" | "byline" | "abstract"));
+        let front = paper.blocks[..front_count].iter();
         let title = front.clone().find(|b| b.kind == "title");
         if conference {
             if title.is_none()
-                || !front.clone().any(|b| b.kind == "byline")
+                || (!anonymous && !front.clone().any(|b| b.kind == "byline"))
                 || !front.clone().any(|b| b.kind == "abstract")
             {
                 out.warnings.push("Incomplete conference manuscript. Check the title, authors and abstract before submission.".into());
             }
-            if front.clone().filter(|b| b.kind == "byline").any(|b| {
-                b.author.as_ref().is_none_or(|a| {
-                    a.affiliation.is_none()
-                        || a.email.is_none()
-                        || (acm && (a.city.is_none() || a.country.is_none()))
+            if !anonymous
+                && front.clone().filter(|b| b.kind == "byline").any(|b| {
+                    b.author.as_ref().is_none_or(|a| {
+                        a.affiliation.is_none()
+                            || a.email.is_none()
+                            || (acm && (a.city.is_none() || a.country.is_none()))
+                    })
                 })
-            }) {
+            {
                 out.warnings.push(if acm {
                     "Complete author affiliations, including institution, city, country and email."
                 } else {
@@ -481,72 +646,114 @@ impl Document<'_> {
                 "ACM conference draft. Check CCS concepts and venue metadata. Apply ACM rights information and restore its reference format before publication."
             }.into());
         }
-        let make_title = !options.body_only && (title.is_some() || conference);
-        let publication = &paper.publication;
         if !options.body_only {
-            if acm {
-                crate::metadata::acm_publication(tex, publication)?;
-            }
-            if make_title {
-                let authors = front
+            let authors = if anonymous {
+                vec![("Anonymous".to_owned(), None)]
+            } else {
+                front
                     .clone()
                     .filter(|b| b.kind == "byline")
-                    .map(|b| {
-                        crate::metadata::author(
-                            &self.prose(b)?,
-                            b.author.as_deref(),
-                            Some(self.template),
-                        )
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                let heading = title
-                    .map(|b| self.prose(b))
-                    .transpose()?
-                    .unwrap_or_default();
-                writeln!(tex, "\n\\title{{{heading}}}")?;
-                let venue = crate::metadata::venue(publication);
-                match self.template {
-                    Template::Acm => tex.push_str(&authors.concat()),
-                    Template::Ieee => {
-                        writeln!(tex, "\\author{{{}}}", authors.join("\n\\and\n"))?;
-                        if !venue.is_empty() {
-                            writeln!(tex, "\\IEEEspecialpapernotice{{{venue}}}")?;
-                        }
-                    }
-                    _ => writeln!(
-                        tex,
-                        "\\author{{{}}}\n\\date{{{venue}}}",
-                        authors.join(" \\and ")
-                    )?,
-                }
-            }
-            tex.push_str("\n\\begin{document}\n");
-            if acm {
-                // acmart captures the abstract as part of the title block.
-                let abstracts = front
+                    .map(|b| Ok((self.prose(b)?, b.author.as_deref())))
+                    .collect::<Result<Vec<_>>>()?
+            };
+            let heading = title
+                .map(|b| self.prose(b))
+                .transpose()?
+                .unwrap_or_default();
+            let summary = if journal(self.template) || acm || self.template == Template::Thesis {
+                front
                     .clone()
                     .filter(|b| b.kind == "abstract")
                     .map(|b| self.prose(b))
-                    .collect::<Result<Vec<_>>>()?;
-                if !abstracts.is_empty() {
-                    writeln!(
-                        tex,
-                        "\\begin{{abstract}}\n{}\n\\end{{abstract}}",
-                        abstracts.join("\n\n")
-                    )?;
+                    .collect::<Result<Vec<_>>>()?
+                    .join("\n\n")
+            } else {
+                String::new()
+            };
+            let publication = &paper.publication;
+            if journal(self.template) {
+                tex.push_str("\n\\begin{document}\n");
+                crate::metadata::publisher_title(
+                    tex,
+                    self.template,
+                    &heading,
+                    &authors,
+                    &summary,
+                    publication.keywords.as_deref(),
+                )?;
+            } else {
+                if acm {
+                    if anonymous {
+                        crate::metadata::acm_publication(tex, &Default::default())?;
+                    } else {
+                        crate::metadata::acm_publication(tex, publication)?;
+                    }
                 }
-            }
-            if acm {
-                crate::metadata::keywords(tex, publication, options)?;
-            }
-            if make_title {
-                tex.push_str("\\maketitle\n");
-                if !acm && !front.clone().any(|b| b.kind == "abstract") {
+                let make_title = title.is_some() || conference;
+                if make_title {
+                    writeln!(tex, "\n\\title{{{heading}}}")?;
+                    let authors = authors
+                        .iter()
+                        .map(|(name, data)| {
+                            crate::metadata::author(name, *data, Some(self.template))
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    let venue = if anonymous {
+                        String::new()
+                    } else {
+                        crate::metadata::venue(publication)
+                    };
+                    match self.template {
+                        Template::Acm => tex.push_str(&authors.concat()),
+                        Template::Ieee => {
+                            writeln!(tex, "\\author{{{}}}", authors.join("\n\\and\n"))?;
+                            if !venue.is_empty() {
+                                writeln!(tex, "\\IEEEspecialpapernotice{{{venue}}}")?;
+                            }
+                        }
+                        _ => writeln!(
+                            tex,
+                            "\\author{{{}}}\n\\date{{{venue}}}",
+                            authors.join(" \\and ")
+                        )?,
+                    }
+                }
+                tex.push_str("\n\\begin{document}\n");
+                if self.template == Template::Thesis {
+                    tex.push_str("\\frontmatter\n");
+                }
+                if acm {
+                    if !summary.is_empty() {
+                        writeln!(tex, "\\begin{{abstract}}\n{summary}\n\\end{{abstract}}")?;
+                    }
                     crate::metadata::keywords(tex, publication, options)?;
+                }
+                if make_title {
+                    tex.push_str("\\maketitle\n");
+                    if !acm
+                        && self.template != Template::Thesis
+                        && !front.clone().any(|b| b.kind == "abstract")
+                    {
+                        crate::metadata::keywords(tex, publication, options)?;
+                    }
+                }
+                if self.template == Template::Thesis {
+                    if !summary.is_empty() {
+                        writeln!(
+                            tex,
+                            "\\chapter*{{Abstract}}\n\\addcontentsline{{toc}}{{chapter}}{{Abstract}}\n{summary}"
+                        )?;
+                    }
+                    crate::metadata::keywords(tex, publication, options)?;
+                    thesis_sections(tex, self.settings)?;
+                    if !paper.blocks.iter().any(|b| b.outline_level.is_some()) {
+                        tex.push_str("\\tableofcontents\n");
+                    }
+                    tex.push_str("\\mainmatter\n");
                 }
             }
         }
-        if let Some(note) = &paper.side_note {
+        if !anonymous && let Some(note) = &paper.side_note {
             writeln!(tex, "\\marginpar{{{}}}", escape(note))?;
             out.warnings
                 .push("The repeated page note appears once as a margin note.".into());
@@ -575,7 +782,7 @@ impl Document<'_> {
                     write!(s, "\\emph{{{}}}", crate::typography::breakable(t, 24))?
                 }
                 InlineKind::Citation(i) => s.push_str(
-                    &crate::citation(b.cites.get(*i).ok_or("missing citation")?, self.template)
+                    &crate::citation(b.cites.get(*i).ok_or("missing citation")?, self.settings)
                         .map_err(|e| at(b, e))?,
                 ),
                 InlineKind::Math(i) => write!(
@@ -639,23 +846,23 @@ impl Document<'_> {
     fn reference(&self, s: &mut String, block: &Block, label: &str, custom: bool) -> Result<()> {
         let id = &block.id;
         let kind = block.kind.as_str();
-        let fixed = custom
-            || kind == "proof"
-            || (kind == "theorem" && !self.theorems.contains(id.as_str()));
+        let fixed =
+            custom || kind == "proof" || (kind == "theorem" && !self.statements.numbered(block));
         if fixed {
             write!(s, "\\hyperref[{id}]{{{}}}", escape(label))?;
             return Ok(());
         }
         if let Some((prefix, _)) = label.split_once('\u{a0}') {
             let prefix = match (kind, self.template) {
-                ("chapter", Template::Article | Template::Ieee | Template::Acm) => "Section",
+                ("chapter", t) if !has_chapters(t) => "Section",
+                ("section", _) if self.thesis_chapters.contains(id.as_str()) => "Chapter",
                 _ => prefix,
             };
             write!(s, "{}~", escape(prefix))?;
         }
         // IEEEtran uses minipages instead of subcaption counters. Keep
         // the child as the link target, and read its parent's live number.
-        if self.template == Template::Ieee
+        if minipages(self.template)
             && matches!(kind, "figure" | "subcaption")
             && let Some(c) = block.container.as_ref().filter(|c| c.panel)
         {
@@ -686,7 +893,7 @@ impl Document<'_> {
 
 fn caption(s: &mut String, b: &Block, text: &str, subfigure: bool) -> Result<()> {
     if text.is_empty() && !subfigure {
-        write!(s, "\\refstepcounter{{{}}}", b.kind)?;
+        s.push_str("\\refstepcounter{figure}");
     } else {
         write!(s, "\\caption{{{text}}}")?;
     }

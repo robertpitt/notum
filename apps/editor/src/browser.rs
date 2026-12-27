@@ -174,7 +174,7 @@ impl Workspace {
                 .current_page()
                 .min(self.pages.len() - 1);
             let ext = target.extension();
-            let name = Path::new(&self.name()).with_extension(target.suffix());
+            let name = target.filename(&self.name());
             let output = files::export_bytes(target, &self.pages, index, Path::new("."), || {
                 let revision = self
                     .revisions

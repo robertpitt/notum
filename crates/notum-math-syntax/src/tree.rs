@@ -78,9 +78,21 @@ impl std::fmt::Display for Tree {
     }
 }
 
+/// Environments with distinct authoring conventions but the same presentation
+/// grid. This hint stays out of the canonical MathML used by layout and HTML.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MathEnvironment {
+    Gathered,
+    Split,
+    AlignedAt(u8),
+    SmallMatrix,
+    Multlined,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Element {
     pub kind: Kind,
+    pub environment: Option<MathEnvironment>,
     pub id: String,
     pub attributes: Vec<(String, String)>,
     pub value: Option<String>,
@@ -190,11 +202,16 @@ impl Buffer {
         let value = (!self.pending.is_empty()).then(|| std::mem::take(&mut self.pending));
         self.nodes.push(Element {
             kind,
+            environment: None,
             id,
             attributes: attributes(attrs),
             value,
             children,
         })
+    }
+    pub fn mark_table(&mut self, index: usize, environment: MathEnvironment) {
+        debug_assert_eq!(self.nodes[index].kind, Kind::Table);
+        self.nodes[index].environment = Some(environment);
     }
     pub fn force_limits(&mut self, start: usize) {
         for node in &mut self.nodes[start..] {
@@ -218,6 +235,7 @@ impl Buffer {
         }
         let root = Element {
             kind: Kind::Math,
+            environment: None,
             id: id.to_owned(),
             attributes: attrs,
             value: None,

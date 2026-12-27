@@ -136,10 +136,29 @@ def check(page, url, revision=None):
             assert project.testzip() is None
             assert project.read("main.tex").startswith(b"\\documentclass" + document_class)
             assert any(name.endswith(".pdf") for name in project.namelist())
+    page.keyboard.press(modifier + "+k")
+    for query in (">configure latex export", "template thesis", "split project", "anonymous"):
+        page.keyboard.insert_text(query)
+        page.keyboard.press("Enter")
+    page.keyboard.insert_text("export now")
+    with page.expect_download() as pending:
+        page.keyboard.press("Enter")
+    assert pending.value.suggested_filename == "submission.zip"
+    with ZipFile(pending.value.path()) as project:
+        assert project.testzip() is None
+        main = project.read("main.tex")
+        assert main.splitlines()[0].endswith(b"{book}")
+        assert b"\\input{preamble.tex}" in main
+        assert b"Anonymous review" in project.read("preamble.tex")
+        chapters = [p for p in project.namelist() if p.startswith("chapters/") and p.endswith(".tex")]
+        figures = [p for p in project.namelist() if p.startswith("figures/") and p.endswith(".pdf")]
+        assert chapters and all(p.encode() in main for p in chapters)
+        body = b"".join(project.read(p) for p in chapters)
+        assert figures and all(p.encode() in body for p in figures)
     assert all(request.startswith(url) for request in requests), requests
     assert len([url for url in requests if url.endswith(".wasm")]) == 1
     assert not errors, errors
-    print("Documentation rendered, edited and recovered. Waves exported to IEEE and ACM projects.")
+    print("Documentation rendered, edited and recovered. Waves exported to IEEE, ACM and an anonymous split thesis.")
 
 
 parser = argparse.ArgumentParser(description=__doc__)

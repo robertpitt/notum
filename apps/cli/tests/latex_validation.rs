@@ -239,3 +239,229 @@ fn compilation_reports_unavailable_glyphs_at_the_source_block() {
         "{report}"
     );
 }
+
+fn university(case: &Case) {
+    let dir = case.0.join("university");
+    fs::create_dir_all(dir.join("style")).unwrap();
+    fs::write(
+        dir.join("main.tex"),
+        r"\documentclass{college}
+\usepackage{style/colours}
+% NOTUM:PREAMBLE
+\begin{document}
+% NOTUM:TITLE
+% NOTUM:ABSTRACT
+% NOTUM:BODY
+% NOTUM:BIBLIOGRAPHY
+\end{document}
+",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("college.cls"),
+        "\\NeedsTeXFormat{LaTeX2e}\n\\ProvidesClass{college}\n\\LoadClass{article}\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("style/colours.sty"),
+        "\\ProvidesPackage{style/colours}\n",
+    )
+    .unwrap();
+    fs::write(dir.join(".private.tex"), "not part of submission").unwrap();
+    fs::write(dir.join("unrelated.notum"), "other work").unwrap();
+}
+
+#[test]
+fn custom_project_merges_slots_and_respects_edited_files() {
+    let case = Case::new("template");
+    university(&case);
+    fs::write(case.0.join("paper.notum"), PAPERS[2]).unwrap();
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_notum"))
+            .current_dir(&case.0)
+            .args([
+                "latex",
+                "paper.notum",
+                "--template",
+                "university",
+                "--split",
+                "--replace",
+                "--out",
+                "out",
+            ])
+            .output()
+            .unwrap()
+    };
+    let initial = run();
+    assert!(
+        initial.status.success(),
+        "{}",
+        String::from_utf8_lossy(&initial.stderr)
+    );
+    let dir = case.0.join("out");
+    let main = fs::read_to_string(dir.join("main.tex")).unwrap();
+    for cmd in [
+        r"\documentclass{college}",
+        r"\input{preamble.tex}",
+        r"\maketitle",
+        r"\begin{abstract}",
+        r"\input{chapters/",
+        r"\bibliography{bibliography/references}",
+    ] {
+        assert_eq!(main.matches(cmd).count(), 1, "{main}");
+    }
+    assert!(
+        !main.contains("NOTUM:")
+            && !dir.join(".private.tex").exists()
+            && !dir.join("unrelated.notum").exists()
+    );
+    assert!(dir.join("college.cls").is_file());
+    assert!(run().status.success());
+    let template = case.0.join("university/main.tex");
+    let contents = fs::read_to_string(&template).unwrap();
+    fs::write(
+        &template,
+        contents
+            .replace("% NOTUM:TITLE", "")
+            .replace("% NOTUM:BIBLIOGRAPHY", ""),
+    )
+    .unwrap();
+    assert!(run().status.success());
+    let main = fs::read_to_string(dir.join("main.tex")).unwrap();
+    assert_eq!(main.matches(r"\maketitle").count(), 1);
+    assert!(main.find(r"\maketitle").unwrap() < main.find(r"\begin{abstract}").unwrap());
+    assert_eq!(
+        main.matches(r"\bibliography{bibliography/references}")
+            .count(),
+        1
+    );
+    fs::write(dir.join("style/colours.sty"), "user edit").unwrap();
+    assert!(!run().status.success());
+    assert_eq!(
+        fs::read_to_string(dir.join("style/colours.sty")).unwrap(),
+        "user edit"
+    );
+}
+
+#[test]
+fn publisher_assets_exclude_example_papers_and_warn_about_mixed_outputs() {
+    let case = Case::new("assets");
+    university(&case);
+    fs::write(case.0.join("university/example.tex"), "Sample paper").unwrap();
+    fs::write(case.0.join("university/logo.png"), "Sample artwork").unwrap();
+    fs::write(
+        case.0.join("paper.notum"),
+        "@title { Study }\n@author { Lee Jones }\n\n# Results\nA result.",
+    )
+    .unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_notum"))
+        .current_dir(&case.0)
+        .args([
+            "build",
+            "paper.notum",
+            "--format",
+            "latex,html",
+            "--template-assets",
+            "university",
+            "--anonymous",
+            "--out",
+            "out",
+        ])
+        .output()
+        .unwrap();
+    let messages = String::from_utf8_lossy(&result.stderr);
+    assert!(result.status.success(), "{messages}");
+    assert!(messages.contains("applies only to LaTeX"));
+    let dir = case.0.join("out");
+    assert!(dir.join("college.cls").is_file());
+    assert!(dir.join("style/colours.sty").is_file());
+    for file in ["main.tex", "example.tex", "logo.png", "unrelated.notum"] {
+        assert!(!dir.join(file).exists(), "{file}");
+    }
+    assert!(
+        !fs::read_to_string(dir.join("submission.tex"))
+            .unwrap()
+            .contains("Lee Jones")
+    );
+    assert!(
+        fs::read_to_string(dir.join("paper.html"))
+            .unwrap()
+            .contains("Lee Jones")
+    );
+}
+
+#[test]
+fn custom_template_rejects_malformed_slots_and_collisions() {
+    let case = Case::new("rejected");
+    university(&case);
+    let root = case.0.join("university");
+    let main = root.join("main.tex");
+    let original = fs::read_to_string(&main).unwrap();
+    let run = || {
+        case.command(PAPERS[2])
+            .args(["--template", "university", "--split"])
+            .output()
+            .unwrap()
+    };
+    for text in [
+        original.replace("% NOTUM:BODY", ""),
+        original.replace("% NOTUM:BODY", "% NOTUM:BODY\n% NOTUM:BODY"),
+        original.replace("% NOTUM:TITLE", "% NOTUM:UNRECOGNISED"),
+    ] {
+        fs::write(&main, text).unwrap();
+        assert!(!run().status.success());
+    }
+    fs::write(&main, original).unwrap();
+    assert!(run().status.success());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("../source.notum", root.join("leak.tex")).unwrap();
+        assert!(!run().status.success());
+        fs::remove_file(root.join("leak.tex")).unwrap();
+    }
+    fs::write(root.join("preamble.tex"), "conflict").unwrap();
+    assert!(!run().status.success());
+}
+
+#[test]
+#[ignore = "uses installed TeX and Biber"]
+fn compile_custom_split_and_multilingual_manuscripts() {
+    let engine = std::env::var("NOTUM_TEST_TEX_ENGINE").unwrap_or_else(|_| "tectonic".into());
+    let case = Case::new("advanced");
+    university(&case);
+    let check = |source: &str, options: &[&str]| {
+        let output = case
+            .command(source)
+            .args(["--compile", "--engine", &engine, "--split"])
+            .args(options)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{} {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    check(PAPERS[2], &["--template", "university"]);
+    check(PAPERS[0], &["--template", "thesis", "--anonymous"]);
+    if engine != "tectonic" {
+        check(
+            PAPERS[2],
+            &["--bibliography", "biblatex", "--bib-style", "numeric"],
+        );
+        if engine != "pdflatex" {
+            check(
+                include_str!("../../../crates/notum-latex/tests/fixtures/multilingual.notum"),
+                &[
+                    "--language",
+                    "en",
+                    "--bibliography",
+                    "biblatex",
+                    "--bib-style",
+                    "authoryear",
+                ],
+            );
+        }
+    }
+}

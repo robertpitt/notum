@@ -303,8 +303,30 @@ pub struct Publication {
     pub isbn: Option<String>,
 }
 
+/// The scope of a statement's counter, independent of its printed label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatementNumbering {
+    Document,
+    Section,
+    Division,
+    Off,
+}
+
+/// The authored statement heading. Renderers can keep a live counter without
+/// parsing generated prose or mistaking a numeric tag for an automatic number.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Statement {
+    pub name: String,
+    pub title: Option<String>,
+    pub tag: Option<String>,
+    pub counter: String,
+    pub numbering: StatementNumbering,
+}
+
 #[derive(Deserialize, Debug, Default)]
 pub struct Block {
+    #[serde(skip)]
+    pub statement: Option<Box<Statement>>,
     #[serde(skip)]
     pub author: Option<Box<Author>>,
     #[serde(skip)]

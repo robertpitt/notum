@@ -1,6 +1,7 @@
 mod benchmark;
 mod diagnostics;
-mod latex_check;
+mod latex_options;
+use notum_latex::check as latex_check;
 mod publish;
 use notum_svg::{Output, Prepared, Raster, Result, font_dir, language::ParseError};
 use sha2::{Digest, Sha256};
@@ -24,7 +25,11 @@ notum export INPUT.notum [--out DIR] [--replace]
 notum pdf INPUT.notum [--out DIR]
 notum html INPUT.notum [--out DIR]
 notum latex INPUT.notum [--zip] [--out DIR] [--replace]
-  LaTeX options for latex and build: [--template article|report|book|ieee|acm] [--body-only]
+  LaTeX options for latex, build and check --target latex:
+    [--template article|report|book|thesis|ieee|acm|springer|elsevier|lncs|revtex|DIR]
+    [--template-assets DIR] [--split] [--anonymous] [--language CODE] [--bibliography bibtex|biblatex] [--bib-style NAME]
+    [--declaration TEXT] [--acknowledgements TEXT] (thesis)
+  Use --body-only with latex or build to export a fragment.
 notum bench INPUT.notum [--runs N]
 notum fonts
 notum --version
@@ -142,21 +147,6 @@ fn run() -> Result<process::ExitCode> {
     Ok(process::ExitCode::SUCCESS)
 }
 
-fn latex_template(name: Option<std::ffi::OsString>) -> Result<notum_latex::Template> {
-    use notum_latex::Template;
-    let name = name.ok_or(USAGE)?;
-    [
-        Template::Article,
-        Template::Report,
-        Template::Book,
-        Template::Ieee,
-        Template::Acm,
-    ]
-    .into_iter()
-    .find(|template| name.eq_ignore_ascii_case(template.name()))
-    .ok_or_else(|| "expected LaTeX template article, report, book, ieee or acm".into())
-}
-
 fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
     match cmd {
         "--help" | "-h" => {
@@ -220,17 +210,13 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
     let mut formats = std::collections::BTreeSet::new();
     let mut out = Path::new("build").join(if cmd == "build" { stem } else { cmd });
     let (mut page, mut runs, mut replace) = (1, 11, false);
-    let mut template = None;
-    let mut body_only = false;
+    let mut options = latex_options::LatexOptions::default();
     while let Some(flag) = args.next() {
         match (cmd, flag.to_str()) {
             ("latex", Some("--zip")) => {
                 formats.insert("latex-zip".to_owned());
             }
-            ("latex" | "build", Some("--template")) if template.is_none() => {
-                template = Some(latex_template(args.next())?);
-            }
-            ("latex" | "build", Some("--body-only")) => body_only = true,
+            ("latex" | "build", _) if options.parse(&flag, &mut args)? => {}
             ("build" | "png" | "svg" | "export" | "latex", Some("--replace")) => replace = true,
             ("build", Some("--format")) => {
                 let list = args.next().ok_or(USAGE)?;
@@ -276,8 +262,15 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
     }
     let tex = formats.contains("latex");
     let zip = formats.contains("latex-zip");
-    if !tex && !zip && (template.is_some() || body_only) {
-        return Err("--template and --body-only require latex or latex-zip output".into());
+    let settings = options.finish(tex || zip, false)?;
+    if settings.anonymous
+        && formats
+            .iter()
+            .any(|f| !matches!(f.as_str(), "latex" | "latex-zip"))
+    {
+        eprintln!(
+            "warning: --anonymous applies only to LaTeX. Other formats retain author details."
+        );
     }
     let src = notum_assets::source(&input).map_err(compile_err)?;
     let base = input.parent().unwrap_or(Path::new("."));
@@ -299,15 +292,7 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
         return publish::file(&out, &format!("{stem}.html"), article.as_bytes());
     }
     let latex = (tex || zip)
-        .then(|| {
-            notum_latex::export_prepared(
-                &prepared,
-                notum_latex::Options {
-                    template: template.unwrap_or_default(),
-                    body_only,
-                },
-            )
-        })
+        .then(|| notum_latex::export_prepared_with(&prepared, &settings))
         .transpose()
         .map_err(compile_err)?;
     if let Some(project) = &latex {
@@ -321,13 +306,25 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
         }
         if let Some(project) = &latex {
             if tex {
-                files.add(&format!("{stem}.tex"), project.source.as_bytes())?;
+                let root = if settings.custom.is_some() || settings.split {
+                    "main"
+                } else if settings.anonymous {
+                    "submission"
+                } else {
+                    stem
+                };
+                files.add(&format!("{root}.tex"), project.source.as_bytes())?;
                 for (name, bytes) in &project.files {
                     files.add(name, bytes)?;
                 }
             }
             if zip {
-                files.add(&format!("{stem}.zip"), &project.zip()?)?;
+                let name = if settings.anonymous {
+                    "submission"
+                } else {
+                    stem
+                };
+                files.add(&format!("{name}.zip"), &project.zip()?)?;
             }
         }
         Ok(())

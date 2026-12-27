@@ -1,7 +1,7 @@
 //! Optional, offline validation of a generated project. No TeX invocation on
 //! ordinary export, and never run a typesetter in the manuscript directory.
+use crate::Project;
 use crate::Result;
-use notum_latex::Project;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -31,22 +31,28 @@ impl Engine {
     }
 
     pub fn check(self, project: &Project) -> Result<Report> {
-        if self.0 == "pdflatex" && project.files.keys().any(|f| f.ends_with(".ttf")) {
+        if project.biber && self.0 == "tectonic" {
+            return Err(
+                "BibLaTeX validation needs Biber. Use --engine xelatex, lualatex or pdflatex."
+                    .into(),
+            );
+        }
+        if self.0 == "pdflatex"
+            && (project.requires_unicode || project.files.keys().any(|f| f.ends_with(".ttf")))
+        {
             return Err("The supplied script fonts require a Unicode engine. Use --engine xelatex, lualatex or tectonic.".into());
         }
+        project.validate_paths()?;
         let work = Work::new()?;
         fs::write(work.dir.join("main.tex"), &project.source)?;
         for (file, bytes) in &project.files {
-            if !file
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"-._".contains(&c))
-                || file.starts_with('.')
-            {
-                return Err("invalid generated companion filename".into());
+            let path = work.dir.join(file);
+            if let Some(dir) = path.parent() {
+                fs::create_dir_all(dir)?;
             }
-            fs::write(work.dir.join(file), bytes)?;
+            fs::write(path, bytes)?;
         }
-        let bibliography = project.files.contains_key("references.bib");
+        let bibliography = !project.cited_keys.is_empty();
         if self.0 == "tectonic" {
             work.run(
                 self.0,
@@ -75,7 +81,8 @@ impl Engine {
             };
             pass()?;
             if bibliography {
-                work.run("bibtex", &["main"], project)?;
+                let backend = if project.biber { "biber" } else { "bibtex" };
+                work.run(backend, &["main"], project)?;
             }
             // Resolve forward labels, citations and table widths. Some classes
             // require a further pass after the first populated bibliography.
@@ -97,11 +104,29 @@ impl Engine {
         let mut report = inspect(project, &log);
         if !project.referenced_labels.is_empty() || bibliography {
             let aux = read(&work.dir.join("main.aux"))?;
-            for (command, kind, expected) in [
-                (r"\newlabel{", "reference", &project.referenced_labels),
-                (r"\bibcite{", "citation", &project.cited_keys),
+            let bbl = if bibliography {
+                read(&work.dir.join("main.bbl"))?
+            } else {
+                String::new()
+            };
+            if bibliography
+                && !bbl.contains(if project.biber {
+                    r"\entry{"
+                } else {
+                    r"\bibitem"
+                })
+            {
+                return Err("no bibliography entries produced".into());
+            }
+            for (data, command, kind, expected) in [
+                (&aux, r"\newlabel{", "reference", &project.referenced_labels),
+                if project.biber {
+                    (&bbl, r"\entry{", "citation", &project.cited_keys)
+                } else {
+                    (&aux, r"\bibcite{", "citation", &project.cited_keys)
+                },
             ] {
-                let labels: BTreeSet<_> = aux
+                let labels: BTreeSet<_> = data
                     .lines()
                     .filter_map(|s| {
                         s.trim_start()
@@ -122,12 +147,11 @@ impl Engine {
             }
         }
         if bibliography {
-            let bbl = read(&work.dir.join("main.bbl"))?;
-            if !bbl.contains(r"\bibitem") {
-                return Err("BibTeX produced no bibliography entries".into());
-            }
             let blg = read(&work.dir.join("main.blg"))?;
-            for message in blg.lines().filter(|line| line.starts_with("Warning--")) {
+            for message in blg
+                .lines()
+                .filter(|line| line.starts_with("Warning--") || line.contains("WARN - "))
+            {
                 let error = message.contains("didn't find a database entry");
                 report.push(None, message, error);
             }
@@ -138,14 +162,13 @@ impl Engine {
             figure_files: project
                 .files
                 .keys()
-                .filter(|file| file.starts_with("figure-"))
+                .filter(|file| file.starts_with("figure-") || file.starts_with("figures/figure-"))
                 .count(),
         });
         Ok(report)
     }
 }
 
-#[derive(serde::Serialize)]
 pub struct Summary {
     pub reference_targets: usize,
     pub cited_works: usize,
@@ -184,6 +207,18 @@ fn tex_line(s: &str) -> Option<usize> {
         .find_map(|key| number(s.split_once(key)?.1))
 }
 
+fn location(project: &Project, text: &str) -> Option<usize> {
+    if let Some((path, rest)) = text.split_once(".tex:") {
+        let prefix = path.split_whitespace().last()?.trim_start_matches("./");
+        return project.file_line(&format!("{prefix}.tex"), number(rest)?);
+    }
+    // Bare paragraph line numbers in multi-file logs do not identify a source file.
+    if !project.file_lines.is_empty() || project.custom {
+        return None;
+    }
+    project.manuscript_line(tex_line(text)?)
+}
+
 fn inspect(project: &Project, log: &str) -> Report {
     let mut report = Report::default();
     let mut seen = BTreeSet::new();
@@ -191,15 +226,24 @@ fn inspect(project: &Project, log: &str) -> Report {
     // only if every occurrence is in the same block of the source.
     let mut origins = BTreeMap::new();
     if log.contains("Missing character:") {
-        for (i, text) in project.source.lines().enumerate() {
-            if text.starts_with('%') {
-                continue;
-            }
-            let line = project.manuscript_line(i + 1);
-            for ch in text.chars().filter(|ch| !ch.is_ascii()) {
-                let origin = origins.entry(ch).or_insert(line);
-                if *origin != line {
-                    *origin = None;
+        for (path, contents) in std::iter::once(("main.tex", project.source.as_str())).chain(
+            project.file_lines.keys().filter_map(|name| {
+                Some((
+                    name.as_str(),
+                    std::str::from_utf8(project.files.get(name)?).ok()?,
+                ))
+            }),
+        ) {
+            for (i, text) in contents.lines().enumerate() {
+                if text.starts_with('%') {
+                    continue;
+                }
+                let line = project.file_line(path, i + 1);
+                for ch in text.chars().filter(|ch| !ch.is_ascii()) {
+                    let origin = origins.entry(ch).or_insert(line);
+                    if *origin != line {
+                        *origin = None;
+                    }
                 }
             }
         }
@@ -228,7 +272,7 @@ fn inspect(project: &Project, log: &str) -> Report {
         if !(error || warn) || !seen.insert(text) {
             continue;
         }
-        let mut line = tex_line(text).and_then(|i| project.manuscript_line(i));
+        let mut line = location(project, text);
         // XeTeX omits the input line from its missing-glyph messages.
         if missing
             && let Some(ch) = text
@@ -255,7 +299,9 @@ impl Drop for Work {
 
 impl Work {
     fn new() -> Result<Self> {
-        let mut builder = fs::DirBuilder::new();
+        let builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        let mut builder = builder;
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
         for i in 0..100 {
@@ -291,8 +337,7 @@ impl Work {
                 let detail = console
                     .lines()
                     .find(|s| {
-                        s.starts_with("error: main.tex:")
-                            || s.starts_with("./main.tex:")
+                        s.contains(".tex:") && (s.starts_with("error: ") || s.starts_with("./"))
                             || s.starts_with("! ")
                     })
                     .or_else(|| {
@@ -305,8 +350,7 @@ impl Work {
                     })
                     .or_else(|| console.lines().rev().find(|s| !s.trim().is_empty()))
                     .unwrap_or("compilation failed");
-                let loc = tex_line(detail)
-                    .and_then(|n| project.manuscript_line(n))
+                let loc = location(project, detail)
                     .map(|line| format!("line {line}: "))
                     .unwrap_or_default();
                 let detail = detail
@@ -350,14 +394,12 @@ fn read(path: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use notum_document::{Project as Manuscript, SourceKind};
 
     #[test]
     fn generated_line_numbers_include_packages_and_warnings() {
         let src = "@title { Geometry }\n\n# Notes\n\nA test with 米.\n\nAn unknown ☃.";
-        let (_, parsed) = Manuscript::parse_as(src, Path::new("."), SourceKind::Notum).unwrap();
-        let project =
-            notum_latex::export(&parsed.paper, Path::new("."), Default::default()).unwrap();
+        let parsed = notum_parser::parse_spanned(src).unwrap();
+        let project = crate::export(&parsed.paper, Path::new("."), Default::default()).unwrap();
         let line = project
             .source
             .lines()

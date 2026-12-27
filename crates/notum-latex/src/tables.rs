@@ -239,7 +239,8 @@ pub(crate) fn write(out: &mut String, b: &Block, conference: bool, note: &str) -
             if i > 0 && i % 12 == 0 {
                 out.push_str("\\clearpage\n");
             }
-            writeln!(out, "\n\\begin{{{env}}}[htbp]\n\\centering")?;
+            let placement = crate::writer::placement(b.float, env == "table*");
+            writeln!(out, "\n\\begin{{{env}}}[{placement}]\n\\centering")?;
             if i == 0 {
                 if caption.is_empty() {
                     out.push_str(

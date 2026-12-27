@@ -41,25 +41,36 @@ impl<'a> Book<'a> {
         let tag = field("tag")?;
         let counter = args.identifier("counter")?.unwrap_or(name);
         let numbering = args.take("numbering", "document");
-        let unnumbered = numbering == "off";
-        let scope = match numbering {
-            "document" => String::new(),
-            "section" if self.section[0] > 0 => format!(
-                "{}{}{}.",
-                self.division,
-                if self.division.is_empty() { "" } else { "." },
-                self.section[0]
+        let (scope, kind) = match numbering {
+            "document" => (String::new(), StatementNumbering::Document),
+            "section" if self.section[0] > 0 => (
+                format!(
+                    "{}{}{}.",
+                    self.division,
+                    if self.division.is_empty() { "" } else { "." },
+                    self.section[0]
+                ),
+                StatementNumbering::Section,
             ),
-            "division" if !self.division.is_empty() => format!("{}.", self.division),
+            "division" if !self.division.is_empty() => {
+                (format!("{}.", self.division), StatementNumbering::Division)
+            }
             "section" | "division" => {
                 return Err("theorem numbering requires a preceding section or division".into());
             }
-            "off" if tag.is_none() => String::new(),
+            "off" if tag.is_none() => (String::new(), StatementNumbering::Off),
             "off" => return Err("an unnumbered theorem cannot have a tag".into()),
             _ => return Err("expected numbering: document, section, division or off".into()),
         };
+        b.statement = Some(Box::new(Statement {
+            name: name.into(),
+            title: title.map(str::to_owned),
+            tag: tag.map(str::to_owned),
+            counter: counter.into(),
+            numbering: kind,
+        }));
         let mut label = name.to_owned();
-        if !unnumbered {
+        if kind != StatementNumbering::Off {
             let n = self
                 .statements
                 .entry((counter.into(), numbering.into(), scope.clone()))

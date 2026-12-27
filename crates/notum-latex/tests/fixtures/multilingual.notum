@@ -1,0 +1,20 @@
+@sources {
+@article{study, author={Смирнова, Елена}, title={Ανάλυση δεδομένων}, journaltitle={Research Notes}, volume={2}, pages={12--15}, date={2025-01-02}}
+@online{guide, author={{מחקר}}, title={دليل البحث}, url={https://example.org/guide}, urldate={2025-04-02}, date={2024-03}}
+}
+@title { Reports from three research groups }
+@author { A. Researcher }
+@abstract { Four scripts appear in the abstracts and sources. }
+
+# Observations
+
+The labels are Αθήνα, Москва and ירושלים. The change in β was small [@study, p. 13].
+
+@paragraph(lang: de) { In der Untersuchung beschreiben wir die Ergebnisse. }
+@paragraph(lang: he) { שלום עולם. }
+@paragraph(lang: he) { תוצאות Open Science היום. }
+@paragraph(lang: ar) { وقع الاختبار يوم 12 مايو. }
+
+The methods appear in the guide [@guide].
+
+@bibliography

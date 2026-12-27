@@ -1,24 +1,51 @@
 //! Use the verified, redistributable Notum faces only for their own script runs.
-use crate::{Options, Project, Result, Template, escape_plain};
+use crate::{Project, Result, Settings, Template, escape_plain};
 use notum_fonts::{FALLBACK_NAMES, FontSet, bundled_fallbacks};
-use notum_model::Paper;
+use notum_model::{Block, Paper};
 use std::collections::BTreeSet;
 
-const ARABIC: usize = 0;
-const HAN: usize = 1;
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Script {
+    Arabic,
+    Han,
+    Cyrillic,
+    Greek,
+    Hebrew,
+}
 
-fn script(ch: char) -> Option<usize> {
+impl Script {
+    fn rtl(self) -> bool {
+        matches!(self, Self::Arabic | Self::Hebrew)
+    }
+
+    fn command(self) -> &'static str {
+        match self {
+            Self::Arabic => r"\NotumArabic{",
+            Self::Han => r"\NotumHan{",
+            Self::Cyrillic => r"\NotumCyrillic{",
+            Self::Greek => r"\NotumGreek{",
+            Self::Hebrew => r"\NotumHebrew{",
+        }
+    }
+}
+
+fn script(ch: char) -> Option<Script> {
     match ch {
         '\u{0600}'..='\u{06ff}'
         | '\u{0750}'..='\u{077f}'
         | '\u{0870}'..='\u{08ff}'
         | '\u{fb50}'..='\u{fdff}'
-        | '\u{fe70}'..='\u{feff}' => Some(ARABIC),
+        | '\u{fe70}'..='\u{feff}' => Some(Script::Arabic),
         '\u{3000}'..='\u{303f}'
         | '\u{3400}'..='\u{4dbf}'
         | '\u{4e00}'..='\u{9fff}'
         | '\u{f900}'..='\u{faff}'
-        | '\u{ff01}'..='\u{ff60}' => Some(HAN),
+        | '\u{ff01}'..='\u{ff60}' => Some(Script::Han),
+        '\u{0400}'..='\u{052f}' | '\u{2de0}'..='\u{2dff}' | '\u{a640}'..='\u{a69f}' => {
+            Some(Script::Cyrillic)
+        }
+        '\u{0370}'..='\u{03ff}' | '\u{1f00}'..='\u{1fff}' => Some(Script::Greek),
+        '\u{0590}'..='\u{05ff}' | '\u{fb1d}'..='\u{fb4f}' => Some(Script::Hebrew),
         _ => None,
     }
 }
@@ -63,20 +90,47 @@ pub(crate) fn bib_text(text: &str) -> String {
     encode(text, true)
 }
 
+fn plain_run(out: &mut String, text: &str, mixed: bool) {
+    // An inner Latin phrase must still read left-to-right in an RTL paragraph.
+    // Isolate the complete phrase so word order as well as glyph order survives.
+    let plain = escape_plain(text);
+    if mixed && text.chars().any(char::is_alphabetic) {
+        out.push_str(r"\NotumLTR{");
+        out.push_str(&plain);
+        out.push('}');
+    } else {
+        out.push_str(&plain);
+    }
+}
+
 fn encode(text: &str, bib: bool) -> String {
     if text.is_ascii() {
         return escape_plain(text);
     }
     let mut out = String::with_capacity(text.len());
+    // Keep sentence punctuation on the base direction's side. A full RTL
+    // sentence includes its last stop, while an embedded name does not.
+    let rtl = !bib
+        && text
+            .chars()
+            .find(|ch| ch.is_alphabetic())
+            .and_then(script)
+            .is_some_and(Script::rtl);
     let mut start = 0;
     let mut chars = text.char_indices().peekable();
     while let Some((pos, ch)) = chars.next() {
         let face = script(ch);
-        let math = scientific(ch);
+        // Keep β as a scientific symbol in "β = 2", while a Greek word
+        // stays in its text font, with case, accents and word spacing intact.
+        let word = face == Some(Script::Greek)
+            && chars
+                .peek()
+                .is_some_and(|&(_, next)| script(next) == face || combining(next));
+        let math = if word { None } else { scientific(ch) };
         if face.is_none() && math.is_none() {
             continue;
         }
-        out.push_str(&escape_plain(&text[start..pos]));
+        plain_run(&mut out, &text[start..pos], rtl);
         start = pos + ch.len_utf8();
         if bib {
             out.push('{');
@@ -91,18 +145,13 @@ fn encode(text: &str, bib: bool) -> String {
                     ch as u32
                 ));
             }
-        } else {
-            let arabic = face == Some(ARABIC);
-            out.push_str(if arabic {
-                r"\NotumArabic{"
-            } else {
-                r"\NotumHan{"
-            });
-            // Preserve word boundaries and numbers inside a single RTL run.
-            // BibTeX author commas are structural, even after Arabic text.
+        } else if let Some(face) = face {
+            out.push_str(face.command());
+            // BibTeX author commas and "and" are structural separators.
             while let Some(&(i, next)) = chars.peek() {
-                if script(next) == face
-                    || (arabic && (next.is_ascii_digit() || (!bib && ".,:!?".contains(next))))
+                if script(next) == Some(face)
+                    || combining(next)
+                    || (face.rtl() && (next.is_ascii_digit() || (rtl && ".,:!?".contains(next))))
                 {
                     start = i + next.len_utf8();
                 } else if next != ' ' {
@@ -117,8 +166,112 @@ fn encode(text: &str, bib: bool) -> String {
             out.push('}');
         }
     }
-    out.push_str(&escape_plain(&text[start..]));
+    plain_run(&mut out, &text[start..], rtl);
     out
+}
+
+fn combining(ch: char) -> bool {
+    matches!(ch, '\u{0300}'..='\u{036f}' | '\u{200c}' | '\u{200d}')
+}
+
+// Never interpolate language tags into TeX. Keep aliases separate from the
+// finite set of package options and direction controls they select.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Language {
+    Babel(&'static str),
+    Rtl,
+    Han,
+}
+
+fn language(tag: &str) -> Option<Language> {
+    use Language::*;
+    Some(match tag.to_ascii_lowercase().as_str() {
+        "en" | "english" => Babel("english"),
+        "en-us" | "american" => Babel("american"),
+        "en-gb" | "british" => Babel("british"),
+        "de" | "de-de" | "ngerman" | "german" => Babel("ngerman"),
+        "fr" | "fr-fr" | "french" => Babel("french"),
+        "it" | "it-it" | "italian" => Babel("italian"),
+        "nl" | "nl-nl" | "dutch" => Babel("dutch"),
+        "es" | "es-es" | "spanish" => Babel("spanish"),
+        "pt" | "pt-pt" | "portuguese" => Babel("portuguese"),
+        "pt-br" | "brazilian" => Babel("brazilian"),
+        "ru" | "ru-ru" | "russian" => Babel("russian"),
+        "uk" | "uk-ua" | "ukrainian" => Babel("ukrainian"),
+        "el" | "el-gr" | "greek" => Babel("greek"),
+        "he" | "he-il" | "hebrew" | "ar" | "arabic" | "fa" | "persian" | "ur" => Rtl,
+        "zh" | "zh-hans" | "zh-hant" | "zh-cn" | "zh-tw" | "chinese" => Han,
+        _ => return None,
+    })
+}
+
+pub(crate) fn paragraph(text: String, b: &Block, default: Option<&str>) -> String {
+    match b.language.as_deref().or(default).and_then(language) {
+        Some(Language::Rtl)
+            if text.contains(r"\NotumArabic{") || text.contains(r"\NotumHebrew{") =>
+        {
+            format!(r"{{\raggedleft \NotumRTL{{{text}}}\par}}")
+        }
+        Some(Language::Rtl) => format!(r"{{\raggedleft {text}\par}}"),
+        Some(Language::Babel(name)) if b.language.is_some() => {
+            format!(r"\foreignlanguage{{{name}}}{{{text}}}")
+        }
+        _ => text,
+    }
+}
+
+fn languages(
+    setup: &mut String,
+    out: &mut Project,
+    settings: &Settings,
+    paper: &Paper,
+) -> Result<()> {
+    let target = settings.language.as_deref().or(paper.language.as_deref());
+    let main = target.and_then(language);
+    if settings.language.is_some() && main.is_none() {
+        return Err(
+            "unsupported LaTeX language. Choose a supported language tag such as en-GB, de or fr"
+                .into(),
+        );
+    }
+    let mut unknown = target.is_some() && main.is_none();
+    let mut names = BTreeSet::new();
+    for tag in paper.blocks.iter().filter_map(|b| b.language.as_deref()) {
+        match language(tag) {
+            Some(Language::Babel(name)) => {
+                names.insert(name);
+            }
+            None => unknown = true,
+            _ => {}
+        }
+    }
+    if unknown {
+        out.warnings.push("No LaTeX hyphenation mapping for one or more language tags. Check the document language and installed patterns.".into());
+    }
+    if !names.is_empty() || matches!(main, Some(Language::Babel(_))) {
+        let main = if let Some(Language::Babel(name)) = main {
+            name
+        } else {
+            "english"
+        };
+        names.remove(main);
+        // Babel's last option is the main language. Disable active punctuation
+        // so literal quotes, URLs and mathematics retain their meaning.
+        let options = names
+            .into_iter()
+            .chain([main])
+            .collect::<Vec<_>>()
+            .join(",");
+        setup.push_str(&format!(
+            "\\usepackage[shorthands=off,{options}]{{babel}}\n"
+        ));
+        // Babel supplies translated labels for figures, tables and abstracts.
+        // Those labels never pass through the writer's script-run macros.
+        if matches!(main, "russian" | "ukrainian" | "greek") {
+            setup.push_str(&format!("\\babelfont[{main}]{{rm}}{LIBERTINE_FONT}\n"));
+        }
+    }
+    Ok(())
 }
 
 const FONT_SETUP: &str = r"\ifdefined\XeTeXversion\else
@@ -131,9 +284,19 @@ const FONT_SETUP: &str = r"\ifdefined\XeTeXversion\else
 \fi
 ";
 
+const BIDI_SETUP: &str = r"\ifdefined\XeTeXversion
+  \TeXXeTstate=1
+  \DeclareRobustCommand{\NotumRTL}[1]{\leavevmode{\beginR #1\endR}}
+  \DeclareRobustCommand{\NotumLTR}[1]{\leavevmode{\beginL #1\endL}}
+\else
+  \DeclareRobustCommand{\NotumRTL}[1]{\leavevmode{\textdir TRT #1}}
+  \DeclareRobustCommand{\NotumLTR}[1]{\leavevmode{\textdir TLT #1}}
+\fi
+\AtBeginDocument{\pdfstringdefDisableCommands{\def\NotumRTL#1{#1}\def\NotumLTR#1{#1}}}
+";
+
 const ARABIC_SETUP: &str = r"\ifdefined\XeTeXversion
   \newfontfamily\NotumArabicFont[Script=Arabic]{NotumArabic-Regular.ttf}
-  \TeXXeTstate=1
   \DeclareRobustCommand{\NotumArabic}[1]{\leavevmode{\normalfont\NotumArabicFont\beginR #1\endR}}
 \else
   \newfontfamily\NotumArabicFont[Script=Arabic,Renderer=HarfBuzz]{NotumArabic-Regular.ttf}
@@ -146,6 +309,17 @@ const HAN_SETUP: &str = r#"\newfontfamily\NotumHanFont{NotumHan-Regular.ttf}
 \AtBeginDocument{\pdfstringdefDisableCommands{\def\NotumHan#1{#1}}}
 "#;
 
+// Supplied by the Linux Libertine package in TeX distributions. Use
+// filenames so a project doesn't depend on an OS font registration.
+const LIBERTINE_FONT: &str = "[BoldFont=LinLibertine_RB.otf,ItalicFont=LinLibertine_RI.otf,BoldItalicFont=LinLibertine_RBI.otf]{LinLibertine_R.otf}";
+const HEBREW_SETUP: &str = r"\ifdefined\XeTeXversion
+  \DeclareRobustCommand{\NotumHebrew}[1]{\leavevmode{\NotumScriptFont\beginR #1\endR}}
+\else
+  \DeclareRobustCommand{\NotumHebrew}[1]{\leavevmode{\NotumScriptFont\textdir TRT #1}}
+\fi
+\AtBeginDocument{\pdfstringdefDisableCommands{\def\NotumHebrew#1{#1}}}
+";
+
 // IEEEtran selects the legacy ptm family. In TU encoding use the
 // Times-compatible face supplied by TeX Live.
 const IEEE_UNICODE: &str = r"\usepackage{iftex}
@@ -156,8 +330,22 @@ const IEEE_UNICODE: &str = r"\usepackage{iftex}
 \fi
 ";
 
-pub(crate) fn prepare(out: &mut Project, options: Options, paper: &Paper) -> Result<()> {
-    let mut used = [false; 2];
+pub(crate) fn prepare(out: &mut Project, options: &Settings, paper: &Paper) -> Result<()> {
+    let mut used = BTreeSet::new();
+    match options
+        .language
+        .as_deref()
+        .or(paper.language.as_deref())
+        .and_then(language)
+    {
+        Some(Language::Babel("russian" | "ukrainian")) => {
+            used.insert(Script::Cyrillic);
+        }
+        Some(Language::Babel("greek")) => {
+            used.insert(Script::Greek);
+        }
+        _ => {}
+    }
     let mut glyphs = BTreeSet::new();
     let mut uncovered = BTreeSet::new();
     let bib = out
@@ -173,14 +361,24 @@ pub(crate) fn prepare(out: &mut Project, options: Options, paper: &Paper) -> Res
     {
         for ch in line.chars().filter(|&ch| ch > '\u{024f}') {
             if let Some(face) = script(ch) {
-                used[face] = true;
-                glyphs.insert((face, ch));
+                used.insert(face);
+                if matches!(face, Script::Arabic | Script::Han) {
+                    glyphs.insert((usize::from(face == Script::Han), ch));
+                }
             } else if !matches!(ch, '\u{2000}'..='\u{206f}') {
                 uncovered.insert(ch);
             }
         }
     }
     let mut setup = String::new();
+    if [r"\ooint", r"\oiiint"].iter().any(|name| {
+        out.source.contains(name) || bib.windows(name.len()).any(|s| s == name.as_bytes())
+    }) {
+        if options.template != Template::Acm && !out.source.contains(r"\usepackage{graphicx}") {
+            setup.push_str("\\usepackage{graphicx}\n");
+        }
+        setup.push_str(crate::math::CONTOUR_PREAMBLE);
+    }
     if bib.windows(2).any(|v| v == b"{$") && !out.source.contains(r"\usepackage{mathtools") {
         setup.push_str(if options.template == Template::Acm {
             "\\usepackage{mathtools}\n"
@@ -191,7 +389,14 @@ pub(crate) fn prepare(out: &mut Project, options: Options, paper: &Paper) -> Res
     if options.template == Template::Ieee && !options.body_only {
         setup.push_str(IEEE_UNICODE);
     }
-    if used.contains(&true) {
+    if !used.is_empty() {
+        out.requires_unicode = true;
+        setup.push_str(FONT_SETUP);
+    }
+    if used.iter().any(|face| face.rtl()) {
+        setup.push_str(BIDI_SETUP);
+    }
+    if used.contains(&Script::Arabic) || used.contains(&Script::Han) {
         let faces = bundled_fallbacks()?;
         let set = FontSet::from_bytes(&faces)?;
         let fonts = set.session()?;
@@ -203,23 +408,23 @@ pub(crate) fn prepare(out: &mut Project, options: Options, paper: &Paper) -> Res
                 uncovered.insert(ch);
             }
         }
-        // Keep the document class's math fonts, including bold operators.
-        setup.push_str(FONT_SETUP);
-        for (face, notice, license, declarations) in [
+        for (script, face, notice, license, declarations) in [
             (
-                ARABIC,
+                Script::Arabic,
+                0,
                 "OFL-Arabic.txt",
                 include_bytes!("../../notum-fonts/assets/OFL-Arabic.txt").as_slice(),
                 ARABIC_SETUP,
             ),
             (
-                HAN,
+                Script::Han,
+                1,
                 "OFL-Han.txt",
                 include_bytes!("../../notum-fonts/assets/OFL-Han.txt").as_slice(),
                 HAN_SETUP,
             ),
         ] {
-            if used[face] {
+            if used.contains(&script) {
                 out.files
                     .insert(FALLBACK_NAMES[face].into(), faces[face].to_vec());
                 out.files.insert(notice.into(), license.to_vec());
@@ -228,6 +433,28 @@ pub(crate) fn prepare(out: &mut Project, options: Options, paper: &Paper) -> Res
         }
         out.warnings.push("Compile with XeLaTeX, Tectonic or LuaLaTeX. Keep the supplied fonts and OFL notices alongside the source.".into());
     }
+    if used
+        .iter()
+        .any(|face| matches!(face, Script::Hebrew | Script::Greek | Script::Cyrillic))
+    {
+        setup.push_str(&format!(
+            "\\newfontfamily\\NotumScriptFont{LIBERTINE_FONT}\n"
+        ));
+        for (script, name) in [(Script::Greek, "Greek"), (Script::Cyrillic, "Cyrillic")] {
+            if used.contains(&script) {
+                setup.push_str(&format!(
+                    r"\DeclareRobustCommand{{\Notum{name}}}[1]{{{{\NotumScriptFont #1}}}}
+\AtBeginDocument{{\pdfstringdefDisableCommands{{\def\Notum{name}#1{{#1}}}}}}
+"
+                ));
+            }
+        }
+        if used.contains(&Script::Hebrew) {
+            setup.push_str(HEBREW_SETUP);
+        }
+        out.warnings.push("Compile with XeLaTeX, Tectonic or LuaLaTeX and the Linux Libertine fonts from your TeX distribution.".into());
+    }
+    languages(&mut setup, out, options, paper)?;
     if !setup.is_empty() {
         if options.body_only {
             setup = setup.lines().map(|line| format!("% {line}\n")).collect();

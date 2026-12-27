@@ -9,6 +9,7 @@ use review::ROOT;
 #[derive(Clone)]
 enum Choice {
     Run(Cmd),
+    Latex(latex::Selection),
     Go(Span),
     Reference(String),
     Issue(usize),
@@ -45,6 +46,7 @@ impl Workspace {
             Panel::Outline => ("Find a heading, caption, label or :line:column", ""),
             Panel::Insert => ("Insert a block, citation or reference", ""),
             Panel::Problems => ("Search problems and quick fixes", ""),
+            Panel::Latex => ("LaTeX export · Select an option or search by name", ""),
             Panel::Export => ("Choose an output format", ""),
             Panel::Tools => ("Find, navigate or change text size", ""),
         };
@@ -93,6 +95,14 @@ impl Workspace {
         p.current = 0;
         p.scroll.scroll_to_item(0);
         cx.notify();
+        if p.panel == Panel::Latex {
+            for (label, item) in self.latex.choices() {
+                if matches(&label, q) {
+                    p.items.push((label, Choice::Latex(item)));
+                }
+            }
+            return;
+        }
         if let Some(at) = q.strip_prefix(':') {
             if let Some(r) = &self.review
                 && let Some((span, label)) = navigation::destination(&r.analysis, at)
@@ -190,6 +200,13 @@ impl Workspace {
         self.hide_palette(w, cx);
         match choice {
             Choice::Run(cmd) => self.run(&cmd, w, cx),
+            Choice::Latex(latex::Selection::Export) => {
+                self.export(files::ExportTarget::Configured(self.latex), cx)
+            }
+            Choice::Latex(action) => {
+                self.latex.select(action);
+                self.show_palette(Panel::Latex, w, cx);
+            }
             Choice::Go(span) => self.reveal(span, w, cx),
             Choice::Issue(i) => self.inspect(i, w, cx),
             Choice::Fix(i, j) => self.fix(i, j, w, cx),

@@ -1,4 +1,24 @@
-use notum_parser::{InlineKind, parse_spanned};
+use notum_parser::{InlineKind, StatementNumbering, parse_spanned};
+
+#[test]
+fn statement_metadata_preserves_numeric_tags_and_titles_separately() {
+    let source = r#"# Results
+@theorem(name: "Lemma", title: "Bound (A)", counter: claim, numbering: section, tag: "1") { $x > 0$ }
+@theorem { Conclusion. }"#;
+    let b = parse_spanned(source).unwrap().paper.blocks;
+    assert!(b[0].statement.is_none());
+    let lemma = b[1].statement.as_ref().unwrap();
+    assert_eq!(lemma.name, "Lemma");
+    assert_eq!(lemma.title.as_deref(), Some("Bound (A)"));
+    assert_eq!(lemma.counter, "claim");
+    assert_eq!(lemma.numbering, StatementNumbering::Section);
+    assert_eq!(lemma.tag.as_deref(), Some("1"));
+    assert_eq!(b[1].prefix, "Lemma 1 (Bound (A)). ");
+    let theorem = b[2].statement.as_ref().unwrap();
+    assert_eq!(theorem.counter, "Theorem");
+    assert_eq!(theorem.numbering, StatementNumbering::Document);
+    assert_eq!(theorem.tag, None);
+}
 
 #[test]
 fn nested_heading_counters_reset_when_a_parent_changes() {

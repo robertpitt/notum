@@ -11,6 +11,7 @@ pub(super) enum Panel {
     Problems,
     Insert,
     Export,
+    Latex,
     Tools,
 }
 
@@ -180,6 +181,7 @@ const EXPORT: &[(&str, Cmd)] = &[
         "Export ACM conference LaTeX (.zip)…",
         Export(Project(Template::Acm)),
     ),
+    ("Configure LaTeX export…", Palette(Panel::Latex)),
     ("Export LaTeX source (.tex)…", Export(File("tex"))),
     ("Export current SVG page…", Export(File("svg"))),
     ("Export current PNG page…", Export(File("png"))),

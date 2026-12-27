@@ -4,7 +4,7 @@
 
 mod tree;
 use tree::Buffer;
-pub use tree::{Element, Kind, Tree};
+pub use tree::{Element, Kind, MathEnvironment, Tree};
 mod diagram;
 mod dimensions;
 mod notation;
@@ -705,7 +705,7 @@ impl<'a> Formula<'a, '_> {
         let fences = match env {
             "matrix" | "smallmatrix" | "alignedat" | "alignat" | "alignat*" | "aligned"
             | "array" | "split" | "align" | "align*" | "gather" | "gather*" | "gathered"
-            | "eqnarray" | "eqnarray*" => None,
+            | "multline" | "multline*" | "multlined" | "eqnarray" | "eqnarray*" => None,
             "Vmatrix" => Some(('‖', '‖')),
             "Bmatrix" => Some(('{', '}')),
             "pmatrix" => Some(('(', ')')),
@@ -790,6 +790,9 @@ impl<'a> Formula<'a, '_> {
             }
             if matches!(env, "gather" | "gather*" | "gathered") && count != 1 {
                 return Err("gather expects one column".into());
+            }
+            if matches!(env, "multline" | "multline*" | "multlined") && count != 1 {
+                return Err("multline expects one column".into());
             }
             if matches!(env, "eqnarray" | "eqnarray*") && count != 3 {
                 return Err("eqnarray expects three columns".into());
@@ -894,6 +897,16 @@ impl<'a> Formula<'a, '_> {
             write!(attrs, r#" rowspacing="{default_gap}""#).unwrap();
         }
         self.wrap_with("mtable", table, &attrs);
+        let hint = match env {
+            "gather" | "gather*" | "gathered" => Some(MathEnvironment::Gathered),
+            "multline" | "multline*" | "multlined" => Some(MathEnvironment::Multlined),
+            "split" => Some(MathEnvironment::Split),
+            "smallmatrix" => Some(MathEnvironment::SmallMatrix),
+            _ => pairs.map(|p| MathEnvironment::AlignedAt(p as u8)),
+        };
+        if let Some(hint) = hint {
+            self.output.mark_table(table, hint);
+        }
         if let Some((_, close)) = fences {
             self.fence(close);
         }

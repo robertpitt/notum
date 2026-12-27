@@ -354,3 +354,11 @@ pub fn fragment(dir: &Path, name: &str) -> Result<String> {
     }
     Ok(String::from_utf8(project(dir, name, MAX_SOURCE)?).map_err(|_| "include must be UTF-8")?)
 }
+
+/// Read a selected LaTeX template dependency as data. TeX syntax is opaque here.
+/// Extension, nesting and aggregate limits are enforced by the project builder.
+pub fn latex_file(dir: &Path, name: &str, remaining: &mut usize) -> Result<Vec<u8>> {
+    let bytes = project(dir, name, MAX_SOURCE.min(*remaining))?;
+    *remaining -= bytes.len();
+    Ok(bytes)
+}

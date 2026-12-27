@@ -585,12 +585,12 @@ fn latex_profiles_and_errors_skip_page_layout() {
         "expected LaTeX template",
     );
     failure(p.run("build", &["--body-only"]), "require latex");
-    p.write(b"Test\n\n@equation { \\ooint x }");
+    p.write("Test\n\n@equation { Ж x }".as_bytes());
     let failure_report = report(p.run("check", &["--target", "latex", "--json"]), false);
     assert!(
         failure_report
             .to_string()
-            .contains("unsupported LaTeX contour integral"),
+            .contains("unsupported LaTeX math symbol"),
         "{failure_report}"
     );
     failure(p.run("latex", &["--replace"]), "unsupported LaTeX");

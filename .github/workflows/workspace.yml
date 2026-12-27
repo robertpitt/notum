@@ -84,10 +84,11 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends texlive-latex-extra texlive-xetex texlive-luatex \
             texlive-publishers texlive-bibtex-extra texlive-fonts-recommended texlive-fonts-extra \
-            texlive-plain-generic tex-gyre fonts-texgyre fonts-linuxlibertine fonts-inconsolata
+            texlive-plain-generic tex-gyre fonts-texgyre fonts-linuxlibertine fonts-inconsolata \
+            biber texlive-lang-german
           for engine in pdflatex xelatex lualatex; do
             NOTUM_TEST_TEX_ENGINE="$engine" cargo test --offline --locked --profile "$VERIFY_PROFILE" \
-              -p notum-cli --test latex_validation -- --ignored
+              -p notum-cli --test latex_validation -p notum-latex --test publishers -- --ignored
           done
       - name: Check Swift bindings and build unsigned iOS apps
         if: runner.os == 'macOS'

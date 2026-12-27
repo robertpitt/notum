@@ -165,3 +165,23 @@ fn tag_escaping_and_syntax_boundaries() {
         }
     }
 }
+
+#[test]
+fn multiline_hints_leave_the_presentation_grid_unchanged() {
+    use notum_math_syntax::{MathEnvironment, display_tree};
+    let gathered = display_tree(r"\begin{gather}u=v \\ v=w\end{gather}", 1).unwrap();
+    assert_eq!(
+        gathered.root().children[0].environment,
+        Some(MathEnvironment::Gathered)
+    );
+    for name in ["multline", "multline*", "multlined"] {
+        let source = format!(r"\begin{{{name}}}u=v \\ v=w\end{{{name}}}");
+        let parsed = display_tree(&source, 1).unwrap();
+        assert_eq!(parsed.mathml(), gathered.mathml());
+        assert_eq!(
+            parsed.root().children[0].environment,
+            Some(MathEnvironment::Multlined)
+        );
+        assert!(display_tree(&source.replace("u=v", "u&=v"), 1).is_err());
+    }
+}

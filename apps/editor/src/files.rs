@@ -7,16 +7,24 @@ use std::fs;
 pub(super) enum ExportTarget {
     File(&'static str),
     Project(notum_latex::Template),
+    Configured(latex::Config),
 }
 
 impl ExportTarget {
     pub(super) fn extension(self) -> &'static str {
         match self {
             Self::File(ext) => ext,
-            Self::Project(_) => "zip",
+            Self::Configured(c) if c.single => "tex",
+            Self::Project(_) | Self::Configured(_) => "zip",
         }
     }
 
+    pub(super) fn filename(self, name: &str) -> std::path::PathBuf {
+        if matches!(self,Self::Configured(c) if c.anonymous) {
+            return Path::new("submission").with_extension(self.extension());
+        }
+        Path::new(name).with_extension(self.suffix())
+    }
     pub(super) fn suffix(self) -> String {
         match self {
             Self::Project(template) if template != notum_latex::Template::Article => {
@@ -36,24 +44,25 @@ pub(super) fn export_bytes<'a>(
     base: &Path,
     parse: impl FnOnce() -> notum_svg::Result<Arc<notum_document::ParsedPaper>>,
 ) -> notum_svg::Result<std::borrow::Cow<'a, [u8]>> {
-    let template = match target {
-        ExportTarget::Project(template) => template,
-        ExportTarget::File("tex") => notum_latex::Template::Article,
+    let config = match target {
+        ExportTarget::Configured(c) => c,
+        ExportTarget::Project(template) => latex::Config {
+            template,
+            ..Default::default()
+        },
+        ExportTarget::File("tex") => latex::Config {
+            single: true,
+            ..Default::default()
+        },
         ExportTarget::File(ext) => {
             return notem_ui::export_bytes(ext, pages, index, || {
                 notum_html::export(&*parse()?, base)
             });
         }
     };
-    let project = notum_latex::export(
-        &parse()?.paper,
-        base,
-        notum_latex::Options {
-            template,
-            ..Default::default()
-        },
-    )?;
-    let bytes = if matches!(target, ExportTarget::Project(_)) {
+    let mut project = notum_latex::export_with(&parse()?.paper, base, &config.settings())?;
+    config.prepare(&mut project)?;
+    let bytes = if !config.single {
         project.zip()?
     } else if project.files.is_empty() {
         project.source.into_bytes()
@@ -261,7 +270,7 @@ impl Workspace {
             .unwrap_or(Path::new("."))
             .to_owned();
         let ext = target.extension();
-        let name = Path::new(&self.name()).with_extension(target.suffix());
+        let name = target.filename(&self.name());
         let pick = cx.prompt_for_new_path(&base, name.to_str());
         let Some(parsed) = self.parsed.clone() else {
             return;

@@ -118,6 +118,7 @@ pub(super) fn fit(font: &[u8], source: &str, em: f64, width: Option<f64>) -> Res
         }
         Ok(Element {
             kind: Kind::from_name(n.tag_name().name())?,
+            environment: None,
             id: n.attribute("id").ok_or("missing ID")?.to_owned(),
             attributes: n
                 .attributes()

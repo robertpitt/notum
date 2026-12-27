@@ -6,6 +6,7 @@ use std::io::Write;
 impl Project {
     /// Package the editable source and only its dependencies.
     pub fn zip(&self) -> Result<Vec<u8>> {
+        self.validate_paths()?;
         let count = u16::try_from(self.files.len() + 1)?;
         let mut data = Vec::new();
         let mut central = Vec::new();
@@ -15,15 +16,6 @@ impl Project {
                 .iter()
                 .map(|(name, bytes)| (name.as_str(), bytes.as_slice())),
         ) {
-            if name.is_empty()
-                || name.starts_with('.')
-                || !name
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
-                || (name.eq_ignore_ascii_case("main.tex") && !data.is_empty())
-            {
-                return Err("invalid LaTeX project filename".into());
-            }
             let offset = u32::try_from(data.len())?;
             let length = u32::try_from(bytes.len())?;
             let crc = crc32fast::hash(bytes);
