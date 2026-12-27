@@ -181,6 +181,61 @@ fn separate_data_and_geometry_scopes() {
 }
 
 #[test]
+fn electrical_terminals_resolve_to_the_component_name_in_this_drawing() {
+    let source = r#"@draw(alt: "Étude") {
+    @transistor(center: (80, 40), name: Q1, type: pnp)
+    @resistor((0, 40), Q1.base, name: R1, label: $R_1$)
+    @gate(U1, (120, 40), type: not)
+    @wire(Q1.collector, (90, 10), U1.a)
+    @ground(Q1.emitter)
+    @label(R1.b, "β")
+    @with(stroke: 1pt) {
+        @mosfet(M-2, (190, 40), type: pmos)
+        @wire(U1.out, M-2.gate)
+    }
+    @net(start: M-2.source, name: VCC)
+}"#;
+    let a = analyze(source);
+    assert!(a.diagnostics.is_empty(), "{:?}", a.diagnostics);
+    for terminal in [
+        "Q1.base",
+        "Q1.collector",
+        "Q1.emitter",
+        "U1.a",
+        "R1.b",
+        "M-2.source",
+    ] {
+        let target = a
+            .definition_at(FileId(0), source.find(terminal).unwrap() + 3)
+            .unwrap();
+        let name = terminal.split_once('.').unwrap().0;
+        assert_eq!(a.files.slice(target), Some(name));
+        assert_eq!(target.range.start, source.find(name).unwrap());
+    }
+    for (bad, expected) in [
+        (source.replace("U1.a", "U1.b"), "U1.b"),
+        (source.replace("Q1.base", "Q1.bsae"), "Q1.bsae"),
+        (format!("{source}\n@draw {{ @junction(R1.a) }}"), "R1.a"),
+        (source.replace("name: R1", "name: Q1"), "Q1"),
+        (source.replace("name: R1", "name: a.b"), "a.b"),
+        (source.replace("@gate", "@point(Q1, 0, 0)\n@gate"), "Q1"),
+        (source.replace("@gate", "@net(R1.a, 3V)\n@gate"), "3V"),
+        (
+            source.replace("@gate", "@wire(R1.a, U1.out)\n@gate"),
+            "U1.out",
+        ),
+    ] {
+        let a = analyze(&bad);
+        assert_eq!(
+            a.files.slice(&a.diagnostics[0].primary),
+            Some(expected),
+            "{:?}",
+            a.diagnostics
+        );
+    }
+}
+
+#[test]
 fn malformed_bibliography_points_inside_the_source_block() {
     let a = analyze("@sources { @article{x, title = } }\nBody.");
     let d = a.diagnostics.iter().find(|d| d.code == "F0403").unwrap();

@@ -22,7 +22,7 @@
 
 ## Try Notum
 
-**[Open Notum in your browser](https://robertpitt.github.io/notum/)** to read and edit the 38-page [documentation](docs/documentation.notum) without an account. Your manuscript stays in the browser. Use **Download** to save your changes before you leave.
+**[Open Notum in your browser](https://robertpitt.github.io/notum/)** to read and edit the 39-page [documentation](docs/documentation.notum) without an account. Your manuscript stays in the browser. Use **Download** to save your changes before you leave.
 
 Download for **[macOS · Apple Silicon](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.0-aarch64-apple-darwin.tar.gz)** or **[Linux · x86-64](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.0-x86_64-unknown-linux-gnu.tar.gz)**.
 Unpack it and run this in the extracted folder. The fonts and example are included, so you can work offline without installing Rust or TeX.

@@ -19,6 +19,9 @@ fn point(raw: &str) -> bool {
             .split_once(',')
             .is_some_and(|(x, y)| coordinate(x.trim()) && coordinate(y.trim()));
     }
+    if let Some((part, pin)) = raw.split_once('.') {
+        return is_drawing_name(part) && is_drawing_name(pin);
+    }
     !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
@@ -136,7 +139,9 @@ impl ArgumentSpec {
             }
             Number if number(raw).is_none() => "a finite number",
             Coordinate if !coordinate(raw) => "a coordinate within 16384pt of zero",
-            Point if !point(raw) => "a point name or a pair such as (10, 20)",
+            Point if !point(raw) => {
+                "a point name, a terminal such as Q1.base or a pair such as (10, 20)"
+            }
             // Symbolic constants and compound expressions belong to notum-plots.
             Thickness
                 if raw
@@ -217,20 +222,22 @@ impl ArgumentSpec {
     }
 }
 
+/// Names of drawing components, nets and paths use the same spelling as styles.
+pub fn is_drawing_name(s: &str) -> bool {
+    s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && s.len() <= 64
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+}
+
 fn styles(raw: &str) -> bool {
-    let name = |s: &str| {
-        s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-            && s.len() <= 64
-            && s.bytes()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-    };
     if let Some(inner) = raw.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
         inner
             .split(',')
             .enumerate()
-            .all(|(i, s)| i < 32 && name(s.trim()))
+            .all(|(i, s)| i < 32 && is_drawing_name(s.trim()))
     } else {
-        name(raw)
+        is_drawing_name(raw)
     }
 }
 

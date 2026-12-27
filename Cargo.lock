@@ -4541,6 +4541,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "notum-circuits"
+version = "0.1.0"
+dependencies = [
+ "kurbo",
+ "notum-graphics",
+ "serde",
+]
+
+[[package]]
 name = "notum-citations"
 version = "0.1.0"
 dependencies = [
@@ -4597,8 +4606,10 @@ name = "notum-draw"
 version = "0.1.0"
 dependencies = [
  "kurbo",
+ "notum-circuits",
  "notum-graphics",
  "notum-model",
+ "notum-schema",
 ]
 
 [[package]]

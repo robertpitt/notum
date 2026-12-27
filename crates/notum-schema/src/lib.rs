@@ -10,6 +10,7 @@ mod values;
 mod visual;
 pub use paper::{DEFAULT_PAPER, PaperSize, paper_size};
 use std::sync::OnceLock;
+pub use values::is_drawing_name;
 pub use visual::{PALETTE, THEME_ROLES, is_visual_property, theme_role, visual_field};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]

@@ -1166,7 +1166,7 @@ Each record creates a directed edge. Equal field values identify the same node.
     Rule | Production
     **drawing** | "@draw" [ args ] "{" instructions "}"
     **instructions** | instruction { newline instruction }
-    **instruction** | comment or "@with" args "{" instructions "}" or ( "@canvas" or "@point" or "@label" or "@dimension" or "@line" or "@path" or "@usepath" or "@mesh" or "@arrow" or "@polyline" or "@polygon" or "@rect" or "@dot" or "@circle" or "@ellipse" or "@arc" or "@quadratic" or "@bezier" or "@grid" ) args
+    **instruction** | comment or "@with" args "{" instructions "}" or ( "@canvas" or "@point" or "@label" or "@dimension" or "@line" or "@path" or "@usepath" or "@mesh" or "@arrow" or "@polyline" or "@polygon" or "@rect" or "@dot" or "@circle" or "@ellipse" or "@arc" or "@quadratic" or "@bezier" or "@grid" or electrical ) args
     **pair** | "(" coordinate "," coordinate ")"
     **coordinate** | signed [ "pt" or "mm" ]
 }
@@ -1191,7 +1191,7 @@ Each record creates a directed edge. Equal field values identify the same node.
 }
 
 Use one instruction per nonblank line. Coordinate accepts bare points, pt or mm, with magnitude
-at most 16384 pt. Point is a pair or a previously named point. The origin is top left.
+at most 16384 pt. Point is a pair, an earlier named point or a terminal of an earlier component. The origin is top left.
 Positive axes run right and down. Angles increase clockwise in degrees from the positive
 horizontal. Canvas sizes, circle and ellipse radii and grid steps are positive. A rectangle
 takes opposite corners. An arc spans at most one turn. Curve controls lie between endpoint
@@ -1221,6 +1221,59 @@ arguments. A dimension requires different endpoints.
         }
     }
 }
+
+@pagebreak
+## Electrical diagrams {#electrical}
+
+@table(style: grammar) {
+    Rule | Production
+    **electrical** | "@wire" or "@junction" or "@net" or "@ground" or bipole or device
+    **bipole** | "@resistor" or "@capacitor" or "@inductor" or "@battery" or "@voltage" or "@current" or "@switch" or "@diode" or "@led"
+    **device** | "@transistor" or "@mosfet" or "@opamp" or "@gate"
+}
+
+@table(style: signatures) {
+    Command or group | Positional fields | Named fields
+    **Circuit** | — | style: StyleList, color: Color, stroke: Stroke, opacity: Opacity = 1
+    **Placement** | — | position: above / below / left / right, gap: Coordinate
+    **Component** | — | Circuit, Placement, label: MathLabel, mirror: Switch = off
+    **Bipole** | — | Component, name: Identifier
+    **Device** | name!: Identifier, center!: Point | —
+    **@draw.wire** | start!: Point, second...!: Point | Circuit
+    **@draw.junction** | start!: Point | Circuit
+    **@draw.net** | start!: Point, name!: Identifier | color: Color, Placement
+    **@draw.ground** | start!: Point | Circuit, rotate: Number = 0
+    **@draw.resistor, @draw.capacitor, @draw.inductor, @draw.battery, @draw.voltage, @draw.current, @draw.diode, @draw.led** | Ends | Bipole
+    **@draw.switch** | Ends | Bipole, state: open / closed = open
+    **@draw.transistor** | Device | Component, rotate: Number = 0, type: npn / pnp = npn
+    **@draw.mosfet** | Device | Component, rotate: Number = 0, type: nmos / pmos = nmos
+    **@draw.opamp** | Device | Component, rotate: Number = 0
+    **@draw.gate** | Device | Component, rotate: Number = 0, type: and / or / not / nand / nor / xor / xnor = and
+}
+
+**Names.** Start with an ASCII letter or underscore. Use up to 64 ASCII letters, digits,
+underscores or hyphens. A component name is unique among components and points in its
+drawing. Use **`Q1.base`** to select a terminal and **`label`** to print text or maths.
+
+@table(style: lookup, padding: 2pt) {
+    Component | Terminals before rotation or reflection
+    Two-terminal part | a then b. The positive end of a battery or voltage source and the anode of a diode or LED are at a. Current points towards b.
+    Transistor | base on the left, collector above and emitter below
+    MOSFET | gate on the left, drain above and source below
+    Op-amp | plus above minus on the left, out on the right
+    Logic gate | a above b on the left, out on the right. NOT has only a and out.
+}
+
+**Placement.** Two distinct ends set the direction. Below 30 pt the body shrinks to fit.
+Mirror flips the local vertical axis before clockwise rotation. Ground points down by default.
+Labels stay upright. Position sets their page direction and gap their distance from the centre.
+Net names default to 10 pt above the point.
+
+**Connections.** Wire segments join distinct consecutive vertices. Pins, vertices and net labels
+connect at coincident points rounded to 0.000001 pt. An explicit junction joins wire interiors
+within that tolerance. Equal net names connect within one drawing. Grounds share **GND**.
+Devices keep separate pins unless wired together. The product of wire segment count and
+junction count must not exceed 8,388,608.
 
 @pagebreak
 # Paths, paint and full-page art {#paint}

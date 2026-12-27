@@ -106,6 +106,33 @@ fn parent<'a>(tree: &'a Tree, src: &str, c: &'a Command, name: &str) -> Option<&
     None
 }
 
+// A component declares its terminal points at the source span of its name.
+// A named net labels a connection without introducing another drawing point.
+fn drawing_declaration(
+    src: &str,
+    c: &Command,
+    first: Option<Range<usize>>,
+) -> Option<(Range<usize>, &'static [&'static str])> {
+    let named = || option(c, src, "name");
+    Some(match &src[c.name.clone()] {
+        "point" => (first.or_else(named)?, &[]),
+        "net" => (
+            named().or_else(|| c.args.get(1).map(|a| a.value.clone()))?,
+            &[],
+        ),
+        "transistor" => (first.or_else(named)?, &["base", "collector", "emitter"]),
+        "mosfet" => (first.or_else(named)?, &["gate", "drain", "source"]),
+        "opamp" => (first.or_else(named)?, &["plus", "minus", "out"]),
+        "gate" if option(c, src, "type").is_some_and(|r| &src[r] == "not") => {
+            (first.or_else(named)?, &["a", "out"])
+        }
+        "gate" => (first.or_else(named)?, &["a", "b", "out"]),
+        "resistor" | "capacitor" | "inductor" | "battery" | "voltage" | "current" | "switch"
+        | "diode" | "led" => (named()?, &["a", "b"]),
+        _ => return None,
+    })
+}
+
 pub(super) fn collect(
     tree: &Tree,
     src: &str,
@@ -116,6 +143,7 @@ pub(super) fn collect(
 ) {
     let mut headings = notum_syntax::shortcuts::HeadingIds::default();
     let mut generated_targets = Vec::new();
+    let mut drawing_names = HashMap::new();
     for c in &tree.commands {
         let name = &src[c.name.clone()];
         let first = c
@@ -260,18 +288,10 @@ pub(super) fn collect(
                     }
                 }
             }
-            "node" | "point" | "group" => {
-                if let (Some(r), Some(owner)) = (
-                    first,
-                    parent(tree, src, c, if name == "point" { "draw" } else { "graph" }),
-                ) {
-                    let kind = match name {
-                        "node" => Node,
-                        "point" => Point,
-                        _ => Group,
-                    };
+            "node" | "group" => {
+                if let (Some(r), Some(owner)) = (first, parent(tree, src, c, "graph")) {
                     out.push(symbol(
-                        kind,
+                        if name == "node" { Node } else { Group },
                         &src[r.clone()],
                         file.span(r),
                         None,
@@ -279,7 +299,57 @@ pub(super) fn collect(
                     ));
                 }
             }
-            _ => {}
+            _ => {
+                let Some((r, pins)) = drawing_declaration(src, c, first) else {
+                    continue;
+                };
+                let Some(draw) = parent(tree, src, c, "draw") else {
+                    continue;
+                };
+                let key = &src[r.clone()];
+                if name != "point" && !notum_schema::is_drawing_name(key) {
+                    if errors.len() < 128 {
+                        errors.push(Diagnostic::error("F0301", file, r,
+                            "expected a component or net name of up to 64 bytes starting with a letter or _"));
+                    }
+                    continue;
+                }
+                if name == "net" {
+                    continue;
+                }
+                let span = file.span(r);
+                let original = drawing_names
+                    .entry((draw.span.start, key))
+                    .or_insert_with(|| span.clone());
+                if *original != span {
+                    if errors.len() < 128 {
+                        errors.push(
+                            Diagnostic::error(
+                                "F0402",
+                                file,
+                                span.range,
+                                format!("duplicate drawing name ‘{key}’"),
+                            )
+                            .related(original.clone(), "first declared here"),
+                        );
+                    }
+                    continue;
+                }
+                let scope = Some(file.span(draw.span.clone()));
+                if pins.is_empty() {
+                    out.push(symbol(Point, key, span, None, scope));
+                } else {
+                    for pin in pins {
+                        out.push(symbol(
+                            Point,
+                            &format!("{key}.{pin}"),
+                            span.clone(),
+                            Some(name),
+                            scope.clone(),
+                        ));
+                    }
+                }
+            }
         }
     }
     for token in tree.tokens.iter().filter(|t| t.kind == TokenKind::Citation) {
@@ -369,7 +439,22 @@ pub(super) fn resolve(a: &mut Analysis) {
             r.owner.as_deref(),
             r.scope.as_ref(),
         )) {
-            r.target = Some(s.span.clone());
+            if r.kind == Point
+                && a.trees[r.span.file.0]
+                    .command_at(r.span.range.start)
+                    .is_some_and(|c| !s.available_before(c.span.start))
+            {
+                if a.diagnostics.len() < 128 {
+                    a.diagnostics.push(Diagnostic::error(
+                        "F0401",
+                        r.span.file,
+                        r.span.range.clone(),
+                        format!("declare the component before using terminal ‘{}’", r.name),
+                    ));
+                }
+            } else {
+                r.target = Some(s.span.clone());
+            }
         } else if !r.name.is_empty() && a.diagnostics.len() < 128 {
             if a.trees[r.span.file.0]
                 .diagnostics
@@ -398,12 +483,12 @@ pub(super) fn resolve(a: &mut Analysis) {
                 ));
                 continue;
             }
-            let diagnostic = Diagnostic::error(
-                "F0401",
-                r.span.file,
-                r.span.range.clone(),
-                format!("unknown {:?} ‘{}’", r.kind, r.name),
-            );
+            let message = if r.kind == Point && r.name.contains('.') {
+                format!("unknown terminal ‘{}’", r.name)
+            } else {
+                format!("unknown {:?} ‘{}’", r.kind, r.name)
+            };
+            let diagnostic = Diagnostic::error("F0401", r.span.file, r.span.range.clone(), message);
             a.diagnostics.push(crate::validate::suggest(
                 diagnostic,
                 &r.name,

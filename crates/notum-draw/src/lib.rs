@@ -1,11 +1,14 @@
 //! Technical drawing commands. All geometry is emitted as paths in
 //! points. Text stays separate for the host's shaping and formula engines.
 #![forbid(unsafe_code)]
+mod circuits;
 mod paths;
 use kurbo::{Arc, BezPath, Circle, Ellipse, ParamCurve, Point, Rect, Shape, Vec2};
+pub use notum_circuits::Connectivity;
 pub use notum_graphics::Graphic;
 use notum_graphics::{Rgb, arrowhead, fill, polyline, stroke};
-use std::collections::BTreeMap;
+use notum_schema::is_drawing_name;
+use std::collections::{BTreeMap, BTreeSet};
 type Result<T> = std::result::Result<T, String>;
 
 fn scalar(value: &str) -> Result<f64> {
@@ -145,6 +148,8 @@ struct Drawing {
     canvas: Option<(f64, f64)>,
     bounds: Option<Rect>,
     points: BTreeMap<String, Point>,
+    components: BTreeSet<String>,
+    circuit: notum_circuits::Circuit,
     svg: String,
     labels: Vec<(String, f64, f64)>,
     label_sizes: BTreeMap<usize, f64>,
@@ -160,10 +165,13 @@ impl Drawing {
             let (x, y) = pair.split_once(',').ok_or("expected (x, y)")?;
             return Ok(Point::new(length(x.trim())?, length(y.trim())?));
         }
-        self.points
-            .get(s)
-            .copied()
-            .ok_or_else(|| format!("unknown point {s}"))
+        self.points.get(s).copied().ok_or_else(|| {
+            if s.contains('.') {
+                format!("unknown terminal {s}")
+            } else {
+                format!("unknown point {s}")
+            }
+        })
     }
     fn extend(&mut self, r: Rect) {
         self.bounds = Some(self.bounds.map_or(r, |b| b.union(r)));
@@ -200,6 +208,14 @@ impl Drawing {
         }
         Ok(())
     }
+    fn stroke_width(&self, args: &mut Args, weight: &'static str) -> Result<f64> {
+        let weight = if self.default_theme { "0.4" } else { weight };
+        let width = positive(args.opt("stroke", weight))?;
+        if width > 64. {
+            return Err("drawing stroke exceeds 64 pt".into());
+        }
+        Ok(width)
+    }
     fn paint(
         &mut self,
         path: BezPath,
@@ -209,12 +225,8 @@ impl Drawing {
         weight: &'static str,
     ) -> Result<()> {
         let base = if base == "ink" { self.ink() } else { base };
-        let weight = if self.default_theme { "0.4" } else { weight };
         let ink = args.opt("color", base);
-        let width = positive(args.opt("stroke", weight))?;
-        if width > 64. {
-            return Err("drawing stroke exceeds 64 pt".into());
-        }
+        let width = self.stroke_width(args, weight)?;
         self.extend(path.bounding_box().inflate(width / 2., width / 2.));
         let bg = args.opt("fill", "none");
         if bg != "none" {
@@ -272,7 +284,7 @@ impl Drawing {
     }
     fn command(&mut self, line: &str) -> Result<()> {
         let (name, mut a) = Args::parse(line)?;
-        let opacity = if matches!(name, "canvas" | "label" | "point") {
+        let opacity = if matches!(name, "canvas" | "label" | "point" | "net") {
             1.
         } else {
             scalar(a.opt("opacity", "1"))?
@@ -284,14 +296,13 @@ impl Drawing {
             self.svg.push_str(&format!(r#"<g opacity="{opacity}">"#));
         }
         match name {
+            "wire" | "junction" | "net" | "ground" | "resistor" | "capacitor" | "inductor"
+            | "battery" | "voltage" | "current" | "switch" | "diode" | "led" | "transistor"
+            | "mosfet" | "opamp" | "gate" => self.electrical(name, &mut a)?,
             "path" => {
                 let path = paths::path(a.take()?)?;
                 if let Some(key) = a.options.remove("name")
-                    && (key.len() > 64
-                        || !key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-                        || !key
-                            .bytes()
-                            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+                    && (!is_drawing_name(key)
                         || self.paths.insert(key.into(), path.clone()).is_some())
                 {
                     return Err(format!("invalid or duplicate path {key}"));
@@ -324,6 +335,7 @@ impl Drawing {
                 let id = a.take()?;
                 if !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
                     || self.points.contains_key(id)
+                    || self.components.contains(id)
                 {
                     return Err(format!("invalid or duplicate point {id}"));
                 }
@@ -520,6 +532,8 @@ pub struct SizedDrawing {
     pub graphic: Graphic,
     pub label_paint: BTreeMap<usize, LabelPaint>,
     pub label_sizes: BTreeMap<usize, f64>,
+    /// Resolved terminals and net indices, local to this drawing.
+    pub circuit: Option<Connectivity>,
 }
 
 /// Preserve label overrides for hosts that typeset the text and maths.
@@ -578,6 +592,7 @@ pub fn render_detailed(body: &str, default_theme: bool, high_detail: bool) -> Re
         (r.width(), r.height())
     };
     Ok(SizedDrawing {
+        circuit: d.circuit.resolve()?,
         label_paint: d.label_paint,
         label_sizes: d.label_sizes,
         graphic: Graphic {

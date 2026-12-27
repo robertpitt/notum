@@ -109,7 +109,7 @@ fn documentation_and_its_samples_compile() {
     check(DOCUMENTATION, "documentation.notum");
     // Most page numbers are typed into the artwork, so a spill would misnumber them.
     let doc = Document::from_source(DOCUMENTATION, Path::new(".")).unwrap();
-    assert_eq!(doc.pages.len(), 38);
+    assert_eq!(doc.pages.len(), 39);
     assert!(examples(DOCUMENTATION, "documentation.notum").0 >= 35);
 }
 

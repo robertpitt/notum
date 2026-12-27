@@ -240,3 +240,40 @@ fn path_mesh_and_label_edits_match_clean_builds_and_undo() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn circuit_edits_reuse_only_unchanged_pages_and_recover_from_a_bad_pin() -> Result<()> {
+    let base = Path::new(".");
+    let original = r#"Introduction
+@pagebreak
+@draw(alt: "Logic output") {
+    @gate(U1, (50, 50), type: and)
+    @resistor(U1.out, (140,50), name: R1)
+    @net(R1.b, OUT)
+}"#;
+    let mut session = Session::with_source_map();
+    session.update(original, base)?;
+    for change in [
+        original.replace("R1", "R2"),
+        original.replace("type: and", "type: nor, rotate: 90"),
+    ] {
+        for source in [change.as_str(), original] {
+            let before = session.preview(2)?.to_owned();
+            let edit = session.update(source, base)?;
+            assert_eq!((edit.generated_pages, edit.reused_pages), (1, 1));
+            let clean = Document::from_source(source, base)?;
+            assert_eq!(session.document().unwrap().pages, clean.pages);
+            let preview = clean.preview(2)?;
+            // Renaming a component only changes its metadata.
+            assert_eq!(preview == before, change.contains("R2"));
+            assert!(
+                session
+                    .update(&source.replace("U1.out", "U1.bad"), base)
+                    .is_err()
+            );
+            assert_eq!(session.document().unwrap().pages, clean.pages);
+            assert_eq!(session.preview(2)?, preview);
+        }
+    }
+    Ok(())
+}

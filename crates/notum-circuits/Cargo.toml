@@ -1,0 +1,10 @@
+[package]
+name = "notum-circuits"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kurbo = "0.13"
+notum-graphics = { path = "../notum-graphics" }
+serde.workspace = true

@@ -220,6 +220,31 @@ fn graph_nodes_and_drawing_points_stay_local() {
 }
 
 #[test]
+fn drawing_commands_complete_the_available_component_terminals() {
+    let drawing = "@draw { @mosfet(Q1,(0,0)) }\n@draw {\n@transistor(Q1,(10,10))\n@gate(G,(70,40), type: not)\n@wire(G.a, Q1.¦)\n}";
+    let pins = query(drawing);
+    assert_eq!(
+        pins.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(),
+        ["Q1.base", "Q1.collector", "Q1.emitter"]
+    );
+    assert_eq!(
+        apply(&drawing.replace("Q1.¦", "Q1.c¦x"), "Q1.collector"),
+        drawing.replace("Q1.¦", "Q1.collector")
+    );
+    let gates = query(&drawing.replace("Q1.¦", "G.¦"));
+    assert_eq!(
+        gates.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(),
+        ["G.a", "G.out"]
+    );
+    pick("@draw { @gate(G,(0,0),type: xn¦)", "xnor");
+    pick("@draw { @res¦", "@resistor");
+    assert!(query("@res¦").iter().all(|c| c.label != "@resistor"));
+    pick("@draw {\n@opamp(A,(40,40))\n@wire(A.¦", "A.minus");
+    let early = "@draw {\n@wire(M.¦, (20,0))\n@mosfet(M,(0,0))\n}";
+    assert!(query(early).is_empty());
+}
+
+#[test]
 fn local_notation_beats_shorthand_and_imports_supply_arity() {
     let declaration = r"@math { \newcommand{\myInner}[2]{#1 + #2} }";
     let before = format!("$\\myI¦$\n{declaration}");

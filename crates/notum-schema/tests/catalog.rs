@@ -246,10 +246,10 @@ fn typo_suggestions_are_deterministic_and_bounded() {
 #[test]
 fn drawing_points_and_plot_strokes_have_different_units() {
     let point = lookup(Draw, "line").unwrap().positional(0).unwrap();
-    for raw in ["(10, 20)", "(12pt,-9mm)", "P_2"] {
+    for raw in ["(10, 20)", "(12pt,-9mm)", "P_2", "Q-1.collector"] {
         assert!(point.validate(raw).is_ok());
     }
-    for raw in ["(10)", "(NaN, 3)", "(0, 10000mm)"] {
+    for raw in ["(10)", "(NaN, 3)", "(0, 10000mm)", "Q.", ".a", "Q.a.b"] {
         assert!(point.validate(raw).is_err());
     }
     let stroke = lookup(Plot, "function")

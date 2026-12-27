@@ -76,6 +76,7 @@ pub(super) struct Diagram {
     pub svg: String,
     pub height: f64,
     pub ink: Drawing,
+    circuit: Option<notum_draw::Connectivity>,
 }
 
 pub(super) fn diagram(
@@ -87,6 +88,7 @@ pub(super) fn diagram(
     space: f64,
 ) -> Result<Diagram> {
     let artwork;
+    let mut circuit = None;
     let mut captions = vec![];
     let (kind, mut metadata, max_width, graphic, measured_labels) = if let Some(g) = graph {
         for (i, text) in notum_graphs::labels(g).enumerate() {
@@ -134,11 +136,12 @@ pub(super) fn diagram(
             artwork = drawing.graphic;
             label_sizes = drawing.label_sizes;
             label_paint = drawing.label_paint;
-            (
-                "draw",
-                "draw-label",
-                json!({"width":spec.width,"source":spec.body}),
-            )
+            circuit = drawing.circuit;
+            let mut data = json!({"width":spec.width,"source":spec.body});
+            if let Some(connections) = &circuit {
+                data["circuit"] = serde_json::to_value(connections)?;
+            }
+            ("draw", "draw-label", data)
         };
         let mut positions = Vec::new();
         for (index, (text, x, y)) in artwork.labels.iter().enumerate() {
@@ -262,7 +265,54 @@ pub(super) fn diagram(
         svg,
         height: graphic.height * scale,
         ink,
+        circuit,
     })
+}
+
+fn circuit_table(out: &mut String, circuit: &notum_draw::Connectivity, b: &Block) -> Result<()> {
+    if circuit.components.is_empty() {
+        return Ok(());
+    }
+    out.push_str("<details><summary>Circuit connections</summary><table><thead><tr><th>Component</th><th>Label</th><th>Terminal and net</th></tr></thead><tbody>");
+    for (i, part) in circuit.components.iter().enumerate() {
+        write!(out, "<tr><th scope=\"row\">{}", esc(&part.kind))?;
+        if let Some(name) = &part.name {
+            write!(out, " {}", esc(name))?;
+        } else {
+            write!(out, " #{}", i + 1)?;
+        }
+        out.push_str("</th><td>");
+        if let Some(label) = &part.label {
+            if let Some(expr) = label.strip_prefix('$').and_then(|s| s.strip_suffix('$')) {
+                out.push_str(&notum_math_syntax::inline_mathml(
+                    expr,
+                    &format!("920000{:06}{i:04}", b.node.0),
+                )?);
+            } else {
+                out.push_str(&esc(label));
+            }
+        }
+        out.push_str("</td><td>");
+        for (j, (pin, &net)) in part.pins.iter().enumerate() {
+            if j > 0 {
+                out.push_str(", ");
+            }
+            write!(out, "{} → ", esc(pin))?;
+            if let Some(name) = circuit.nets[net].first() {
+                out.push_str(&esc(name));
+            } else {
+                write!(out, "#{}", net + 1)?;
+            }
+        }
+        out.push_str("</td></tr>");
+    }
+    out.push_str("</tbody></table>");
+    // Show aliases once per net, even on a rail with hundreds of pins.
+    for aliases in circuit.nets.iter().filter(|names| names.len() > 1) {
+        write!(out, "<p>{}</p>", esc(&aliases.join(" = ")))?;
+    }
+    out.push_str("</details>");
+    Ok(())
 }
 
 /// Load embedded faces once per article, even for many diagrams.
@@ -330,7 +380,11 @@ impl FigureFonts {
         }
         out.push_str("</defs>");
         out.push_str(&d.svg.replace("href=\"#f", &format!("href=\"#{prefix}f")));
+        out.push_str("</svg>");
         if let Some(spec) = &b.artwork {
+            if let Some(circuit) = &d.circuit {
+                circuit_table(&mut out, circuit, b)?;
+            }
             let label = if spec.axes.is_some() {
                 "Plot expressions"
             } else {
@@ -338,13 +392,13 @@ impl FigureFonts {
             };
             write!(
                 out,
-                "</svg><details><summary>{label}</summary><pre>{}</pre></details>",
+                "<details><summary>{label}</summary><pre>{}</pre></details>",
                 esc(&spec.body)
             )?;
             return Ok(out);
         }
         let graph = graph.ok_or("missing graph")?;
-        out.push_str("</svg><details><summary>Nodes and connections</summary><ul>");
+        out.push_str("<details><summary>Nodes and connections</summary><ul>");
         let accessible = |text: &str, i: usize| -> Result<String> {
             if graph.data.is_none()
                 && let Some(expr) = text.strip_prefix('$').and_then(|s| s.strip_suffix('$'))

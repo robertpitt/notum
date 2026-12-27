@@ -37,6 +37,13 @@ pub struct Symbol {
     pub owner: Option<String>,
 }
 
+impl Symbol {
+    // Electrical terminals become available after the command that creates them.
+    fn available_before(&self, start: usize) -> bool {
+        self.kind != SymbolKind::Point || self.owner.is_none() || self.span.range.end <= start
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Analysis {
     pub files: SourceMap,
@@ -83,10 +90,16 @@ impl Analysis {
     }
 
     pub fn visible(&self, file: FileId, offset: usize) -> impl Iterator<Item = &Symbol> {
+        let start = self
+            .trees
+            .get(file.0)
+            .and_then(|tree| tree.command_at(offset))
+            .filter(|c| c.arguments.as_ref().is_some_and(|args| offset <= args.end))
+            .map_or(offset, |c| c.span.start);
         self.symbols.iter().filter(move |s| {
             s.scope.as_ref().is_none_or(|scope| {
                 scope.file == file && scope.range.start <= offset && offset <= scope.range.end
-            })
+            }) && s.available_before(start)
         })
     }
 }

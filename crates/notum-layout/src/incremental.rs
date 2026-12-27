@@ -61,7 +61,8 @@ impl Key {
         // already in line.svg. Link labels and destinations are keyed above.
         // Outline page numbers are resolved before this check. Their leaders
         // are in line.svg and their linked digits in the fragment text.
-        // Drawing paths, meshes, label transforms, ink and alt text are in line.svg.
+        // Drawing paths, meshes, circuit connections, label transforms, ink and
+        // alt text are in line.svg, including nets with identical visible geometry.
         // Bleed drawings include the panorama crop in the row transform.
         // A foldout also changes page.width above, even with identical artwork.
         // Retain it even when a height cap leaves the fragment bounds unchanged.

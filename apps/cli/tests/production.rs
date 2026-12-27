@@ -484,3 +484,52 @@ fn research_typography_and_drawing_match_both_pdf_adapters() {
         assert!(html.contains(needle), "{needle}");
     }
 }
+
+#[test]
+fn electrical_diagrams_keep_pins_math_and_connections_across_exports() {
+    let source = r#"@style(signal) { color: teal, stroke: 1pt }
+@draw(id: filter, caption: "Filter and buffer", alt: "A buffered RC filter") {
+    @resistor((10,30), (90,30), name: R1, label: $R_1$, style: signal)
+    @capacitor(R1.b, (90,100), label: "C & <test>", position: left, gap: 32)
+    @ground((90,100))
+    @junction(R1.b)
+    @opamp(U1, (180,40))
+    @wire(R1.b, U1.plus)
+    @wire(U1.minus, (135,50), (135,90), (230,90), (230,40))
+    @wire(U1.out, (280,40))
+    @junction((230,40))
+    @net((280,40), OUT)
+    @net(U1.out, VOUT)
+}
+See @ref(filter)."#;
+    let pages = compare(source);
+    let page = roxmltree::Document::parse(&pages[0]).unwrap();
+    let data = page
+        .descendants()
+        .find(|n| n.attribute("data-role") == Some("draw-data"))
+        .unwrap();
+    let metadata: serde_json::Value = serde_json::from_str(data.text().unwrap()).unwrap();
+    let circuit = &metadata["circuit"];
+    let parts = &circuit["components"];
+    let amp = &parts[3]["pins"];
+    assert_eq!(parts[0]["name"], "R1");
+    assert_eq!(parts[0]["pins"]["b"], amp["plus"]);
+    assert_eq!(parts[1]["pins"]["a"], amp["plus"]);
+    assert_ne!(amp["plus"], amp["minus"]);
+    assert_eq!(amp["minus"], amp["out"]);
+    assert!(page.descendants().any(|node| node.has_tag_name("math")));
+    let html = notum_html::export(&parse_spanned(source).unwrap(), Path::new(".")).unwrap();
+    for content in [
+        "Circuit connections",
+        "C &amp; &lt;test&gt;",
+        "minus → OUT",
+        "out → OUT",
+        "OUT = VOUT",
+        "gnd → GND",
+    ] {
+        assert!(html.contains(content), "{content}");
+    }
+    let report = Document::for_print(parse_spanned(source).unwrap(), Path::new(".")).unwrap();
+    let png = notum_svg::Raster::new(&report).unwrap().preview(1).unwrap();
+    assert!(png == Document { pages }.preview(1).unwrap());
+}

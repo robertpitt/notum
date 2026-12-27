@@ -1,11 +1,11 @@
 // Notum Documentation
 //
-// Every page is laid out around its subject, so each one is an example of itself.
+// Each page demonstrates a feature of Notum in its own layout.
 // Fences marked notum hold complete documents. Fences marked invalid must be rejected.
-// Exact rules belong in language.notum. This folio explains and shows.
+// See language.notum for the exact rules. This guide teaches by example.
 //
-// Notum is Latin for known. Each feature sits beside something people worked to know,
-// from Euclid to Apollo. The artwork is computed here from the published formula or data.
+// Notum is Latin for known. Each chapter pairs a feature with a scientific discovery.
+// The drawings use a mix of published data, mathematical models and illustrations.
 @theme(default) {
     title { size: 38pt, leading: 66pt, face: bold, color: "#141B22", space_after: 0pt, text_align: center }
     abstract { size: 13pt, leading: 18pt, color: "#27323C", space_after: 22pt, text_align: center }
@@ -129,7 +129,7 @@
 @let family = [[6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,8], [1,2,0,0,0,0,0,0,0,0,0,0,6,6,6,6,7,8], [1,2,0,0,0,0,0,0,0,0,0,0,5,6,6,6,7,8], [1,2,4,4,4,4,4,4,4,4,4,4,5,6,6,6,7,8], [1,2,4,4,4,4,4,4,4,4,4,4,5,5,6,6,7,8], [1,2,0,4,4,4,4,4,4,4,4,4,5,5,5,5,7,8], [1,2,0,4,4,4,4,4,4,4,4,4,5,5,5,5,7,8], [0,0,0,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3], [0,0,0,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3]]
 @let tints = ["#FFFFFF", "#FF9A73", "#FFC48A", "#B9C8FF", "#E9EDFC", "#BFE3D6", "#FFF1CC", "#FFD27A", "#D9C8F2"]
 @title { Notum Documentation }
-@abstract { Notum is Latin for *known*. Each page shows one feature beside something people worked to know. }
+@abstract { Notum is Latin for *known*. Learn to make documents through stories of scientific discovery. }
 
 // Cover. Sunlight from 380 to 770 nanometres, with its dark lines and the letters they carry today.
 @define arch(x: number, y: number) {
@@ -168,35 +168,35 @@
 }
 
 @pagebreak(margin_x: 16mm, margin_y: 18mm, widths: [44%, 56%], gap: 0mm)
-@draw(bleed: page, detail: high, alt: "Nine hundred dots spiral out from a centre like the seeds of a sunflower. Curved arms appear in both directions.") {
+@draw(bleed: page, detail: high, alt: "A spiral of 899 coloured dots resembles the seeds of a sunflower. Curved arms appear in both directions.") {
     @canvas(width: 842, height: 595)
     @rect((0,0), (842,595), fill: "#FFD27A", color: none)
     @for i in 1..900 {
         @let a = i*2.39996
         @circle((${r(580+9.6*sqrt(i)*cos(a))}, ${r(298+9.6*sqrt(i)*sin(a))}), ${r(1+sqrt(i)/6)}, fill: "${["#141B22","#C8401A","#2348E0"][floor((i % 21)/7)]}", color: none)
     }
-    @foot(2, "#141B22", "#141B22", "1979", 54.4, "Helmut Vogel finds the rule: turn 137.5 degrees for every seed.", 197.1)
+    @foot(2, "#141B22", "#141B22", "1979", 54.4, "Helmut Vogel models a sunflower by turning 137.5 degrees between seeds.", 219.1)
 }
 @row(gap: 0mm) {
     @box(width: 78%) {
         @paragraph(size: 38pt, leading: 43pt, face: bold, color: "#141B22", space_after: 14pt) { Nine lines grew this flower. }
-        @paragraph(style: intro, color: "#141B22", space_after: 30pt) { Notum turns plain text into finished pages. The text is all here. }
+        @paragraph(style: intro, color: "#141B22", space_after: 30pt) { Notum turns plain text into finished pages. These nine lines draw the spiral. }
     }
     @box { @drop(0) }
 }
 ~~~notum
+@page(A4, orientation: landscape)
 @draw(bleed: page, detail: high, alt: "A sunflower") {
   @canvas(width: 842, height: 595)
-  @rect((0,0), (842,595), fill: "#FFD27A", color: none)
   @for i in 1..900 {
     @let a = i*2.39996
-    @circle((${580+9.6*sqrt(i)*cos(a)}, ${298+9.6*sqrt(i)*sin(a)}),
+    @circle((${421+9.6*sqrt(i)*cos(a)}, ${298+9.6*sqrt(i)*sin(a)}),
             ${1+sqrt(i)/6}, fill: ink, color: none)
   }
 }
 ~~~
 @row(gap: 0mm) {
-    @box(width: 74%) { @paragraph(style: small, space_after: 0pt) { One dot, drawn 899 times. The colours, the headline and this frame were added on top. } }
+    @box(width: 74%) { @paragraph(style: small, space_after: 0pt) { The loop draws 899 dots in one colour. This page adds colour and moves the spiral to the right. } }
     @box { @drop(0) }
 }
 
@@ -221,7 +221,7 @@
         @circle((${r(421+300*cos(u))},${r(226+125.25*sin(u))}), 15, fill: white, color: "#141B22", stroke: 1.4)
         @label((${r(421+300*cos(u))},${r(226+125.25*sin(u))}), "${s+1}", size: 13pt)
     }
-    @foot(3, "#27323C", "#27323C", "1609", 54.4, "Johannes Kepler: a planet sweeps equal areas in equal times. These seven match.", 232.3)
+    @foot(3, "#27323C", "#27323C", "1609", 54.4, "Johannes Kepler shows that the line from the Sun to a planet sweeps out equal areas in equal times.", 269.5)
 }
 @paragraph(size: 28pt, leading: 34pt, face: bold, color: "#141B22", space_after: 0pt) { Seven chapters, seven sciences }
 @drop(144)
@@ -230,12 +230,12 @@
     @outline(sections, pages: on, depth: 1)
 }
 
-// One miniature for each page that follows. The grid below lays the links under them.
+// A visual guide to the sections. The grid below places links under the pictures.
 @let steps = ["00", "11", "22", "33", "44", "55", "66", "77", "88", "99", "AA", "BB", "CC", "DD", "EE", "FF"]
 @fn beam(x: number, y: number, a: number, b: number) = steps[round(15*clamp(2-sqrt((x-a)^2+(y-b)^2)/17))]
 @fn glow(x: number, y: number) = "#" + beam(x,y,51,42) + beam(x,y,83,42) + beam(x,y,67,16)
 @pagebreak(margin_y: 11mm)
-@draw(bleed: page, detail: high, alt: "Twenty-five small pictures in five rows, one for each section of the folio.") {
+@draw(bleed: page, detail: high, alt: "Five rows of pictures with links underneath. The last picture in row four shows a cell and a circuit.") {
     @canvas(width: 841.9, height: 595.3)
     @rect((0,0), (842,596), fill: white, color: none)
     // A first document
@@ -254,7 +254,7 @@
     @rect((199.6,126), (333.8,190), fill: "#2348E0", color: none)
     @rect((209.6,145), (277.6,171), fill: "#FF7A4D", color: none)
     @rect((281.6,145), (323.6,171), fill: "#FFFFFF", color: none)
-    @label((243.6,158), "@grid", size: 19pt, color: "#FFFFFF")
+    @label((243.6,158), "@columns", size: 12pt, color: "#FFFFFF")
     @label((302.6,158), "(2)", size: 19pt, color: "#2348E0")
     // Build and check
     @rect((353.8,126), (488,190), fill: "#101A44", color: none)
@@ -423,11 +423,18 @@
     @line((662.2,406), (796.4,406), color: "#BFDFCF", stroke: 0.5)
     @line((662.2,422), (796.4,422), color: "#BFDFCF", stroke: 0.5)
     @line((662.2,438), (796.4,438), color: "#BFDFCF", stroke: 0.5)
-    @ellipse((729.2,422), 40, 27, fill: "#FFE3D6", color: "#FF7A4D", stroke: 2.4)
-    @circle((724.2,421), 12, fill: "#B9C8FF", color: "#2348E0", stroke: 1.2)
-    @circle((727.2,419), 4, fill: "#2348E0", color: none)
-    @ellipse((752.2,412), 8, 4, rotate: 24, fill: "#FF7A4D", color: "#C8401A", stroke: 0.8)
-    @ellipse((746.2,436), 8, 4, rotate: -20, fill: "#FF7A4D", color: "#C8401A", stroke: 0.8)
+    @ellipse((695,422), 26, 22, fill: "#FFE3D6", color: "#FF7A4D", stroke: 2)
+    @circle((692,421), 10, fill: "#B9C8FF", color: "#2348E0", stroke: 1.2)
+    @circle((695,419), 3, fill: "#2348E0", color: none)
+    @ellipse((707,412), 6, 3, rotate: 24, fill: "#FF7A4D", color: "#C8401A", stroke: 0.8)
+    @rect((729.4,390), (796.4,454), fill: "#0C2832", color: none)
+    @with(color: "#8FE3C8", stroke: 1.2) {
+        @resistor((736,404), (773,404))
+        @junction((773,404))
+        @wire((773,404), (790,404))
+        @capacitor((773,404), (773,433))
+        @ground((773,433))
+    }
     // Plots
     @rect((45.4,478), (179.6,542), fill: "#FFD27A", color: none)
     @line((53.4,510), (171.4,510), color: "#141B22", stroke: 0.6)
@@ -471,10 +478,10 @@
     @line((731.2,526), (746.2,526), color: "#9AA7B2", stroke: 1.1)
     @line((712.2,531), (746.2,531), color: "#9AA7B2", stroke: 1.1)
     @line((712.2,535), (734.2,535), color: "#9AA7B2", stroke: 1.1)
-    @foot(4, "#27323C", "#27323C", "1895", 54.4, "Wilhelm Röntgen takes a picture that shows what is inside.", 190.0)
+    @foot(4, "#27323C", "#27323C", "1895", 54.4, "Wilhelm Röntgen uses X-rays to photograph the bones in a hand.", 203.0)
 }
 @paragraph(size: 28pt, leading: 34pt, face: bold, color: "#141B22", space_after: 4pt) { Find it by sight }
-@paragraph(style: intro, space_after: 0pt) { Pick the picture closest to what you want to make. The framed code on each page shows you how. }
+@paragraph(style: intro, space_after: 0pt) { Find a picture like the one you want to make. Follow the link beneath it to see how it works. }
 @grid(columns: 5, gap: 7.055mm) {
     @cell { @drop(100)
         @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [A first document](#first) } }
@@ -515,7 +522,7 @@
     @cell { @drop(69)
         @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Networks](#networks) } }
     @cell { @drop(69)
-        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Drawings](#drawings) } }
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Drawings](#drawings)   /   [Circuits](#electrical) } }
     @cell { @drop(69)
         @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Plots](#plots) } }
     @cell { @drop(69)
@@ -550,14 +557,14 @@
 }
 @paragraph(style: tag, space_after: 0pt) { OPTICS   1666 }
 @chapter(id: foundations) { Foundations }
-@paragraph(space_after: 10pt) { One plain file goes in. Take it apart, then send it out in every format. }
+@paragraph(space_after: 10pt) { Start with a plain text file. Learn how commands work, then build your first document. }
 [A first document](#first)
 
 [Commands](#commands)
 
 [Build and check](#build)
 
-// One ball, photographed once a second. Each drop is the square of the time.
+// A falling ball at one-second intervals. Distance is proportional to time squared.
 @pagebreak(columns: 1)
 @draw(bleed: page, alt: "A source file on the left turns into a finished sheet on the right. Between them a ball falls, and the gaps between its five positions grow.") {
     @canvas(width: 842, height: 595)
@@ -573,7 +580,7 @@
         @label((431,${24+t*t*33}), "${t} s", size: 9pt)
     }
     @path("M 344 236 C 378 214 424 214 458 236", color: "#2348E0", stroke: 2, arrows: end)
-    @foot(6, "#27323C", "#27323C", "1638", 54.4, "Galileo Galilei: the distance grows as the square of the time.", 191.0)
+    @foot(6, "#27323C", "#27323C", "1638", 54.4, "Galileo Galilei shows that a falling ball travels four times as far in twice the time.", 231.0)
 }
 @data(id: fall) {
     Seconds | Metres
@@ -586,7 +593,7 @@
 @section(id: first) { A first document }
 @row(gap: 8mm) {
     @box(width: 41%) {
-        @paragraph(style: intro, space_after: 52pt) { It starts as a plain text file. }
+        @paragraph(style: intro, space_after: 52pt) { Save the text below as `falling.notum`. }
 ~~~notum
 @title { Falling bodies }
 
@@ -607,6 +614,7 @@ After four seconds it has fallen 78.4 m.
 }
 @chart(data: fall, type: area, caption: "Distance fallen")
 ~~~
+        @paragraph(style: small) { [Build this file](#build) on its own and the chart is Figure 1. The example on this page uses the guide’s figure numbers. }
     }
     @box(width: 16%) {
         @drop(114)
@@ -646,30 +654,30 @@ After four seconds it has fallen 78.4 m.
     @foot(7, "#27323C", "#27323C", "1687", 54.4, "Isaac Newton writes one law for the apple and the Moon.", 186.5)
 }
 @section(id: commands, color: white) { Commands }
-@paragraph(style: paleintro, space_after: 144pt) { Prose needs no markup. Everything else is a command, and every command has the same four parts. }
+@paragraph(style: paleintro, space_after: 144pt) { Write ordinary text as it is. Commands start with an at sign. This example shows all four parts a command can have. }
 @drop(6)
 @row(gap: 7mm) {
     @box { @with(color: white) {
         @paragraph(style: name, color: white) { Name }
-        Starts with an at sign. It says what to make. }
+        The command name tells Notum what to do. }
     }
     @box { @with(color: white) {
-        @paragraph(style: name, color: white) { Position }
-        The first value needs no name. Here it is the number of columns. }
+        @paragraph(style: name, color: white) { Positional value }
+        Here the first value sets the number of columns to 2. }
     }
     @box { @with(color: white) {
         @paragraph(style: name, color: white) { Option }
-        Named values follow in any order. The unit is part of the value. }
+        Give an option by name. Here, the gap between columns is 6 mm. }
     }
     @box { @with(color: white) {
         @paragraph(style: name, color: white, space_after: 1pt) { Body }
-        @paragraph(space_after: 40pt) { Braces hold the content. Commands can go inside. } }
+        @paragraph(space_after: 40pt) { Braces enclose the text or commands that go in the columns. } }
     }
 }
 @drop(6)
 @row(gap: 10mm) {
     @box(width: 54%) {
-        @paragraph(style: name, space_after: 5pt) { Shortcuts for the common ones }
+        @paragraph(style: name, space_after: 5pt) { Shortcuts for common commands }
         @table(widths: [31%, auto]) {
             Type | Instead of
             # Gravity | @section { Gravity }
@@ -683,7 +691,7 @@ After four seconds it has fallen 78.4 m.
         @table(widths: [24%, auto, 46%]) {
             Kind | Write | Used for
             Length | 6mm   10pt | Margins, gaps and type
-            Share | 40%   2fr | Boxes and tracks
+            Share | 40%   2fr | Box and column widths
             Text | "Metres" | Captions and labels
             List | [1fr, 2fr] | Several values in order
         }
@@ -727,18 +735,19 @@ After four seconds it has fallen 78.4 m.
     @foot(8, "#27323C", "#27323C", "1815", 491.0, "William Smith maps the rock beneath England, layer by layer.", 632.4)
 }
 @section(id: build, color: white) { Build and check }
-@paragraph(color: white) { Nothing leaves your machine. }
+@paragraph(color: white, space_after: 0pt) { Open a terminal in the folder containing `notum` and `falling.notum`. }
+@paragraph(color: white) { Run the build command. The files go into `build/falling/`. }
 @columnbreak
 @paragraph(style: name, space_after: 5pt) { What happens in a build }
 @table(widths: [21%, auto]) {
     Step | What Notum does
     1  Read | Finds commands, text and data in your file
-    2  Check | Tests every value and link, and names the line that fails
-    3  Arrange | Breaks lines and pages, and places each box
-    4  Draw | Writes the same page to every format
+    2  Check | Reports errors in values and references
+    3  Arrange | Fits text and figures onto fixed pages
+    4  Export | Writes the formats you chose
 }
 @drop(16)
-@paragraph(style: name, space_after: 5pt) { What comes out }
+@paragraph(style: name, space_after: 5pt) { Build all four formats }
 ~~~sh
 ./notum build falling.notum --format pdf,html,svg,png
 ~~~
@@ -754,13 +763,13 @@ After four seconds it has fallen 78.4 m.
     Command | Use it to
     ./notum check falling.notum | Compile without writing files
     ./notum lint falling.notum | Get suggestions
-    ./notum preview falling.notum --page 2 | See one page
-    ./notum editor falling.notum | Edit beside a live page
+    ./notum preview falling.notum --page 1 | Save page 1 as a PNG
+    ./notum editor falling.notum | Edit with a live preview
 }
 
 // Chapter 2. A double helix. Depth sets the colour, so the near strand is the brighter one.
 @pagebreak(widths: [32%, 68%], gap: 8mm)
-@draw(bleed: page, detail: high, alt: "A double helix climbs the page. Rungs in four colours join its two strands, and each rung carries a pair of letters: A with T or C with G.") {
+@draw(bleed: page, detail: high, alt: "A double helix climbs the page. Coloured rungs join the strands. A pairs with T and C with G.") {
     @canvas(width: 842, height: 595)
     @rect((0,0), (842,595), fill: "#063B3A", color: none)
     @for i in 0..12 { @circle((585,298), ${460-i*36}, fill: "${hex(mix([6,59,58], [18,110,100], i/12))}", color: none) }
@@ -789,18 +798,18 @@ After four seconds it has fallen 78.4 m.
         @if cos(a) < 0.1 { @circle((${r(585-150*sin(a))},${r(y)}), 13, fill: "${hex(mix([20,110,98], [160,240,214], clamp(0-cos(a))))}", color: none) }
     }
     @card(27, 33, 270, 262)
-    @foot(9, "#FFFFFF", "#FFFFFF", "1952", 54.4, "Rosalind Franklin and Raymond Gosling photograph the shape of DNA.", 216.9)
+    @foot(9, "#FFFFFF", "#FFFFFF", "1952", 54.4, "Rosalind Franklin and Raymond Gosling record an X-ray pattern of DNA.", 216.9)
 }
 @paragraph(style: tag, space_after: 0pt) { GENETICS   1953 }
 @chapter(id: writing) { Writing }
-@paragraph(space_after: 10pt) { Life is written with four letters. You get the whole alphabet, and headings, links and notes besides. }
+@paragraph(space_after: 10pt) { DNA uses just four letters. In Notum you can write in several scripts and add headings, links and notes. }
 [Words](#text)
 
 [Headings and lists](#structure)
 
 [Links and notes](#links)
 
-// Three alphabets under one sky. The dots are scattered by a formula.
+// Three scripts under one sky. The dots are scattered by a formula.
 @pagebreak(columns: 1)
 @draw(bleed: page, alt: "The word Star at enormous size on a night sky, followed by the words for star in Chinese and Arabic. One line runs under all three.") {
     @canvas(width: 210.5, height: 148.75)
@@ -813,11 +822,11 @@ After four seconds it has fallen 78.4 m.
     @line((0,82.4), (210.5,82.4), color: white, stroke: 0.2)
 }
 @section(id: text, color: white) { Words }
-@paragraph(style: paleintro, space_after: 144pt) { One baseline carries every script. Type the words and Notum shapes them. }
+@paragraph(style: paleintro, space_after: 144pt) { Here’s the word *star* in English, Chinese and Arabic. Type each language in its own script. }
 @drop(124)
 @row(gap: 9mm) {
     @box {
-        @paragraph(style: name, space_after: 5pt) { Lean on a word }
+        @paragraph(style: name, space_after: 5pt) { Emphasise a word }
 ~~~notum
 Cool stars are *red*.
 Hot stars are **blue**.
@@ -829,19 +838,19 @@ Hot stars are **blue**.
         }
     }
     @box {
-        @paragraph(style: name, space_after: 5pt) { Print a sign as typed }
+        @paragraph(style: name, space_after: 5pt) { Show literal characters }
 ~~~notum
-Break with `@pagebreak`.
-A \*star\* costs $5 to $10.
+Start a new page with `@pagebreak`.
+A \*star\* sticker costs $5 to $10.
 ~~~
         @drop(2)
         @with(style: made) {
-            Break with `@pagebreak`.
-            A \*star\* costs $5 to $10.
+            Start a new page with `@pagebreak`.
+            A \*star\* sticker costs $5 to $10.
         }
     }
     @box {
-        @paragraph(style: name, space_after: 5pt) { Change language }
+        @paragraph(style: name, space_after: 5pt) { Set the paragraph language }
 ~~~notum
 @paragraph(lang: ar) { النجوم بعيدة جدًا. }
 @paragraph(lang: zh-Hans) { 星星离我们很远。 }
@@ -873,7 +882,7 @@ A \*star\* costs $5 to $10.
     @foot(11, "#27323C", "#27323C", "1735", 54.4, "Carl Linnaeus files nature under headings.", 157.2)
 }
 @section(id: structure) { Headings and lists }
-@paragraph(style: intro, space_after: 58pt) { One line in, one line out. }
+@paragraph(style: intro, space_after: 58pt) { Follow each line of code to its result. }
 ~~~notum
 # Animals {#animals}
 Linnaeus sorted them into six classes.
@@ -887,12 +896,12 @@ Linnaeus sorted them into six classes.
 He sorted these by their flowers.
 ~~~
 @drop(30)
-@paragraph(style: name) { Hashes set the level }
-@paragraph(space_after: 8pt) { Headings number themselves. A name in braces gives links a fixed target. }
-@paragraph(style: name) { Indents set the depth }
-@paragraph(space_after: 8pt) { Bullets and steps can nest and mix. }
-@paragraph(style: name) { One command collects them }
-**`@outline(sections, pages: on)`** built page 3.
+@paragraph(style: name) { One hash starts a section }
+@paragraph(space_after: 8pt) { Two start a subsection. **`{#animals}`** gives the heading an ID for links. }
+@paragraph(style: name) { Indent a list to nest it }
+@paragraph(space_after: 8pt) { Mix bullets and numbered steps. }
+@paragraph(style: name) { Make a contents list }
+Use **`@outline(sections, pages: on)`**.
 @columnbreak
 @paragraph(size: 46pt, leading: 54pt, face: bold, color: "#141B22", space_after: 4pt) { 1   Animals }
 @paragraph(size: 17pt, leading: 24pt, space_after: 22pt) { Linnaeus sorted them into six classes. }
@@ -908,33 +917,33 @@ He sorted these by their flowers.
 
 
 @pagebreak(columns: 1)
-@draw(bleed: page, alt: "Coloured strokes mark three links in a large paragraph and join them to the places they lead.") {
+@draw(bleed: page, alt: "The paragraph highlights a link to the equation below, a citation and a footnote.") {
     @canvas(width: 842, height: 595)
     @rect((0,0), (842,595), fill: "#FFF4EC", color: none)
-    @for m in [[149,151,303,178,"#FFD27A"], [105,191,145,218,"#B9C8FF"], [624,186,640,208,"#FFB59A"]] {
+    @for m in [[145,151,299,178,"#FFD27A"], [151,191,191,218,"#B9C8FF"], [594,186,610,208,"#FFB59A"]] {
         @rect((${m[0]},${m[1]}), (${m[2]},${m[3]}), fill: "${m[4]}", color: none)
     }
-    @path("M 226 178 C 226 206 244 214 244 242", color: "#D99A1E", stroke: 1.4, arrows: end)
-    @path("M 125 218 C 125 232 150 232 190 232 L 842 232", color: "#2348E0", stroke: 1.4)
-    @path("M 640 197 C 860 236 860 520 212 538", color: "#FF7A4D", stroke: 1.4, arrows: end)
+    @path("M 235 178 C 235 218 244 222 244 242", color: "#D99A1E", stroke: 1.4, arrows: end)
+    @path("M 171 218 C 171 232 190 232 212 232 L 842 232", color: "#2348E0", stroke: 1.4)
+    @path("M 610 197 C 860 236 860 520 279 538", color: "#FF7A4D", stroke: 1.4, arrows: end)
     @foot(12, "#27323C", "#27323C", "1675", 54.4, "Isaac Newton thanks the people whose work came first.", 183.4)
 }
 @section(id: links) { Links and notes }
-@paragraph(style: intro, space_after: 26pt) { Point at a name, never at a page number. Notum fills in the rest. }
+@paragraph(style: intro, space_after: 26pt) { Give a formula an ID and link to it by name. Notum keeps the equation number up to date. }
 @paragraph(size: 25pt, leading: 40pt, color: "#141B22", space_after: 26pt) {
-    One line, [#law], holds the Moon in place. The proof fills a book [@newton]. Its author stood on the shoulders of giants.
+    One law, [#law], explains the Moon’s orbit. Newton set it out in a book [@newton]. He stood on the shoulders of giants.
 }
-@footnote { From a letter to Robert Hooke, 1675. }
+@footnote { Newton used this image in a letter to Robert Hooke in 1675. }
 @row(gap: 14mm) {
     @box(width: 44%) {
         @equation(id: law, size: 17pt) { F = G \, \frac{m_1 m_2}{r^2} }
         @drop(6)
-        @paragraph(style: name) { Three kinds of pointer }
+        @paragraph(style: name) { References, citations and notes }
         @table(widths: [33%, auto]) {
             Type | It becomes
-            [#law] | The name and number of a heading, figure or formula
-            [@newton] | A numbered link to the reference list
-            @footnote { ... } | A raised number and a note at the foot
+            [#law] | A numbered link to the equation with the ID law
+            [@newton] | A link to the bibliography entry named newton
+            @footnote { ... } | A raised number and a note at the foot of the page
         }
     }
     @box {
@@ -945,9 +954,9 @@ He sorted these by their flowers.
 }
 @equation(id: law) { F = G \, \frac{m_1 m_2}{r^2} }
 
-One line, [#law], holds the Moon in place. The proof fills a book
-[@newton]. Its author stood on the shoulders of giants.
-@footnote { From a letter to Robert Hooke, 1675. }
+One law, [#law], explains the Moon’s orbit. Newton set it out in
+a book [@newton]. He stood on the shoulders of giants.
+@footnote { Newton used this image in a letter to Robert Hooke in 1675. }
 
 @bibliography
 ~~~
@@ -982,7 +991,7 @@ One line, [#law], holds the Moon in place. The proof fills a book
 }
 @paragraph(style: tag, space_after: 0pt) { CRYSTALS   1611 }
 @chapter(id: pages) { Pages and style }
-@paragraph(space_after: 10pt) { Order makes a page as it makes a crystal. Choose the sheet, divide it [@grid] and give it a voice. }
+@paragraph(space_after: 10pt) { Choose a paper size, lay out your text on a grid [@grid] and set the type and colours. }
 [Margins](#paper)
 
 [Sheets](#sheets)
@@ -1017,8 +1026,8 @@ One line, [#law], holds the Moon in place. The proof fills a book
     @label((586,570), "18 mm", size: 9pt, color: "#FFD27A")
     @rect((388,482), (454,502), fill: "#14236F", color: none)
     @label((421,492), "265 mm", size: 13pt, color: "#FFD27A")
-    @rect((744,330), (784,350), fill: "#14236F", color: none)
-    @label((764,340), "174", size: 13pt, color: "#FFD27A")
+    @rect((735,330), (793,350), fill: "#14236F", color: none)
+    @label((764,340), "174 mm", size: 13pt, color: "#FFD27A")
     @label((78,38), "header_left", size: 9pt, color: "#B9C8FF")
     @label((421,38), "header_center", size: 9pt, color: "#B9C8FF")
     @label((760,38), "header_right", size: 9pt, color: "#B9C8FF")
@@ -1034,14 +1043,14 @@ One line, [#law], holds the Moon in place. The proof fills a book
     @foot(14, "#FFFFFF", "#FFFFFF", "1799", 54.4, "France fixes the metre by measuring the Earth.", 164.9)
 }
 @section(id: paper, color: white) { Margins }
-@paragraph(style: paleintro, space_after: 64pt) { This sheet is 297 by 210 mm. The white rule marks its body, and text flows inside. }
+@paragraph(style: paleintro, space_after: 64pt) { This sheet measures 297 by 210 mm. The white frame marks the area available for text. }
 @row(gap: 14mm) {
     @box(width: 44%) { @with(size: 13pt, leading: 20pt, color: white, space_after: 12pt) {
-        **`@page`** opens a document and sets its sheet. One margin covers every side. Two set the axes apart.
+        Set all four margins with **`margin`** in **`@page`**. Use **`margin_x`** for left and right and **`margin_y`** for top and bottom.
 
-        Headers and footers print in the margins. Each has three slots, labelled here where they fall.
+        The header and footer each have three positions. Use **`{page}`** to print the page number.
 
-        Full-page art covers them. This page draws its own.
+        A full-page drawing replaces both, as it does here.
     } }
     @box {
 ~~~notum
@@ -1052,7 +1061,7 @@ One line, [#law], holds the Moon in place. The proof fills a book
       header_right: "{page}",
       footer_center: off)
 
-From the pole to the equator is ten million metres.
+The pole is about ten million metres from the equator.
 ~~~
     }
 }
@@ -1083,7 +1092,7 @@ From the pole to the equator is ten million metres.
     @foot(15, "#141B22", "#141B22", "1786", 54.4, "Georg Lichtenberg describes a sheet that folds into its own shape.", 202.6)
 }
 @section(id: sheets) { Sheets }
-@paragraph(style: intro, space_after: 40pt) { This page is A4. Fold it and you hold A5. Keep folding and the shape never changes. }
+@paragraph(style: intro, space_after: 40pt) { Fold A4 in half to make A5. Each fold halves the area and keeps the same proportions. }
 ~~~notum
 @page(A4)
 Notes from the observatory.
@@ -1091,15 +1100,15 @@ Notes from the observatory.
 @pagebreak(A3, orientation: landscape)
 Map of the northern sky.
 
-@pagebreak(A4)
+@pagebreak(A4, orientation: portrait)
 References.
 ~~~
 @drop(14)
-@paragraph(style: made, space_after: 16pt) { Change sheets part way through and margins carry over. The [finished bulletin](#bulletin) near the end is a portrait sheet. }
+@paragraph(style: made, space_after: 16pt) { **`@pagebreak`** keeps the settings you leave out. Here the margins stay the same as the paper size changes. }
 @table(widths: [34%, auto]) {
     Name | Sheet
-    A0 to A10 | The sizes drawn here
-    B, C, JIS-B | The same ten steps from other starts
+    A0 to A10 | This diagram shows A4 to A10
+    B, C, JIS-B | Also numbered from 0 to 10
     Letter, Legal, Tabloid | North American sizes
     custom | Your own width and height
 }
@@ -1129,12 +1138,12 @@ References.
 @columns(4, gap: 7mm) {
 @with(size: 12pt, leading: 17.5pt) {
     @section(id: columns, size: 19pt, leading: 23pt) { Columns }
-    Text on this page runs down one column and on to the next. Nobody placed it. The editor asked for four columns and a 7 mm gap, then typed.
+    Read down the first column, then move to the top of the next. Notum arranges the text for you. Here the four columns are 7 mm apart.
 
-    Add a paragraph here and the last lines of this column move to the top of the next one. Cut a paragraph and they come home.
+    Add a paragraph here and text spills into the next column. Delete a paragraph and the text flows back.
 
-    @paragraph(style: name, space_after: 3pt, keep_next: on) { Short lines read faster }
-    A line of ten to twelve words is easy on the eye. A landscape sheet is far too wide for that, so newspapers split it.
+    @paragraph(style: name, space_after: 3pt, keep_next: on) { Why use columns? }
+    On a wide page it’s easy to lose your place as you move from one line to the next. Narrow columns keep lines short.
 
     @draw(float: here, alt: "An engraving of a total eclipse. Fine rays spread from a black Moon in front of the Sun.") {
         @canvas(width: 172, height: 124)
@@ -1147,8 +1156,8 @@ References.
         @circle((86,62), 27, fill: "#141B22", color: "#F7F0E2", stroke: 1.6)
         @for s in [[16,20,1.2], [150,16,1.6], [30,104,1], [158,96,1.3], [140,112,0.8], [10,66,0.8]] { @circle((${s[0]},${s[1]}), ${s[2]}, fill: "#F7F0E2", color: none) }
     }
-    @paragraph(style: name, space_after: 3pt, keep_next: on) { The order }
-    The whole paper takes one command.
+    @paragraph(style: name, space_after: 3pt, keep_next: on) { Set the count and gap }
+    Wrap the article in one command.
 
 ~~~notum
 @columns(4, gap: 7mm) {
@@ -1157,22 +1166,22 @@ References.
 ~~~
 
     @drop(5)
-    @paragraph(style: name, space_after: 3pt, keep_next: on) { Break on purpose }
+    @paragraph(style: name, space_after: 3pt, keep_next: on) { Choose where to break }
     A column normally ends when it is full. Use **`@columnbreak`** to end one early, and **`@pagebreak`** to turn the page.
 
-    @paragraph(style: name, space_after: 3pt, keep_next: on) { Ragged ends tidied }
-    Notum levels the last page, so the final columns finish close to the same height. Turn that off with **`balance: off`**.
+    @paragraph(style: name, space_after: 3pt, keep_next: on) { Balance the columns }
+    Notum balances the last page so the columns end at about the same height. To fill each one in turn, use **`balance: off`**.
 
     @paragraph(style: name, space_after: 3pt, keep_next: on) { Unequal shares }
-    Columns need not match. A narrow one suits notes beside a wide one. Give each a share with **`widths: [1fr, 2fr]`**. The page on headings, a few leaves back, was made that way.
+    For unequal widths, use **`@columns(2, widths: [1fr, 2fr])`**. Notum subtracts the gap, then gives the first column one third of the space and the second two thirds.
 
     @paragraph(style: name, space_after: 3pt, keep_next: on) { Side by side }
-    Columns let text flow. A row keeps things still. Put a picture and its note in **`@row`** and they share one band, whatever happens above them.
+    To keep two items side by side, put each in a **`@box`** inside a **`@row`**. Here the first box takes 30% of the available width.
 
 ~~~notum
 @row(gap: 7mm) {
     @box(width: 30%) { 1.75 }
-    @box { Seconds of arc }
+    @box { Arcseconds }
 }
 ~~~
 
@@ -1183,7 +1192,7 @@ References.
 }
 @drop(16)
 @row(gap: 7mm) {
-    @for call in [["1.75″", "What Einstein expected"], ["0.87″", "What Newton’s law allows"], ["6 min 51 s", "Longest darkness on its path"], ["2 teams", "Príncipe and Sobral"]] {
+    @for call in [["1.75″", "Einstein’s prediction"], ["0.87″", "Newtonian prediction"], ["6 min 51 s", "Longest time in totality"], ["2 teams", "Príncipe and Sobral"]] {
         @box {
             @paragraph(size: 30pt, leading: 36pt, face: bold, color: "#141B22", space_after: 0pt) { ${call[0]} }
             @paragraph(size: 12pt, leading: 16pt, space_after: 0pt) { ${call[1]} }
@@ -1194,7 +1203,7 @@ References.
 
 // Mendel's peas. The poster is a grid, and so is the square he is remembered for.
 @pagebreak
-@draw(bleed: page, alt: "A poster divided into six coloured tiles on three equal tracks. A pod of peas runs across the top. In the last tile a square of four peas shows three round and one wrinkled.") {
+@draw(bleed: page, alt: "A poster divided into six coloured tiles in three equal columns. A pod of peas fills part of the middle row. In the last tile a square of four peas shows three round and one wrinkled.") {
     @canvas(width: 841.9, height: 595.3)
     @rect((0,0), (842,596), fill: "#0E3B2E", color: none)
     @for t in [[0,2,124,248,"#2F8F5B"], [2,1,124,248,"#FFD27A"], [0,1,252,366,"#FF7A4D"], [1,2,252,366,"#FFFFFF"], [0,2,370,545,"#E6F3E2"], [2,1,370,545,"#C9E4A8"]] {
@@ -1224,7 +1233,7 @@ References.
     @foot(17, "#FFFFFF", "#FFFFFF", "1866", 54.4, "Gregor Mendel counts his peas and finds the rules of inheritance.", 202.1)
 }
 @section(id: grids, color: white) { Grids }
-@paragraph(style: paleintro, space_after: 18pt) { Draw the layout with words. Name each block, then fill the blocks in any order. }
+@paragraph(style: paleintro, space_after: 18pt) { Fill a grid in order with **`@cell`** or name its regions and fill them in any order. Repeat a name to span cells. }
 @grid(widths: [1fr, 1fr, 1fr], gap: 8mm,
       regions: [[title, title, year], [ratio, story, story], [plan, plan, square]]) {
     @region(title) { @paragraph(size: 46pt, leading: 54pt, face: bold, color: white, space_after: 72pt) { Round or wrinkled } }
@@ -1232,8 +1241,8 @@ References.
         @paragraph(size: 46pt, leading: 54pt, face: bold, color: "#141B22") { 1866 } }
     @region(ratio) { @paragraph(style: name) { Three to one }
         @paragraph(size: 40pt, leading: 48pt, face: bold, color: "#141B22", space_after: 50pt) { 3 : 1 } }
-    @region(story) { @paragraph(style: name) { What he counted }
-        @paragraph(style: made) { Cross round peas with wrinkled and every pea is round. Cross those and a quarter come out wrinkled. He counted 5,474 round and 1,850 wrinkled. } }
+    @region(story) { @paragraph(style: name) { Mendel’s second generation }
+        @paragraph(style: made) { Mendel crossed plants with round and wrinkled peas. The first crop was all round. The next had 5,474 round and 1,850 wrinkled peas. } }
     @region(plan) {
 ~~~notum
 @grid(widths: [1fr, 1fr, 1fr], gap: 8mm,
@@ -1243,7 +1252,7 @@ References.
     @region(title) { Round or wrinkled }
     @region(year) { 1866 }
     @region(ratio) { 3 : 1 }
-    @region(story) { What he counted }
+    @region(story) { Mendel’s second generation }
     @region(plan) { This source }
     @region(square) { The four peas }
 }
@@ -1278,7 +1287,7 @@ References.
 }
 @section(id: colour, color: white) { Colour }
 @row(gap: 8mm) {
-    @box(width: 24%) { @paragraph(style: paleintro) { Three lamps make every colour. A hex code sets how far each one is turned up. } }
+    @box(width: 24%) { @paragraph(style: paleintro) { Read the hex code in pairs. The first sets red, the next green and the last blue. } }
     @box { @drop(144) }
 }
 @drop(144)
@@ -1286,21 +1295,21 @@ References.
 @row(gap: 9mm) {
     @box(width: 25%) {
         @paragraph(style: name) { Name it }
-        Eight names cover most work. Add **light-** for the tint. White and black complete the set.
+        Use any name above, plus **`white`** or **`black`**. Add **`light-`** for a tint, as in **`light-blue`**.
     }
     @box(width: 28%) {
         @paragraph(style: name) { Give its code }
-        Quote any hex colour, as in **`"#2348E0"`**. Keep text at a contrast of 4.5 to 1 or more. Ink passes on every tint. Gold and gray do not.
+        Put six hex digits after the hash and quote the code, as in **`"#2348E0"`**. Aim for a text contrast ratio of at least 4.5 to 1. Try **`ink`** on a light tint.
     }
     @box {
-        @paragraph(style: name, space_after: 5pt) { Work it out }
+        @paragraph(style: name, space_after: 5pt) { Mix two colours }
 ~~~notum
 @let red = [255, 0, 0]
 @let yellow = [255, 255, 0]
 @fn between(k: int) = round((red[k] + yellow[k])/2)
 Orange is ${between(0)}, ${between(1)}, ${between(2)}.
 ~~~
-        @paragraph(style: small) { Every blend in this folio is mixed this way. }
+        @paragraph(style: small) { Averaging the red, green and blue values gives orange (255, 128, 0). }
     }
 }
 
@@ -1322,7 +1331,7 @@ Orange is ${between(0)}, ${between(1)}, ${between(2)}.
     @foot(19, "#27323C", "#27323C", "1705", 54.4, "Edmond Halley predicts a comet’s return. He does not live to see it.", 206.7)
 }
 @section(id: styles, color: white) { Themes }
-@paragraph(style: paleintro, space_after: 60pt) { One notice, three voices. }
+@paragraph(style: paleintro, space_after: 60pt) { One notice, three styles. }
 @row(gap: 16mm) {
     @box {
         @paragraph(size: 13pt, leading: 20pt, color: "#8FA3F0", text_align: center) { Halley’s Comet }
@@ -1351,6 +1360,7 @@ Orange is ${between(0)}, ${between(1)}, ${between(2)}.
 }
 2061
 ~~~
+        @paragraph(style: small, space_after: 0pt) { This version uses blue type for white paper. }
     }
     @box {
 ~~~notum
@@ -1367,14 +1377,14 @@ Orange is ${between(0)}, ${between(1)}, ${between(2)}.
 @style(loud) { size: 20pt, face: bold }
 @paragraph(style: loud) { Halley’s Comet }
 ~~~
-        @paragraph(space_after: 0pt) { **`@theme`** sets each role once. A named **`@style`** overrides it. A setting on the element wins over both. }
+        @paragraph(space_after: 0pt) { **`@theme`** sets defaults for all paragraphs here. A named **`@style`** overrides them. A setting on the paragraph itself takes priority. }
     }
 }
 
 // Chapter 4. Each slice covers one month. Its area, not its height, shows the death rate.
 @let crimea = [["Apr",1.4,0,7], ["May",6.2,0,4.6], ["Jun",4.7,0,2.5], ["Jul",150,0,9.6], ["Aug",328.5,0.4,11.9], ["Sep",312.2,32.1,27.7], ["Oct",197,51.7,50.1], ["Nov",340.6,115.8,42.8], ["Dec",631.5,41.7,48], ["Jan",1022.8,30.7,120], ["Feb",822.8,16.3,140.1], ["Mar",480.3,12.8,68.6]]
 @pagebreak(widths: [32%, 68%], gap: 8mm)
-@draw(bleed: page, detail: high, alt: "Twelve slices turn round a centre, one for each month from April 1854 to March 1855. The outer blue areas, deaths from disease, dwarf the red areas for wounds.") {
+@draw(bleed: page, detail: high, alt: "Monthly death rates in the Crimean War, April 1854 to March 1855. The blue areas for disease dwarf the red ones for wounds. Black shows other causes.") {
     @canvas(width: 842, height: 595)
     @rect((0,0), (842,595), fill: "#F7F0E2", color: none)
     @for i in 1..5 { @circle((484,300), ${r(10*sqrt(250*i))}, color: "#D9CDB4", stroke: 0.6) }
@@ -1393,11 +1403,11 @@ Orange is ${between(0)}, ${between(1)}, ${between(2)}.
         @label((${r(484+q*cos(a+pi/12))},${r(300+q*sin(a+pi/12))}), "${m[0]}", size: 10pt)
     }
     @card(27, 33, 270, 200)
-    @foot(20, "#141B22", "#141B22", "1858", 54.4, "Florence Nightingale draws the deaths, and hospitals change.", 194.8)
+    @foot(20, "#141B22", "#141B22", "1858", 54.4, "Florence Nightingale charts wartime deaths from disease (blue), wounds (red) and other causes (black).", 277.0)
 }
 @paragraph(style: tag, space_after: 0pt) { MEDICINE   1858 }
 @chapter(id: data) { Data }
-@paragraph(space_after: 10pt) { Keep one set of figures. Print it, chart it or draw it. }
+@paragraph(space_after: 10pt) { Use the same data in a table, a chart or a drawing. }
 [Tables](#tables)
 
 [Charts](#charts)
@@ -1406,7 +1416,7 @@ Orange is ${between(0)}, ${between(1)}, ${between(2)}.
 
 // The periodic table is a real table. The tiles behind it are drawn to the same measure.
 @pagebreak(columns: 1)
-@draw(bleed: page, alt: "The periodic table as coloured tiles on a dark page, with one colour for each family. Yellow frames mark scandium, gallium and germanium, the three elements Mendeleev described before anyone had found them.") {
+@draw(bleed: page, alt: "The periodic table as coloured tiles on a dark page, with one colour for each family. Yellow frames mark scandium, gallium and germanium, three elements Mendeleev predicted before their discovery.") {
     @canvas(width: 841.9, height: 595.3)
     @rect((0,0), (842,596), fill: "#101A44", color: none)
     @for p in 0..9 {
@@ -1428,7 +1438,7 @@ Orange is ${between(0)}, ${between(1)}, ${between(2)}.
     @foot(21, "#27323C", "#27323C", "1869", 54.4, "Dmitri Mendeleev leaves gaps for elements that nobody has found.", 206.1)
 }
 @section(id: tables, color: white) { Tables }
-@paragraph(style: paleintro, space_after: 6pt) { Rows and columns can do more than hold numbers. A table like this one foretold the three elements framed in yellow. }
+@paragraph(style: paleintro, space_after: 6pt) { Mendeleev used gaps in his periodic table to predict the properties of the three elements framed in yellow. }
 @table(rules: none, header_color: "#B9C8FF", cell_color: "#141B22", padding: 7.8pt, widths: [41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt], align: [center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center]) {
     1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18
     H | @span(16) { $\,$ } | He
@@ -1445,7 +1455,7 @@ Orange is ${between(0)}, ${between(1)}, ${between(2)}.
 @row(gap: 9mm) {
     @box(width: 40%) {
 ~~~notum
-@table(caption: "Foretold", widths: [40%, auto]) {
+@table(caption: "Elements", widths: [40%, auto]) {
     Element | Found
     @for e in [["Gallium", 1875], ["Scandium", 1879]] {
         ${e[0]} | ${e[1]}
@@ -1455,23 +1465,23 @@ Orange is ${between(0)}, ${between(1)}, ${between(2)}.
 ~~~
     }
     @box(width: 26%) {
-        Bars make a quick table. **`@table`** adds a caption, widths and rules.
+        Use vertical bars between cells. **`@table`** sets widths, borders and captions. **`align`** sets column alignment.
 
-        **`@span(2)`** joins columns, as in the gap above. **`@rows(2)`** joins rows. A loop can write the rows for you.
+        **`@span(2)`** joins two cells across a row. **`@rows(2)`** joins two down a column. Here a [loop](#loops) writes the rows.
     }
     @box {
         @table(widths: [34%, 33%, auto]) {
-            Germanium | Foretold, 1871 | Found, 1886
+            Germanium | Predicted, 1871 | Found, 1886
             Atomic mass | 72 | 72.6
-            Density | 5.5 | 5.3
-            Oxygen per atom | 2 | 2
+            Density (g/cm³) | 5.5 | 5.3
+            O per Ge in oxide | 2 | 2
         }
     }
 }
 
 // Six discoveries, six charts. The figures come from the people named under each one.
 @pagebreak(widths: [27%, 73%], gap: 10mm)
-@draw(bleed: page, alt: "A dark panel holds the source of one chart. Six white tiles hold six charts of famous measurements.") {
+@draw(bleed: page, alt: "A panel shows the code for the area chart. Six examples use lines, areas, bars, steps, stems and dots.") {
     @canvas(width: 841.9, height: 595.3)
     @rect((0,0), (842,596), fill: "#FFE3D6", color: none)
     @rect((0,0), (250,596), fill: "#C8401A", color: none)
@@ -1552,7 +1562,7 @@ Orange is ${between(0)}, ${between(1)}, ${between(2)}.
     2.0 | 1090
 }
 @section(id: charts, color: white) { Charts }
-@paragraph(style: paleintro, space_after: 20pt) { Six questions that changed a science. }
+@paragraph(style: paleintro, space_after: 20pt) { Choose a chart to suit the question. }
 ~~~notum
 @data(id: cholera) {
     Day | Attacks
@@ -1562,56 +1572,60 @@ Orange is ${between(0)}, ${between(1)}, ${between(2)}.
     3 Sep | 54
     4 Sep | 46
     5 Sep | 36
+    6 Sep | 20
+    7 Sep | 28
+    8 Sep | 12
 }
 @chart(data: cholera, type: area,
-  height: 34mm, caption: "Soho")
+  height: 34mm, legend: off,
+  caption: "Daily cholera cases in Soho, 1854")
 ~~~
-@drop(26)
+@drop(4)
 @with(color: white) {
-Name a column to choose it. **`@line("Speed")`** and **`@bar("Speed")`** in one body mix two marks.
+Give **`@data`** an ID and pass it to **`@chart`**. The first column supplies the dates here.
 
-**`@reference(y: 0, label: "Still")`** rules a level across.
+For CSV data, select columns in **`@chart`** with **`@x("Day")`** and **`@area("Attacks")`**. You can also combine **`@line`** and **`@bar`** in one chart.
 
-**stacked** piles parts into a total.
+**`@reference(y: 100, label: "100 cases")`** draws a horizontal line. Use **`type: stacked`** to show how parts add up.
 }
 @columnbreak
 @define ask(question: string, type: string) { @paragraph(style: name, space_after: 2pt) { ${question} }
 @paragraph(style: tag, space_after: 0pt) { type: ${type} } }
 @grid(columns: 2, gap: 8mm) {
-    @cell { @ask("How does it change?", "line")
-        @chart(data: decay, type: line, height: 34mm, legend: off, caption: "Rutherford: percent left after each day", alt: "Two falling curves. Iodine-131 halves every eight days and radon-222 in under four.") { @line("Iodine-131", color: blue) @line("Radon-222", color: orange) }
+    @cell { @ask("Which isotope decays faster?", "line")
+        @chart(data: decay, type: line, height: 34mm, legend: on, caption: "Percentage remaining over 16 days", alt: "The blue curve for iodine-131 halves in eight days, the orange curve for radon-222 in under four.") { @line("Iodine-131", color: blue) @line("Radon-222", color: orange) }
         @drop(0)
     }
-    @cell { @ask("How much is there?", "area")
-        @chart(data: cholera, type: area, height: 34mm, legend: off, caption: "Snow: cholera attacks a day around one pump, 1854", alt: "Attacks leap to 143 on 1 September and fall away over a week.") { @area("Attacks", color: blue) }
+    @cell { @ask("When did cases peak?", "area")
+        @chart(data: cholera, type: area, height: 34mm, legend: off, caption: "Daily cholera cases in Soho, 1854", alt: "Cases rise to 143 on 1 September and fall away over a week.") { @area("Attacks", color: blue) }
         @drop(0)
     }
-    @cell { @ask("Which is larger?", "bar")
-        @chart(data: peas, type: bar, height: 34mm, legend: off, caption: "Mendel: three to one for every trait", alt: "Paired bars for four pea traits. The common form is about three times the rare one each time.") { @bar("Common", color: blue) @bar("Rare", color: orange) }
+    @cell { @ask("How do the two groups compare?", "bar")
+        @chart(data: peas, type: bar, height: 34mm, legend: off, caption: "Mendel’s peas, common in blue, rare in orange", alt: "Paired bars for four pea traits. The common form occurs about three times as often as the rare one.") { @bar("Common", color: blue) @bar("Rare", color: orange) }
         @drop(0)
     }
-    @cell { @ask("When does it switch?", "step")
-        @chart(data: planets, type: step, height: 34mm, legend: off, caption: "Planets known, as we count them now", alt: "Steps rise from six to seven in 1781, eight in 1846 and nine in 1930, then fall to eight in 2006.") { @step("Planets", color: blue) }
+    @cell { @ask("When did the count change?", "step")
+        @chart(data: planets, type: step, height: 34mm, legend: off, caption: "Planets recognised at the time", alt: "Steps rise from six to seven in 1781, eight in 1846 and nine in 1930, then fall to eight in 2006.") { @step("Planets", color: blue) }
         @drop(0)
     }
-    @cell { @ask("Where does each one sit?", "lollipop")
+    @cell { @ask("Where is gravity strongest?", "lollipop")
         @chart(data: weight, type: lollipop, height: 34mm, legend: off, caption: "Gravity on each planet, in m/s²", alt: "Eight stems, one for each planet. Jupiter stands far above the rest.") { @lollipop("Gravity", color: blue) }
         @drop(0)
     }
-    @cell { @ask("Do two things go together?", "scatter")
-        @chart(data: nebulae, type: scatter, height: 34mm, legend: off, caption: "Hubble: distant galaxies recede faster, 1929", alt: "Twenty-four dots climb to the right. Distance runs along the foot and speed up the side.") { @x("Distance", scale: linear) @scatter("Speed", color: orange) }
+    @cell { @ask("Does speed increase with distance?", "scatter")
+        @chart(data: nebulae, type: scatter, height: 34mm, legend: off, caption: "Hubble’s distances (Mpc) and speeds (km/s), 1929", alt: "Twenty-four points plot speed against distance. More distant galaxies tend to recede faster.") { @x("Distance", scale: linear) @scatter("Speed", color: orange) }
         @drop(0)
     }
 }
 
-// Forty-two pulses from a dead star. The shapes are computed, not measured.
+// Forty-two simulated pulses from a pulsar.
 @fn wild(d: number, k: number) = abs(sin(d*12.9898+k*78.233)*43.7585) % 1
 @fn bump(x: number, c: number, w: number) = 2.718^(0-((x-c)/w)*((x-c)/w))
 // Each pulse has three humps with heights a, b, c and centres p, q, s.
 @fn dot(y: number, x: number, a: number, p: number, b: number, q: number, c: number, s: number) = " L " + str(x) + " " + str(r(y-a*bump(x,p,15)-b*bump(x,q,17)-c*bump(x,s,20)-sin(x*0.21+y)))
 @fn dots(y: number, x: number, a: number, p: number, b: number, q: number, c: number, s: number) = (dot(y,x,a,p,b,q,c,s) + dot(y,x+5,a,p,b,q,c,s)) + (dot(y,x+10,a,p,b,q,c,s) + dot(y,x+15,a,p,b,q,c,s))
 @pagebreak(widths: [41%, 59%], gap: 8mm)
-@draw(bleed: page, detail: high, alt: "Forty-two white lines stacked on black, one for each pulse of a star. Every line is flat at its ends and jagged in the middle, so the stack looks like a range of mountains.") {
+@draw(bleed: page, detail: high, alt: "Forty-two white lines stacked on black, each representing a simulated pulse from a star. Every line is flat at its ends and jagged in the middle, so the stack looks like a range of mountains.") {
     @canvas(width: 842, height: 595)
     @rect((0,0), (842,595), fill: "#050608", color: none)
     @for d in 0..42 {
@@ -1627,10 +1641,10 @@ Name a column to choose it. **`@line("Speed")`** and **`@bar("Speed")`** in one 
         @let right = dots(y,640,a,p,b,q,c,s) + dots(y,660,a,p,b,q,c,s) + dots(y,680,a,p,b,q,c,s)
         @path("M 380 ${r(y)}${left}${mid}${right} L 800 ${r(y)}", fill: "#050608", color: white, stroke: 1.1)
     }
-    @foot(23, "#FFFFFF", "#FFFFFF", "1967", 54.4, "Jocelyn Bell Burnell notices a star that ticks every 1.34 seconds.", 196.8)
+    @foot(23, "#FFFFFF", "#FFFFFF", "1967", 54.4, "Jocelyn Bell Burnell detects a radio pulse every 1.34 seconds.", 199.6)
 }
 @section(id: own-chart, color: white) { Your own chart }
-@paragraph(style: paleintro, space_after: 56pt) { Some data wants a picture of its own. Each line here is one pulse, drawn over the last. The shapes are invented in the style of the first pulsar ever found. }
+@paragraph(style: paleintro, space_after: 56pt) { Use **`@draw`** for a custom chart. The large drawing shows 42 simulated pulses from a pulsar. In this smaller example, **`@for`** draws six pulses and **`@polyline`** joins the points of each one. }
 ~~~notum
 @draw(color: white, fill: "#050608", alt: "Six pulses") {
   @canvas(width: 120, height: 90)
@@ -1656,7 +1670,7 @@ Name a column to choose it. **`@line("Speed")`** and **`@bar("Speed")`** in one 
 
 // Chapter 5. Count round a circle of 480 points and join each number to its double.
 @pagebreak(widths: [32%, 68%], gap: 8mm)
-@draw(bleed: page, detail: high, alt: "Hundreds of chords cross a circle. Together they outline a heart shaped curve with colours running round the rim.") {
+@draw(bleed: page, detail: high, alt: "Hundreds of chords cross a circle. Together they outline a heart-shaped curve with colours running round the rim.") {
     @canvas(width: 842, height: 595)
     @rect((0,0), (842,595), fill: "#160A2E", color: none)
     @for j in 0..60 {
@@ -1669,11 +1683,11 @@ Name a column to choose it. **`@line("Speed")`** and **`@bar("Speed")`** in one 
     }
     @circle((560,298), 272, color: white, stroke: 1.2)
     @card(27, 33, 270, 246)
-    @foot(24, "#FFFFFF", "#FFFFFF", "1801", 54.4, "Carl Friedrich Gauss publishes arithmetic that runs in circles.", 194.0)
+    @foot(24, "#FFFFFF", "#FFFFFF", "1801", 54.4, "Carl Friedrich Gauss describes how to calculate with remainders.", 205.0)
 }
 @paragraph(style: tag, space_after: 0pt) { NUMBERS   1801 }
 @chapter(id: maths) { Mathematics }
-@paragraph(space_after: 10pt) { Write a formula the way TeX does [@knuth]. It prints, searches and links like the words around it. }
+@paragraph(space_after: 10pt) { Use TeX notation [@knuth] to write maths within a sentence or on a line of its own. }
 [Formulas](#formulas)
 
 [Symbols and arrays](#specimen)
@@ -1706,14 +1720,14 @@ Name a column to choose it. **`@line("Speed")`** and **`@bar("Speed")`** in one 
     @label((600,376), $m_1$, size: 20pt, color: white)
     @label((780,392), $m_2$, size: 20pt, color: "#8FE3C8")
     @label((721,410), $F$, size: 20pt, color: "#FFB59A")
-    @label((605.5,162), "the pull between any two things", size: 12pt, color: "#FFB59A")
-    @label((621.1,186), "a number that is the same everywhere", size: 12pt, color: "#FFD27A")
+    @label((632.4,162), "the gravitational force between two bodies", size: 12pt, color: "#FFB59A")
+    @label((587.5,186), "the gravitational constant", size: 12pt, color: "#FFD27A")
     @label((552.7,210), "their masses", size: 12pt, color: "#B9C8FF")
-    @label((615.2,234), "the distance between them, squared", size: 12pt, color: white)
+    @label((645.7,234), "the square of the distance between their centres", size: 12pt, color: white)
     @foot(25, "#FFFFFF", "#FFFFFF", "1798", 54.4, "Henry Cavendish weighs the Earth with four lead balls and a wire.", 205.5)
 }
 @section(id: formulas, color: white) { Formulas }
-@paragraph(style: paleintro) { Four letters and a line hold the planets in place. }
+@paragraph(style: paleintro) { Newton’s law of gravity describes how strongly the Earth and the Moon pull on each other. }
 @drop(144)
 @drop(80)
 @row(gap: 14mm) {
@@ -1725,7 +1739,7 @@ Name a column to choose it. **`@line("Speed")`** and **`@bar("Speed")`** in one 
 ~~~
         @drop(26)
         @with(style: made, color: white) {
-            Dollar signs set maths in a line. **`@equation`** gives it a line of its own, a number and a name to link to.
+            Use dollar signs for maths within a sentence, as in **`$r^2$`**. Use **`@equation`** for a numbered formula. Give it an ID so you can refer to it by name.
         }
     }
     @box { @drop(0) }
@@ -1733,7 +1747,7 @@ Name a column to choose it. **`@line("Speed")`** and **`@bar("Speed")`** in one 
 
 // Nine formulas worth knowing by sight.
 @pagebreak
-@draw(bleed: page, alt: "Nine pale tiles. Each holds a famous formula in large type, the name of the person behind it and the source that sets it.") {
+@draw(bleed: page, alt: "Nine tiles pair mathematical notation with the code that produces it. Examples include a sum, a limit, an integral, a matrix and a pair of aligned equations.") {
     @canvas(width: 841.9, height: 595.3)
     @rect((0,0), (842,596), fill: "#FFFFFF", color: none)
     @for i in 0..9 {
@@ -1745,24 +1759,24 @@ Name a column to choose it. **`@line("Speed")`** and **`@bar("Speed")`** in one 
     @label((162.4,180), $\displaystyle\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}$, size: 22pt)
     @label((419.5,138), "Jacob Bernoulli, 1683", size: 8pt, color: "#4A5763")
     @label((419.5,180), $\displaystyle e = \lim_{n \to \infty} \, \left(1 + \frac{1}{n}\right)^n$, size: 22pt)
-    @label((676.6,138), "The bell curve", size: 8pt, color: "#4A5763")
+    @label((676.6,138), "Area under a bell curve", size: 8pt, color: "#4A5763")
     @label((676.6,180), $\displaystyle\int_{-\infty}^{\infty} e^{-x^2} \, dx = \sqrt{\pi}$, size: 23pt)
     @label((162.4,276), "al-Khwarizmi, about 820, in modern form", size: 8pt, color: "#4A5763")
     @label((162.4,318), $\displaystyle x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$, size: 22pt)
     @label((419.5,276), "Erwin Schrödinger, 1926", size: 8pt, color: "#4A5763")
     @label((419.5,318), $\displaystyle i \hbar \, \frac{\partial \psi}{\partial t} = \hat{H} \psi$, size: 25pt)
-    @label((676.6,276), "Fibonacci’s numbers, 1202", size: 8pt, color: "#4A5763")
+    @label((676.6,276), "A matrix for the Fibonacci sequence", size: 8pt, color: "#4A5763")
     @label((676.6,318), $\begin{pmatrix} 1 & 1 \\ 1 & 0 \end{pmatrix}^n$, size: 22pt)
-    @label((162.4,414), "Lothar Collatz, 1937, still unproved", size: 8pt, color: "#4A5763")
+    @label((162.4,414), "The rule in Lothar Collatz’s conjecture, 1937", size: 8pt, color: "#4A5763")
     @label((162.4,456), $\begin{cases} n/2 & \text{even} \\ 3n+1 & \text{odd} \end{cases}$, size: 20pt)
     @label((419.5,414), "James Clerk Maxwell, in later notation", size: 8pt, color: "#4A5763")
     @label((419.5,451), $\begin{aligned} \nabla \cdot \mathbf{E} &= 4 \pi \rho \\ \nabla \cdot \mathbf{B} &= 0 \end{aligned}$, size: 19pt)
     @label((676.6,414), "Thomas Bayes, 1763", size: 8pt, color: "#4A5763")
-    @label((676.6,451), $\displaystyle P(A \mid B) = \frac{\overbrace{P(B \mid A)}^{\text{evidence}} \, P(A)}{P(B)}$, size: 15pt)
+    @label((676.6,451), $\displaystyle P(A \mid B) = \frac{\overbrace{P(B \mid A)}^{\text{likelihood}} \, P(A)}{P(B)}$, size: 15pt)
     @foot(26, "#27323C", "#27323C", "1557", 54.4, "Robert Recorde grows tired of writing “is equal to” and draws two lines.", 216.8)
 }
 @section(id: specimen) { Symbols and arrays }
-@paragraph(style: intro, space_after: 8pt) { Each tile shows a formula that changed something, and the words that make it. }
+@paragraph(style: intro, space_after: 8pt) { In matrices, cases and aligned equations, **`&`** aligns columns and **`\\`** starts a new row. }
 @grid(columns: 3, gap: 7mm) {
     @cell { @drop(79)
 ~~~notum
@@ -1817,7 +1831,7 @@ $\begin{aligned}
 ~~~notum
 $\displaystyle P(A \mid B) =
     \frac{\overbrace{P(B \mid A)}
-    ^{\text{evidence}} \, P(A)}{P(B)}$
+    ^{\text{likelihood}} \, P(A)}{P(B)}$
 ~~~
     }
 }
@@ -1835,22 +1849,22 @@ $\displaystyle P(A \mid B) =
 @section(id: notation, text_align: center) { Statements }
 @with(size: 13pt, leading: 20pt) {
 @theorem(name: "Definition", id: prime) {
-    A prime is a whole number above $1$ that only $1$ and itself divide.
+    A prime is a whole number greater than $1$ with exactly two positive divisors, $1$ and itself.
 }
 
 @theorem(name: "Theorem", id: endless) {
-    No list of primes is complete.
+    No finite list contains all the primes.
 }
-@proof { Multiply the primes in the list and add $1$. None of them divides the result, so some other prime does. }
+@proof { Multiply the primes in the list and add $1$. None of them divides the result, so it has a prime factor outside the list. }
 
-By [#endless] the search never ends.
+In the proof of [#endless], let $N$ be the product plus one.
 
 @math {
     @define list(n) { p_1 \, p_2 \cdots p_{${n}} }
 }
 @equation(id: next) { N = \list{k} + 1 }
 
-Emmy Noether split any map into what it forgets and what it keeps.
+Emmy Noether studied maps like $f$. Both paths from $G$ to $f(G)$ give the same result.
 
 @equation {
     \begin{tikzcd}
@@ -1860,7 +1874,7 @@ Emmy Noether split any map into what it forgets and what it keeps.
 }
 }
 @drop(10)
-@draw(alt: "Two circles pass through each other’s centres. Where they meet above, three coloured lines close an equal-sided triangle.") {
+@draw(alt: "Two circles pass through each other’s centres. An equilateral triangle joins the centres to the upper intersection.") {
     @canvas(width: 330, height: 124)
     @circle((132,68), 54, color: "#2348E0", stroke: 2.4)
     @circle((186,68), 54, color: "#C8401A", stroke: 2.4)
@@ -1868,7 +1882,7 @@ Emmy Noether split any map into what it forgets and what it keeps.
     @line((132,68), (186,68), color: "#141B22", stroke: 3)
     @line((132,68), (159,21.2), color: "#2348E0", stroke: 3)
     @line((186,68), (159,21.2), color: "#C8401A", stroke: 3)
-    @label((288,56), "Book I, 1,", size: 9pt)
+    @label((288,56), "Euclid I.1,", size: 9pt)
     @label((288,68), "in the colours", size: 9pt)
     @label((288,80), "of Byrne, 1847", size: 9pt)
 }
@@ -1876,24 +1890,24 @@ Emmy Noether split any map into what it forgets and what it keeps.
 @drop(34)
 ~~~notum
 @theorem(name: "Definition", id: prime) {
-    A prime is a whole number above $1$ that only $1$ and itself
-    divide.
+    A prime is a whole number greater than $1$ with exactly two
+    positive divisors, $1$ and itself.
 }
 
 @theorem(name: "Theorem", id: endless) {
-    No list of primes is complete.
+    No finite list contains all the primes.
 }
 @proof { Multiply the primes in the list and add $1$. None of them
-    divides the result, so some other prime does. }
+    divides the result, so it has a prime factor outside the list. }
 
-By [#endless] the search never ends.
+In the proof of [#endless], let $N$ be the product plus one.
 
 @math {
     @define list(n) { p_1 \, p_2 \cdots p_{${n}} }
 }
 @equation(id: next) { N = \list{k} + 1 }
 
-Emmy Noether split any map into what it forgets and what it keeps.
+Emmy Noether studied maps like $f$. Both paths from $G$ to $f(G)$ give the same result.
 
 @equation {
     \begin{tikzcd}
@@ -1904,9 +1918,9 @@ Emmy Noether split any map into what it forgets and what it keeps.
 ~~~
 @drop(20)
 @with(size: 13pt, leading: 20pt) {
-Statements count on their own and take a name. Write **`[#endless]`** and the link prints itself.
+Notum numbers definitions and theorems separately. **`[#endless]`** links to the theorem by its ID.
 
-**`@math`** defines a symbol once. Change it there and each formula follows.
+The **`@math`** block defines **`\list`**. Use **`\list{k}`** to write the product of the $k$ primes in the list.
 }
 
 // Chapter 6. Four sine waves, one for each moon. Days run down the page.
@@ -1937,15 +1951,17 @@ Statements count on their own and take a name. Write **`[#endless]`** and the li
         @for i in 0..140 { @line((${sway(i/8-0.7,days,far)},${r(4.25*i-1.8)}), (${sway(i/8-0.575,days,far)},${r(4.25*i+2.45)}), color: "${ink}", stroke: 1.5) }
         @for d in 0..17 { @circle((${sway(d,days,far)},${22+d*34}), 3.4, fill: "${ink}", color: "#0B1030", stroke: 1) }
     }
-    @card(27, 33, 270, 246)
+    @card(27, 33, 270, 264)
     @foot(28, "#FFFFFF", "#141B22", "1610", 54.4, "Galileo Galilei watches four moons circle Jupiter.", 169.7)
 }
 @paragraph(style: tag, space_after: 0pt) { ASTRONOMY   1610 }
 @chapter(id: figures) { Figures }
-@paragraph(space_after: 10pt) { Connect things, measure them or plot them. Every figure is text you can edit. }
+@paragraph(space_after: 10pt) { Draw networks, diagrams and circuits, or plot a curve. Edit the text to change the figure. }
 [Networks](#networks)
 
 [Drawings](#drawings)
+
+[Electrical diagrams](#electrical)
 
 [Plots](#plots)
 
@@ -1964,25 +1980,27 @@ Statements count on their own and take a name. Write **`[#endless]`** and the li
     @foot(29, "#FFFFFF", "#27323C", "1603", 54.4, "Johann Bayer names the stars by letter.", 149.6)
 }
 @section(id: networks) { Networks }
-@paragraph(style: intro, space_after: 8pt) { List the stars and join them up. Notum draws the lines. }
+@paragraph(style: intro, space_after: 8pt) { A network can show the stages of a star’s life or connect stars on a map. }
 ~~~notum
 @graph(direction: down) {
     @node(giant, label: "Red giant",
           shape: pill, fill: "#FF9A73")
+    @node(dwarf, label: "White dwarf")
     cloud -> star -> giant
-    giant -> dwarf [label: "small star"]
-    giant -> supernova [label: "large"]
+    giant -> dwarf [label: "low mass"]
+    giant -> supernova [label: "massive"]
 }
 ~~~
 @drop(4)
-@graph(direction: down, alt: "The life of a star. A cloud becomes a star and then a red giant. A small star ends as a dwarf and a large one as a supernova.") {
+@graph(direction: down, alt: "A star forms from a cloud. The diagram branches at the red giant stage. A lower-mass star becomes a white dwarf, while a more massive star can explode as a supernova.") {
     @node(giant, label: "Red giant", shape: pill, fill: "#FF9A73")
+    @node(dwarf, label: "White dwarf")
     cloud -> star -> giant
-    giant -> dwarf [label: "small star"]
-    giant -> supernova [label: "large"]
+    giant -> dwarf [label: "low mass"]
+    giant -> supernova [label: "massive"]
 }
-@paragraph(space_after: 4pt) { Write **->** for an arrow and **--** for a plain line. A name becomes a node the first time you use it. }
-**layout** can be tree, circular, grid or force. With **manual**, as in the sky, you place each star.
+@paragraph(space_after: 4pt) { A new name creates a node. Use **`->`** for an arrow and **`--`** for a line. **`@group`** keeps related nodes together. }
+Try **`tree`**, **`circular`**, **`grid`** or **`force`** for **`layout`**. With **`layout: manual`**, set each node’s **`x`** and **`y`** coordinates, as in the star map.
 @columnbreak
 @drop(8)
 @with(size: 9pt) {
@@ -2062,7 +2080,7 @@ Statements count on their own and take a name. Write **`[#endless]`** and the li
     @foot(30, "#27323C", "#27323C", "1665", 54.4, "Robert Hooke looks at cork and names the cell.", 165.8)
 }
 @section(id: drawings) { Drawings }
-@paragraph(style: intro, space_after: 8pt) { Set a canvas in points and place shapes on it. The origin is the top left corner. Each label names a part and the command that drew it. }
+@paragraph(style: intro, space_after: 8pt) { Start at the top left. The first coordinate increases to the right, the second downwards. By default, both are in points. }
 ~~~notum
 @draw(fill: light-teal, color: teal, alt: "Cells") {
   @canvas(width: 240, height: 100)
@@ -2071,7 +2089,7 @@ Statements count on their own and take a name. Write **`[#endless]`** and the li
   @usepath(cell, dx: 122, fill: light-orange)
   @circle((54,40), 14, fill: teal)
   @circle((176,40), 14, fill: orange)
-  @dimension((9,78), (99,78), label: "20", color: ink)
+  @dimension((9,78), (99,78), label: "20 µm")
 }
 ~~~
 @draw(fill: light-teal, color: teal, width: 78%, alt: "Two cells. The second is a copy in another colour.") {
@@ -2080,14 +2098,78 @@ Statements count on their own and take a name. Write **`[#endless]`** and the li
   @usepath(cell, dx: 122, fill: light-orange)
   @circle((54,40), 14, fill: teal)
   @circle((176,40), 14, fill: orange)
-  @dimension((9,78), (99,78), label: "20", color: ink)
+  @dimension((9,78), (99,78), label: "20 µm")
 }
-In a path, M moves, L draws a line, Q and C curve and Z closes. Name a path and **`@usepath`** stamps it again.
+In a path, **M** moves, **L** draws a line, **Q** and **C** draw curves and **Z** closes the shape. Repeat a path with **`@usepath`**. To point to a feature, use **`@arrow`**.
 
-A picture file goes in with one line.
+To include a local PNG or SVG, use **`@figure`** or this shortcut on a line of its own.
 ~~~text
 ![Cork under a lens](cork.svg "Cells in cork")
 ~~~
+
+// Each example on the left is drawn again on the right, in colour.
+@pagebreak(widths: [43%, 57%], gap: 10mm)
+@draw(bleed: page, color: "#F5FAF8", stroke: 1.15, alt: "An RC low-pass filter sits above an LED driver. An AND gate controls the LED through an NPN transistor. Mint dots show the external terminals. The yellow dot joins the capacitor to the output.") {
+    @canvas(width: 540, height: 381.8)
+    @rect((244,0), (540,382), fill: "#0C2832", color: none)
+    @grid((254,10), (534,370), step: 10, color: "#183841", stroke: 0.28)
+    @label((317,30), "01    RC low-pass filter", size: 10pt, color: "#8FE3C8")
+    @resistor((314,72), (394,72), name: R1, label: $R_1$)
+    @wire(R1.b, (454,72))
+    @capacitor(R1.b, (394,127), label: $C_1$)
+    @junction(R1.b, color: "#FFD27A")
+    @ground((394,127))
+    @net(R1.a, IN, color: "#8FE3C8")
+    @net((454,72), OUT, color: "#8FE3C8")
+    @line((268,160), (516,160), color: "#45636A", stroke: 0.6)
+    @label((308,181), "02    LED driver", size: 10pt, color: "#8FE3C8")
+    @gate(G1, (329,293), type: and)
+    @transistor(Q1, (449,293), label: $Q_1$)
+    @resistor(G1.out, Q1.base, label: $R_B$)
+    @led((459,233), Q1.collector, color: "#FF996C")
+    @resistor((459,193), (459,233), label: $R_L$)
+    @net((459,193), VCC, color: "#8FE3C8")
+    @net(G1.a, A, position: left, color: "#8FE3C8")
+    @net(G1.b, B, position: left, color: "#8FE3C8")
+    @ground(Q1.emitter)
+    @for p in [[314,72], [454,72], [459,193], [299,283], [299,303]] {
+        @dot((${p[0]},${p[1]}), radius: 1.65, color: "#8FE3C8")
+    }
+    @label((34.9,365.6), "1827", size: 6pt, color: "#27323C")
+    @label((117,365.6), "Georg Ohm relates voltage, current and resistance.", size: 6pt, color: "#27323C")
+    @label((517,365.6), "31", size: 6pt, color: white)
+}
+@section(id: electrical) { Electrical diagrams }
+@paragraph(style: intro, space_after: 7pt) { Give the resistor two endpoints. Use **`name`** to refer to it later and **`label`** for the text beside it. }
+@paragraph(style: tag) { 01    JOIN TWO PARTS }
+~~~notum
+@draw(alt: "An RC low-pass filter") {
+  @resistor((10,20), (90,20), name: R1, label: $R_1$)
+  @wire(R1.b, (150,20))
+  @capacitor(R1.b, (90,75), label: $C_1$)
+  @junction(R1.b)
+  @ground((90,75))
+  @net(R1.a, IN)
+  @net((150,20), OUT)
+}
+~~~
+**`R1.a`** is the first endpoint and **`R1.b`** the second. Wires cross without joining unless you add **`@junction`**. Use **`@net`** with the same name to connect distant points in one drawing.
+
+@paragraph(style: tag) { 02    CONNECT BY PIN NAME }
+~~~notum
+@draw(alt: "An AND gate controls an LED") {
+  @gate(G1, (45,100), type: and)
+  @transistor(Q1, (165,100), label: $Q_1$)
+  @resistor(G1.out, Q1.base, label: $R_B$)
+  @led((175,40), Q1.collector)
+  @resistor((175,0), (175,40), label: $R_L$)
+  @net((175,0), VCC)
+  @net(G1.a, A, position: left)
+  @net(G1.b, B, position: left)
+  @ground(Q1.emitter)
+}
+~~~
+@paragraph(style: small) { The resistor stays connected to **`G1.out`** and **`Q1.base`** as you move the gate. Set **`type: xor`**, **`rotate: 90`** or **`mirror: on`** in **`@gate`**. See §15.1 of **`language.notum`** for all symbols and pins. }
 
 // Planck's curves above, five famous curves below.
 @pagebreak(columns: 1)
@@ -2095,10 +2177,10 @@ A picture file goes in with one line.
     @canvas(width: 841.9, height: 595.3)
     @rect((0,0), (842,596), fill: "#FFD27A", color: none)
     @rect((27,126), (815,322), fill: white, color: none)
-    @foot(31, "#141B22", "#141B22", "1900", 54.4, "Max Planck fits the glow of hot things with one formula, and quantum physics begins.", 244.1)
+    @foot(32, "#141B22", "#141B22", "1900", 54.4, "Max Planck describes how the spectrum of a glowing object changes with temperature.", 249.0)
 }
 @section(id: plots) { Plots }
-@paragraph(style: intro, space_after: 22pt) { Type a function to see its curve. Hotter stars shine brighter and bluer. }
+@paragraph(style: intro, space_after: 22pt) { Plot a function of **`x`**. As a star gets hotter, the peak of its spectrum shifts towards shorter wavelengths. }
 @row(gap: 9mm) {
     @box(width: 38%) {
 ~~~notum
@@ -2109,20 +2191,20 @@ A picture file goes in with one line.
   @function(3.5/(x^5*(e^(3.6/x)-1)), color: ink)
   @guide(x: 0.48, dash: dashed)
   @point(0.48, 0.94)
-  @label(0.95, 0.9, "The Sun, 6,000 K")
+  @label(0.95, 0.9, "6,000 K")
 }
 ~~~
-        Wavelength runs along the foot in thousandths of a millimetre. Write every multiplication sign. Marks draw in order, so put areas first.
+        Here **`x`** is wavelength in micrometres. Write **`*`** for multiplication. Notum draws in order, so put the shaded area before the curves.
     }
     @box {
-        @plot(domain: 0.1..2.5, range: 0..1, height: 56mm, alt: "Three humps of light. The hottest, for the Sun at 6,000 kelvin, is tallest and peaks at the shortest wavelength.") {
+        @plot(domain: 0.1..2.5, range: 0..1, height: 56mm, alt: "The three curves show light intensity against wavelength. The 6,000 kelvin curve peaks highest and at the shortest wavelength.") {
             @area(3.5/(x^5*(e^(2.4/x)-1)), color: light-orange)
             @function(3.5/(x^5*(e^(2.4/x)-1)), color: orange)
             @function(3.5/(x^5*(e^(2.88/x)-1)), color: blue)
             @function(3.5/(x^5*(e^(3.6/x)-1)), color: ink)
             @guide(x: 0.48, dash: dashed)
             @point(0.48, 0.94)
-            @label(0.95, 0.9, "The Sun, 6,000 K")
+            @label(0.95, 0.9, "6,000 K")
         }
     }
 }
@@ -2134,7 +2216,7 @@ A picture file goes in with one line.
     @cell { @plot(domain: -1.1..1.1, range: -1.1..1.1, height: 38mm, grid: off, alt: "A rose with four petals.") { @polar(cos(2*t), color: "#2348E0", thickness: 1.4) }
         @paragraph(space_after: 1pt) { **Guido Grandi**, 1723 }
         `@polar(cos(2*t))` }
-    @cell { @plot(domain: -1.1..1.1, range: -1.1..1.1, height: 38mm, grid: off, alt: "A heart shaped curve.") { @polar(0.5 + 0.5*sin(t), color: "#C8401A", thickness: 1.4) }
+    @cell { @plot(domain: -1.1..1.1, range: -1.1..1.1, height: 38mm, grid: off, alt: "A heart-shaped curve.") { @polar(0.5 + 0.5*sin(t), color: "#C8401A", thickness: 1.4) }
         @paragraph(space_after: 1pt) { **The cardioid**, a heart }
         `@polar(0.5 + 0.5*sin(t))` }
     @cell { @plot(domain: -1.1..1.1, range: -1.1..1.1, height: 38mm, grid: off, alt: "A looped curve that crosses itself.") { @parametric(sin(3*t), cos(4*t), color: "#2348E0", thickness: 1.4) }
@@ -2160,7 +2242,7 @@ A picture file goes in with one line.
     @circle((${x},${y}), ${r(q*0.08)}, fill: "#FFF1CC", color: none)
 }
 @pagebreak(widths: [32%, 68%], gap: 8mm)
-@draw(bleed: page, detail: high, alt: "Brass gears of many sizes mesh across a dark page. Six number wheels in front of them read 1 8 1 5 1 2, a year and a month.") {
+@draw(bleed: page, detail: high, alt: "Interlocking brass gears of different sizes fill the dark page.") {
     @canvas(width: 842, height: 595)
     @rect((0,0), (842,595), fill: "#1E1410", color: none)
     @gear(400, 470, 150, 48, 0, "#6E4A28", "#1E1410")
@@ -2173,70 +2255,70 @@ A picture file goes in with one line.
     @gear(806, 520, 60, 20, 0.05, "#C98A3E", "#4A2E16")
     @card(27, 33, 270, 264)
     @circle((807,568), 13, fill: "#2B1A0B", color: none)
-    @foot(32, "#FFFFFF", "#FFFFFF", "1843", 54.4, "Ada Lovelace writes a program for a machine that was never finished.", 212.0)
+    @foot(33, "#FFFFFF", "#FFFFFF", "1843", 54.4, "Ada Lovelace writes a program for a machine that was never finished.", 212.0)
 }
 @paragraph(style: tag, space_after: 0pt) { COMPUTING   1843 }
 @chapter(id: programs) { Programs }
-@paragraph(space_after: 10pt) { Name a value, wrap a pattern and let a loop do the rest. }
+@paragraph(space_after: 10pt) { Store a value, define a reusable component and use a loop to draw it many times. }
 [Values](#values)
 
 [Components](#components)
 
-[Loops](#loops)
+[Loops and conditions](#loops)
 
 [A finished bulletin](#bulletin)
 
 // Three bands. The giant answers are computed from the values beside them.
 @pagebreak(widths: [46%, 54%], gap: 12mm)
-@let gap = 150
-@let speed = 0.3
-@fn around(angle: number, walk: number) = 360/angle*walk
+@let km = 150000000
+@let kmPerSecond = 300000
+@fn around(angle: number, arc: number) = 360/angle*arc
 @let found = [{name: "Radium", sign: "Ra", year: 1898}, {name: "Polonium", sign: "Po", year: 1898}]
-@draw(bleed: page, alt: "Three wide bands of colour. Each holds a large computed answer: 500 seconds, 250000 stadia and Ra, the sign for radium.") {
+@draw(bleed: page, alt: "Three coloured bands show the results of the examples. Light takes about 500 seconds to reach Earth, the estimated circumference is 250,000 stadia and the symbol for radium is Ra.") {
     @canvas(width: 421, height: 297.65)
     @rect((0,0), (421,99), fill: "#FFD27A", color: none)
     @for i in 0..7 { @circle((421,0), ${150-i*18}, fill: "${hex(mix([255,210,122], [255,150,70], i/6))}", color: none) }
     @rect((0,99), (421,198), fill: "#14236F", color: none)
     @rect((0,198), (421,298), fill: "#0E3B2E", color: none)
     @for i in 0..9 { @circle((310,248), ${48-i*2.4}, fill: "${hex(mix([14,59,46], [120,235,160], (i/9)^1.6))}", color: none) }
-    @label((310,52), "${gap / speed} s", size: 60pt, color: "#141B22")
+    @label((310,52), "${km / kmPerSecond} s", size: 60pt, color: "#141B22")
     @label((310,150), "${around(7.2, 5000)}", size: 52pt, color: white)
     @label((310,248), "${found[0].sign}", size: 54pt, color: "#0E3B2E")
 }
 @section(id: values) { Values }
-@paragraph(style: intro, color: "#141B22", space_after: 14pt) { **`@let`** names a number once. Braces print it anywhere. }
+@paragraph(style: intro, color: "#141B22", space_after: 14pt) { **`@let`** names a value. **`${...}`** inserts a result into text. }
 ~~~notum
-@let gap = 150
-@let speed = 0.3
-Sunlight is ${gap / speed} seconds old.
+@let km = 150000000
+@let kmPerSecond = 300000
+Sunlight reaches Earth in about ${km / kmPerSecond} seconds.
 ~~~
 @drop(40)
 @paragraph(style: name, color: white) { Functions }
-@paragraph(style: made, color: white) { **`@fn`** takes values and returns another. Two shadows and a walk gave Eratosthenes the size of the Earth. }
+@paragraph(style: made, color: white) { **`@fn`** defines a calculation. If 7.2° of Earth’s circumference spans 5,000 stadia, how many stadia make a full circle? }
 ~~~notum
-@fn around(angle: number, walk: number) = 360/angle*walk
-The Earth is ${around(7.2, 5000)} stadia round.
+@fn around(angle: number, arc: number) = 360/angle*arc
+Eratosthenes’ estimate was ${around(7.2, 5000)} stadia.
 ~~~
 @drop(60)
 @paragraph(style: name, color: white) { Records and lists }
-@paragraph(style: made, color: white) { Reach in with a dot or a position. Count from zero. }
+@paragraph(style: made, color: white) { **`[0]`** selects the first record. The dot picks a field. }
 ~~~notum
-@let found = [{name: "Radium", year: 1898}]
-${found[0].name} was announced in ${found[0].year}.
+@let found = [{name: "Radium", sign: "Ra", year: 1898}]
+The symbol for ${found[0].name} is ${found[0].sign}.
 ~~~
 @drop(30)
-@paragraph(size: 9pt, leading: 11pt, color: white, space_after: 0pt) { 1898   Marie and Pierre Curie find an element that glows. }
+@paragraph(size: 9pt, leading: 11pt, color: white, space_after: 0pt) { 1898   Marie and Pierre Curie announce the discovery of radium. }
 @columnbreak
 @drop(144)
 @drop(144)
 @drop(144)
 @drop(20)
-@paragraph(size: 9pt, leading: 11pt, color: white, text_align: right, space_after: 0pt) { 33 }
+@paragraph(size: 9pt, leading: 11pt, color: white, text_align: right, space_after: 0pt) { 34 }
 
 // Twelve calls to one component, pinned in rows like a collector's drawer.
 @pagebreak(widths: [37%, 63%], gap: 8mm)
 @let drawer = [[392,124,0.8,"#2F8F5B",0], [508,124,0.7,"#C8401A",3], [624,124,0.9,"#2348E0",0], [746,124,0.75,"#D99A1E",4], [392,290,0.95,"#D99A1E",2], [508,290,0.85,"#2348E0",4], [624,290,0.7,"#2F8F5B",0], [746,290,1,"#C8401A",3], [392,456,0.75,"#C8401A",0], [508,456,1,"#2F8F5B",4], [624,456,0.85,"#D99A1E",0], [746,456,0.8,"#6B4AB0",2]]
-@draw(bleed: page, detail: high, alt: "Twelve beetles of one design pinned in a collector’s drawer. Size, colour and spots differ. The call that drew each beetle is written on a card under it.") {
+@draw(bleed: page, detail: high, alt: "Twelve beetles of one design pinned in a collector’s drawer. Size, colour and spots differ. The card under each beetle lists its position and scale.") {
     @canvas(width: 842, height: 595)
     @rect((0,0), (842,595), fill: "#5E3C1A", color: none)
     @rect((334,30), (806,552), fill: "#3A2412", color: none)
@@ -2245,13 +2327,13 @@ ${found[0].name} was announced in ${found[0].year}.
         @ellipse((${b[0]+5},${b[1]+14}), ${r(30*b[2])}, ${r(42*b[2])}, fill: "#E6D9BE", color: none)
         @beetle(b[0], b[1], b[2], b[3], b[4])
         @rect((${b[0]-52},${b[1]+62}), (${b[0]+52},${b[1]+79}), fill: white, color: "#CFBF9F", stroke: 0.6)
-        @label((${b[0]},${b[1]+70.5}), "@beetle(${b[0]}, ${b[1]}, ${b[2]})", size: 7.5pt)
+        @label((${b[0]},${b[1]+70.5}), "(${b[0]}, ${b[1]})   scale ${b[2]}", size: 7.5pt)
     }
     @card(27, 33, 299, 506)
-    @foot(34, "#FFFFFF", "#FFFFFF", "1828", 54.4, "Charles Darwin, a student at Cambridge, would rather collect beetles.", 211.1)
+    @foot(35, "#FFFFFF", "#FFFFFF", "1828", 54.4, "Charles Darwin collects beetles as a student at Cambridge.", 189.0)
 }
 @section(id: components) { Components }
-@paragraph(style: intro, space_after: 8pt) { Draw a beetle once. Call it twelve times. }
+@paragraph(style: intro, space_after: 8pt) { Use **`@define`** to make a reusable beetle. }
 ~~~notum
 @define beetle(x: number, y: number, s: number,
                shell: string) {
@@ -2266,7 +2348,7 @@ ${found[0].name} was announced in ${found[0].year}.
   @beetle(200, 46, 0.8, "#C8401A")
 }
 ~~~
-@draw(width: 76%, alt: "The two beetles this sample draws, one green and one smaller and red.") {
+@draw(width: 76%, alt: "The example draws a green beetle and a smaller red one.") {
   @canvas(width: 300, height: 80)
   @circle((90,18), 9, fill: ink)
   @ellipse((90,46), 17, 24, fill: "#2F8F5B")
@@ -2275,9 +2357,9 @@ ${found[0].name} was announced in ${found[0].year}.
   @ellipse((200,46), 13.6, 19.2, fill: "#C8401A")
   @line((200,26.8), (200,65.2))
 }
-**`@define`** names the pattern. Its inputs go in parentheses.
+Vary the position, scale and shell colour in each call. The drawer uses a more detailed version with spots.
 
-Put **`@content`** inside to leave a place for the caller’s own text.
+**`@content`** marks where the text in braces goes.
 ~~~notum
 @define card(title: string) {
     @paragraph(face: bold) { ${title} }
@@ -2285,11 +2367,11 @@ Put **`@content`** inside to leave a place for the caller’s own text.
 }
 @card("Rose chafer") { Found on a rose in June. }
 ~~~
-@paragraph(style: small) { The dark shield behind a beetle’s head is its pronotum. That notum is Greek, for back. Ours is Latin, for known. }
+@paragraph(style: small) { The shield behind a beetle’s head is its *pronotum*. Here *notum* comes from the Greek for *back*. Our name is Latin for *known*. }
 
 // July 1969. One loop, one test for the side that is lit and one for the landing.
 @pagebreak(columns: 1)
-@draw(bleed: page, detail: high, alt: "A calendar of the Moon for July 1969, five rows of seven days. It wanes to new on the 14th and is a waxing crescent on the 20th, which is marked in coral as the day of the first landing.") {
+@draw(bleed: page, detail: high, alt: "A calendar of the Moon for July 1969, five rows of seven days. The Moon wanes to a new moon in the middle of the month. A coral square marks the first lunar landing on 20 July.") {
     @canvas(width: 841.9, height: 595.3)
     @rect((0,0), (842,596), fill: "#0B1030", color: none)
     @for d in 0..7 { @label((${79+d*68},134), "${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][d]}", size: 9pt, color: "#8FA3F0") }
@@ -2305,15 +2387,15 @@ Put **`@content`** inside to leave a place for the caller’s own text.
         @moon(x, y, 23, day)
     }
     @card(537, 120, 274, 330)
-    @foot(35, "#FFFFFF", "#FFFFFF", "1969", 54.4, "Software from Margaret Hamilton’s team guides Apollo 11 to the Moon.", 216.3)
+    @foot(36, "#FFFFFF", "#FFFFFF", "1969", 54.4, "Software from Margaret Hamilton’s team guides Apollo 11 to the Moon.", 216.3)
 }
 @section(id: loops, color: white) { Loops and conditions }
-@paragraph(style: paleintro, space_after: 8pt) { One moon, drawn thirty-one times. Landing day changes colour. }
+@paragraph(style: paleintro, space_after: 8pt) { A loop draws the Moon for each day of July 1969. A condition highlights the day Apollo 11 landed. }
 @row(gap: 9mm) {
     @box(width: 66%) { @drop(0) }
     @box {
 ~~~notum
-@draw(alt: "The light of each day") {
+@draw(alt: "Moonlight in July 1969") {
   @canvas(width: 240, height: 44)
   @for day in 1..32 {
     @let k = cos(2*pi*(day-14.6)/29.53)
@@ -2325,13 +2407,13 @@ Put **`@content`** inside to leave a place for the caller’s own text.
   }
 }
 ~~~
-        **`@for`** runs once for each number or each item in a list. The last number is left out.
+        **`@for`** visits every item in a list. **`1..32`** stops before 32, so it gives the same days as **`1..=31`**.
 
-        **`@if`** needs a test. Write **`@else`** straight after its closing brace.
+        **`@if`** marks day 20 with a dot. Add **`@else`** after the closing brace to handle the other days.
 
-        Loops work in text, tables and drawings alike.
+        Taller lines mean more of the Moon’s face is lit.
 
-        @draw(alt: "A line for the light of each day. The 20th carries an orange dot.") {
+        @draw(alt: "Line heights show how much of the Moon’s visible face is lit each day. An orange dot marks 20 July.") {
             @canvas(width: 240, height: 44)
             @for day in 1..32 {
                 @let k = cos(2*pi*(day-14.6)/29.53)
@@ -2362,12 +2444,12 @@ Put **`@content`** inside to leave a place for the caller’s own text.
     }
     @rect((0,330), (596,842), fill: white, color: none)
     @label((54.4,816), "1619", size: 9pt, color: "#27323C")
-    @label((206.7,816), "Johannes Kepler publishes the rule after seventeen years of looking.", size: 9pt, color: "#27323C")
-    @label((546,816), "36", size: 9pt, color: "#27323C")
+    @label((215.0,816), "Johannes Kepler links the length of a planet’s year to the size of its orbit.", size: 9pt, color: "#27323C")
+    @label((546,816), "37", size: 9pt, color: "#27323C")
 }
 @section(id: bulletin, color: white) { A finished bulletin }
 @row(gap: 0mm) {
-    @box(width: 82%) { @paragraph(style: pale, space_after: 14pt) { Everything on this sheet comes from the pages before it. One list of eight planets fills the sky, the table, the curve and the dial. } }
+    @box(width: 82%) { @paragraph(style: pale, space_after: 14pt) { One list of planets supplies the drawings, plot and table. The four numbers below show how long a trip around the Sun takes, in Earth years. } }
     @box { @drop(0) }
 }
 @paragraph(size: 40pt, leading: 46pt, color: white, space_after: 120pt) { The harmony of worlds }
@@ -2377,28 +2459,28 @@ Put **`@content`** inside to leave a place for the caller’s own text.
         @cell {
             @paragraph(size: 26pt, leading: 32pt, face: bold, color: "#141B22", space_after: 1pt) { ${tidy(worlds[i].year)} }
             @if worlds[i].far > 1 {
-                @paragraph(size: 11pt, color: "#2348E0", face: bold, space_after: 12pt) { years for ${worlds[i].name} }
+                @paragraph(size: 11pt, color: "#2348E0", face: bold, space_after: 12pt) { ${worlds[i].name} }
             } @else {
-                @paragraph(size: 11pt, color: "#C8401A", face: bold, space_after: 12pt) { years for ${worlds[i].name} }
+                @paragraph(size: 11pt, color: "#C8401A", face: bold, space_after: 12pt) { ${worlds[i].name} }
             }
         }
     }
 }
 @row(gap: 7mm) {
     @box(width: 53%) {
-        @paragraph(style: tag) { FARTHER OUT, SLOWER ROUND }
-        @plot(domain: 0..32, range: 0..180, height: 42mm, alt: "A curve climbs through eight dots. Distance runs along the foot and the length of the year up the side.") {
+        @paragraph(style: tag) { LARGER ORBITS TAKE LONGER }
+        @plot(domain: 0..32, range: 0..180, height: 42mm, alt: "The eight planets lie close to a rising curve. The horizontal axis shows orbit size and the vertical axis shows orbital period.") {
             @function(x^1.5, color: "#2348E0", thickness: 1.4)
             @for w in worlds { @point(${w.far}, ${w.year}) }
             @label(24.5, 160, "Neptune")
             @label(13.5, 92, "Uranus")
         }
-        Distance along the foot, in Earth’s. Years up the side.
+        Time per orbit (years) plotted against orbit size (AU).
     }
     @box {
-        @paragraph(style: tag) { THE PROOF }
+        @paragraph(style: tag) { CHECK THE NUMBERS }
         @table(widths: [31%, auto, auto], align: [left, right, right], padding: 2.6pt) {
-            Planet | Distance³ | Year²
+            Planet | Orbit size³ | Period²
             @for w in worlds {
                 ${w.name} | ${tidy(w.far^3)} | ${tidy(w.year^2)}
             }
@@ -2408,7 +2490,7 @@ Put **`@content`** inside to leave a place for the caller’s own text.
 @row(gap: 7mm) {
     @box(width: 38%) {
         @paragraph(style: tag) { ONE EARTH YEAR LATER }
-        @draw(alt: "Eight rings. A coloured arc on each shows how far that planet travels in one Earth year. The inner rings are complete and the outer arcs are slivers.") {
+        @draw(alt: "Eight rings. Each orange ring marks a planet that completes at least one orbit in an Earth year. Blue arcs show the fraction of an orbit completed by each slower planet.") {
             @canvas(width: 190, height: 160)
             @circle((95,80), 6, fill: "#FFD27A", color: none)
             @for i in 0..8 {
@@ -2419,19 +2501,19 @@ Put **`@content`** inside to leave a place for the caller’s own text.
         }
     }
     @box {
-        @paragraph(style: tag) { THE RULE }
-        Square the year. Cube the distance. For every planet the two agree to better than one percent.
+        @paragraph(style: tag) { KEPLER’S THIRD LAW }
+        Measure the time for one orbit $T$ in Earth years and half the orbit’s longest diameter $a$ in astronomical units (AU).
         @equation(id: harmony) { T^2 = a^3 }
-        Newton later showed that [gravity](#formulas) makes it so.
+        The two columns agree to within 1% for each planet. Newton used [gravity](#formulas) to explain why.
 
         @paragraph(style: tag) { MADE WITH }
-        [#grids] for the years. [#plots] for the curve. [#tables] for the proof. [#loops] for the dial. [#drawings] for the sky.
+        [Grids](#grids) arrange the numbers. A [plot](#plots) and a [table](#tables) compare the planets. A [loop](#loops) draws the dial. A [drawing](#drawings) shows the orbits.
     }
 }
 
 // Reference. One real message, taken apart, and one real bug.
 @pagebreak(A4, orientation: landscape, columns: 1)
-@draw(bleed: page, alt: "One error message split into five coloured blocks: the file, the line, the column, the fault and its code.") {
+@draw(bleed: page, alt: "Five blocks identify the file, line, column, message and error code. The command on line 3 of falling.notum is misspelt.") {
     @canvas(width: 841.9, height: 595.3)
     @rect((0,0), (842,596), fill: white, color: none)
     @rect((0,0), (842,242), fill: "#141B22", color: none)
@@ -2459,47 +2541,48 @@ Put **`@content`** inside to leave a place for the caller’s own text.
     @ellipse((742,76), 5.5, 20, fill: "#7A6440", color: none)
     @quadratic((740,56), (732,38), (716,30), color: "#C9B48A", stroke: 1.2)
     @quadratic((744,56), (752,38), (768,30), color: "#C9B48A", stroke: 1.2)
-    @foot(37, "#27323C", "#27323C", "1947", 54.4, "A moth jams a computer at Harvard. Grace Hopper’s team tapes it into the log.", 229.7)
+    @foot(38, "#27323C", "#27323C", "1947", 54.4, "A moth jams a computer at Harvard. Grace Hopper’s team tapes it into the log.", 229.7)
 }
 @appendix(id: trouble, color: white) { Troubleshooting }
-@paragraph(style: paleintro, space_after: 76pt) { Each message says where to look and what to change. }
+@paragraph(style: paleintro, space_after: 76pt) { Read an error message from left to right to find the problem in your file. }
 @with(color: white) {
-Under the message Notum prints the line itself. Go to the line, then count along to the column. The last good build stays in place until the fault is fixed.
+On line 3, column 2, Notum found a misspelt command. Change **`@tabel`** to **`@table`**. The editor keeps your last good preview while you fix the error.
 }
 @drop(20)
 @table(widths: [35%, 27%, auto], padding: 3.2pt) {
     Message | What happened | What to do
-    missing closing brace | A body opened and never closed | Count the braces from that line. Fence any code with odd braces.
-    unknown command @tabel | The name is misspelt | Check the spelling. Put a backslash before an at sign you want printed.
-    unknown option papr for @page | The command has no such option | Compare it with the signature in the specification.
-    size expected 6pt to 64pt | The value is outside its limits | Use a value in the range given.
-    unknown Label ‘orbits’ | A link points to nothing | Give the heading or figure an id, or fix the link.
-    unknown Dataset ‘orbits’ | The data is missing or comes later | Move the dataset above the chart that uses it.
-    ambiguous heading Mars | Two headings share a title | Give each one its own label in braces.
-    ... requires a preceding @section | A heading level was skipped | Start with one hash before you use two.
-    @page belongs before the body | Text or a figure comes first | Move theme, page, sources and title to the top.
-    cannot combine length and number | A unit is missing | Give both values a unit, or neither.
-    box widths must total 100% | A row is too full or too empty | Leave one box without a width and it takes the rest.
+    missing closing brace | A block is still open | Match each opening brace to a closing brace. Put code samples between lines of three backticks.
+    unknown command @tabel | The command name is misspelt | Check the spelling. To print a literal at sign, put a backslash before it.
+    unknown option papr for @page | The option name is misspelt | Change papr to paper. See the options for @page in language.notum.
+    size expected 6pt to 64pt | The font size is out of range | Choose a size from 6pt to 64pt.
+    unknown Label ‘orbits’ | The link has no target | Add {#orbits} to the heading or correct the link.
+    unknown Dataset ‘orbits’ | The chart cannot find its data | Define orbits with @data before the chart. Check that both names match.
+    ambiguous heading mars | The link matches two headings | Give each heading a unique ID and link to one of them.
+    … requires a preceding @section | A heading level was skipped | Start with a section (#) before adding a subsection (##).
+    @page belongs before the body | Page settings appear too late | Move @page above the first paragraph or heading.
+    cannot combine length and number | Only one value has a unit | When adding two lengths, give both a unit.
+    box widths must total 100% | The widths leave a gap or overlap | Make the widths add up to 100%, or leave one width unset so that box takes the remaining space.
 }
 
 // The Pale Blue Dot. Sunlight scattered in the camera makes the bands.
-@pagebreak
+@pagebreak(margin_y: 12mm)
 @draw(bleed: page, alt: "A white page ends in a strip of black space. Faint bands of sunlight cross it, and one of them holds a single pale blue dot.") {
     @canvas(width: 841.9, height: 595.3)
     @rect((0,0), (842,596), fill: white, color: none)
-    @rect((0,506), (842,596), fill: "#0A0806", color: none)
+    @rect((0,530), (842,596), fill: "#0A0806", color: none)
     @for b in [[90,70,24], [250,46,20], [470,120,30], [690,58,56], [800,60,22]] {
-        @for i in 0..8 { @polygon((${b[0]-b[1]/2+i*b[1]/20},506), (${b[0]+b[1]/2-i*b[1]/20},506), (${b[0]+b[1]/2-i*b[1]/20-26},596), (${b[0]-b[1]/2+i*b[1]/20-26},596), fill: "${hex(mix([10,8,6], [30+b[2]*2,22+b[2]*1.4,14+b[2]], (i+1)/8))}", color: none) }
+        @for i in 0..8 { @polygon((${b[0]-b[1]/2+i*b[1]/20},530), (${b[0]+b[1]/2-i*b[1]/20},530), (${b[0]+b[1]/2-i*b[1]/20-26},596), (${b[0]-b[1]/2+i*b[1]/20-26},596), fill: "${hex(mix([10,8,6], [30+b[2]*2,22+b[2]*1.4,14+b[2]], (i+1)/8))}", color: none) }
     }
-    @circle((676,540), 1.7, fill: "#CFE2FF", color: none)
-    @foot(38, "#FFFFFF", "#FFFFFF", "1990", 54.4, "Voyager 1 looks back from six billion kilometres. Everyone in this index lived on that dot.", 250.4)
+    @circle((676,551), 1.7, fill: "#CFE2FF", color: none)
+    @foot(39, "#FFFFFF", "#FFFFFF", "1990", 54.4, "Voyager 1 looks back from six billion kilometres. Everyone in this index lived on that dot.", 250.4)
 }
 @paragraph(size: 28pt, leading: 34pt, face: bold, color: "#141B22", space_after: 2pt) { Look it up }
-@paragraph(style: intro, space_after: 6pt) { Commands, topics and people. The exact rules for each command are in the specification, language.notum. }
+@paragraph(style: intro, space_after: 6pt) { Find a command, topic or person by page number. For the full syntax of each command, see **`docs/language.notum`**. }
 @entry("@area", target: plots)
 @entry("@arrow", target: drawings)
 @entry("@bibliography", target: links)
 @entry("@box", target: columns)
+@entry("@capacitor", target: electrical)
 @entry("@cell", target: grids)
 @entry("@chart", target: charts)
 @entry("@circle", target: drawings)
@@ -2518,13 +2601,18 @@ Under the message Notum prints the line itself. Go to the line, then count along
 @entry("@footnote", target: links)
 @entry("@for", target: loops)
 @entry("@function", target: plots)
+@entry("@gate", target: electrical)
 @entry("@graph", target: networks)
 @entry("@grid", target: grids)
+@entry("@ground", target: electrical)
 @entry("@group", target: networks)
 @entry("@if", target: loops)
+@entry("@junction", target: electrical)
+@entry("@led", target: electrical)
 @entry("@let", target: values)
-@entry("@list", target: structure)
+@entry("@list", target: commands)
 @entry("@math", target: notation)
+@entry("@net", target: electrical)
 @entry("@node", target: networks)
 @entry("@outline", target: structure)
 @entry("@page", target: paper)
@@ -2535,11 +2623,12 @@ Under the message Notum prints the line itself. Go to the line, then count along
 @entry("@plot", target: plots)
 @entry("@polar", target: plots)
 @entry("@proof", target: notation)
-@entry("@ref", target: links)
+@entry("@ref", target: commands)
 @entry("@reference", target: charts)
 @entry("@region", target: grids)
+@entry("@resistor", target: electrical)
 @entry("@row", target: columns)
-@entry("@section", target: structure)
+@entry("@section", target: commands)
 @entry("@sources", target: links)
 @entry("@span", target: tables)
 @entry("@style", target: styles)
@@ -2547,7 +2636,9 @@ Under the message Notum prints the line itself. Go to the line, then count along
 @entry("@theme", target: styles)
 @entry("@theorem", target: notation)
 @entry("@title", target: first)
+@entry("@transistor", target: electrical)
 @entry("@usepath", target: drawings)
+@entry("@wire", target: electrical)
 @entry("Alignment, formulas", target: specimen)
 @entry("Alignment, tables", target: tables)
 @entry("Bold and italic", target: text)
@@ -2559,6 +2650,7 @@ Under the message Notum prints the line itself. Go to the line, then count along
 @entry("Contents list", target: structure)
 @entry("Contrast", target: colour)
 @entry("CSV files", target: charts)
+@entry("Electrical diagrams", target: electrical)
 @entry("Errors", target: build)
 @entry("Errors", target: trouble)
 @entry("Escapes", target: text)
@@ -2620,13 +2712,14 @@ Under the message Notum prints the line itself. Go to the line, then count along
 @entry("Newton, Isaac", target: links)
 @entry("Nightingale, Florence", target: data)
 @entry("Noether, Emmy", target: notation)
+@entry("Ohm, Georg", target: electrical)
 @entry("Planck, Max", target: plots)
 @entry("Recorde, Robert", target: specimen)
-@entry("Rutherford, Ernest", target: charts)
+@entry("Radioactive decay", target: charts)
 @entry("Schrödinger, Erwin", target: specimen)
 @entry("Smith, William", target: build)
 @entry("Snow, John", target: charts)
-@columns(5, gap: 6mm) {
+@columns(5, gap: 4mm) {
     @index
 }
 

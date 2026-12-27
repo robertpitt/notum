@@ -1260,6 +1260,38 @@ macro_rules! geometry {
             DASH.default("solid"), ARROWS.default($arrows))
     };
 }
+
+const PART_NAME: Arg = arg("name", Identifier, "Local name for terminal references");
+const PART_POSITION: Arg = arg(
+    "position",
+    Enum(&["above", "below", "left", "right"]),
+    "Label placement",
+);
+const PART_GAP: Arg = arg("gap", Coordinate, "Distance to the label centre");
+const ROTATE: Arg = arg("rotate", Number, "Clockwise rotation in degrees").default("0");
+
+macro_rules! electrical {
+    ($name:literal,$description:literal,$snippet:literal,$($args:expr),+ $(,)?) => {
+        cmd!($name, None, $description, $snippet, $($args),+,
+            NAMED_STYLE, TEXT_COLOR, STROKE, OPACITY.default("1"))
+    };
+}
+
+macro_rules! component {
+    (between $name:literal, $description:literal $(, $extra:expr)* $(,)?) => {
+        component!($name, $description, "(${1:A}, ${2:B})", P, Q, PART_NAME $(, $extra)*)
+    };
+    (at $name:literal, $description:literal, $snippet:literal $(, $extra:expr)* $(,)?) => {
+        component!($name, $description, $snippet, PART_NAME.pos(0).required(),
+            arg("center", Point, "Component centre").pos(1).required(), ROTATE $(, $extra)*)
+    };
+    ($name:literal,$description:literal,$snippet:literal,$($args:expr),+) => {
+        electrical!($name, $description, $snippet, $($args),+,
+            arg("mirror", SWITCH, "Reflect across the local horizontal axis").default("off"),
+            arg("label", MathLabel, "Text or formula"), PART_POSITION, PART_GAP)
+    };
+}
+
 pub(super) const DRAW: &[Cmd] = &[
     cmd!(
         "canvas",
@@ -1453,4 +1485,47 @@ pub(super) const DRAW: &[Cmd] = &[
         Q,
         arg("step", Coordinate, "Grid spacing").default("10")
     ),
+    electrical!(
+        "wire",
+        "Connect a chain of points or terminals",
+        "(${1:A}, ${2:B})",
+        P,
+        Q.variadic()
+    ),
+    electrical!("junction", "Join wires at a marked point", "(${1:A})", P),
+    cmd!(
+        "net",
+        None,
+        "Name and label a connection",
+        "(${1:A}, ${2:VCC})",
+        P,
+        arg("name", Identifier, "Net name").pos(1).required(),
+        TEXT_COLOR,
+        PART_POSITION,
+        PART_GAP
+    ),
+    electrical!(
+        "ground",
+        "Connect a terminal to ground",
+        "(${1:A})",
+        P,
+        ROTATE
+    ),
+    component!(between "resistor", "Draw a resistor"),
+    component!(between "capacitor", "Draw a capacitor"),
+    component!(between "inductor", "Draw an inductor"),
+    component!(between "battery", "Draw a battery with its positive terminal first"),
+    component!(between "voltage", "Draw a voltage source with its positive terminal first"),
+    component!(between "current", "Draw a current source pointing towards the second terminal"),
+    component!(between "switch", "Draw a switch",
+        arg("state", Enum(&["open", "closed"]), "Switch state").default("open")),
+    component!(between "diode", "Draw a diode with its anode first"),
+    component!(between "led", "Draw a light-emitting diode with its anode first"),
+    component!(at "transistor", "Place a bipolar transistor", "(${1:Q1}, (${2:80}, ${3:40}), type: ${4:npn})",
+        arg("type", Enum(&["npn", "pnp"]), "Transistor polarity").default("npn")),
+    component!(at "mosfet", "Place a MOSFET", "(${1:M1}, (${2:80}, ${3:40}), type: ${4:nmos})",
+        arg("type", Enum(&["nmos", "pmos"]), "Channel type").default("nmos")),
+    component!(at "opamp", "Place an operational amplifier", "(${1:U1}, (${2:80}, ${3:40}))"),
+    component!(at "gate", "Place a logic gate", "(${1:G1}, (${2:80}, ${3:40}), type: ${4:and})",
+        arg("type", Enum(&["and", "or", "not", "nand", "nor", "xor", "xnor"]), "Logic function").default("and")),
 ];
