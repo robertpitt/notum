@@ -13,7 +13,7 @@
   <a href="#features">Features</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#cli">CLI</a> ·
-  <a href="#preview-the-examples">Preview the PDFs</a> ·
+  <a href="examples/">Example gallery</a> ·
   <a href="docs/language.notum">Language specification</a>
 </p>
 
@@ -45,19 +45,41 @@ You can also [build the Android prototype](apps/android/README.md#run) for an AR
 
 ## Features
 
-Notum updates the preview as you type. If an edit breaks the layout, the last good preview stays on screen.
+✅ Yes · ◐ Partial or experimental · ❌ No
 
-| Task | Notum | Typst | LaTeX |
-|---|---|---|---|
-| Jump to the source | Click the page in Split view | Click the [web preview](https://typst.app/blog/2023/march-update/) | [SyncTeX in Overleaf](https://docs.overleaf.com/navigating-in-the-editor/working-with-the-pdf-viewer/moving-between-the-editor-and-pdf) |
-| Use Markdown | Open `.md` files directly | [cmarker](https://typst.app/universe/package/cmarker/) package | [markdown](https://ctan.org/pkg/markdown) package |
-| Arrange columns | `@columns` or `@grid` | [columns](https://typst.app/docs/reference/layout/columns/) or [grid](https://typst.app/docs/reference/layout/grid/) | `twocolumn` or [multicol](https://ctan.org/pkg/multicol) |
-| Number equations | `@equation` | Set [`numbering`](https://typst.app/docs/reference/math/equation/#parameters-numbering) | [equation](https://www.overleaf.com/learn/latex/Mathematical_expressions) environment |
-| Cite sources | Inline BibTeX or a `.bib` file | [BibLaTeX or Hayagriva](https://typst.app/docs/reference/model/bibliography/) | [BibTeX](https://ctan.org/pkg/bibtex) or [biblatex](https://ctan.org/pkg/biblatex) |
-| Plot data and functions | `@chart` and `@plot` | [Lilaq](https://typst.app/universe/package/lilaq/) package | [PGFPlots](https://ctan.org/pkg/pgfplots) package |
-| Draw diagrams | `@draw` | [Built-in shapes](https://typst.app/docs/reference/visualize/) or [CeTZ](https://typst.app/universe/package/cetz/) | [TikZ](https://ctan.org/pkg/pgf) package |
-| Export pages offline | PDF, SVG and PNG | [PDF, SVG and PNG](https://typst.app/docs/web-app/export-and-preview/) | PDF, then [convert to SVG or PNG](https://manpages.debian.org/testing/poppler-utils/pdftocairo.1.en.html) |
-| Publish on the web | HTML with MathML | [Experimental HTML export](https://typst.app/docs/reference/html/) | [TeX4ht](https://ctan.org/pkg/tex4ht) for HTML and MathML |
+The table includes standard packages. The app and live preview rows cover official editors only.
+
+| Feature | Notum | Typst | LaTeX |
+|:---|:---:|:---:|:---:|
+| Desktop app | ✅ | ❌ | ❌ |
+| Web app | ◐ | ✅ | ❌ |
+| Mobile app | ◐ | ❌ | ❌ |
+| Live preview | ✅ | ✅ | ❌ |
+| Fonts | ✅ | ✅ | ✅ |
+| OpenType glyph shaping | ✅ | ✅ | ✅ <sup>(via [fontspec](https://ctan.org/pkg/fontspec))</sup> |
+| Unicode input | ✅ | ✅ | ✅ |
+| Maths | ✅ | ✅ | ✅ |
+| Citations | ✅ | ✅ | ✅ |
+| Markdown input | ✅ | ✅ <sup>(via [cmarker](https://typst.app/universe/package/cmarker/))</sup> | ✅ <sup>(via [markdown](https://ctan.org/pkg/markdown))</sup> |
+| Graphs | ✅ | ✅ <sup>(via [diagraph](https://typst.app/universe/package/diagraph/))</sup> | ✅ <sup>(via [TikZ](https://tikz.dev/gd-usage-tikz))</sup> |
+| Charts | ✅ | ✅ <sup>(via [Lilaq](https://typst.app/universe/package/lilaq/))</sup> | ✅ <sup>(via [PGFPlots](https://ctan.org/pkg/pgfplots))</sup> |
+| Plots | ✅ | ✅ <sup>(via [Lilaq](https://typst.app/universe/package/lilaq/))</sup> | ✅ <sup>(via [PGFPlots](https://ctan.org/pkg/pgfplots))</sup> |
+| Drawings | ✅ | ✅ | ✅ <sup>(via [TikZ](https://ctan.org/pkg/pgf))</sup> |
+| PDF export | ✅ | ✅ | ✅ |
+| SVG and PNG export | ✅ | ✅ | ❌ |
+| HTML export | ✅ | ◐ | ✅ <sup>(via [lwarp](https://ctan.org/pkg/lwarp))</sup> |
+
+<details>
+<summary>Feature notes and third-party options</summary>
+
+- **Apps.** Notum runs on macOS and Linux. The [web editor](https://robertpitt.github.io/notum/) is experimental and the [Android app](apps/android/README.md) is a prototype. Typst provides a [web editor with live preview](https://typst.app/docs/web-app/).
+- **Third-party editors.** For Typst, options include [Tinymist for VS Code](https://marketplace.visualstudio.com/items?itemName=myriad-dreamin.tinymist) and [Typtic](https://play.google.com/store/apps/details?id=verbosus.typtic). For LaTeX, examples include [TeXstudio](https://www.texstudio.org/), [Overleaf](https://www.overleaf.com/) and [VerbTeX](https://play.google.com/store/apps/details?id=verbosus.verbtex).
+- **Typography.** Notum ships with [11 font faces](crates/notum-fonts/assets/), including Arabic and Simplified Chinese fallbacks. All three accept UTF-8 input. Glyph coverage depends on the fonts. The fontspec package requires XeLaTeX or LuaLaTeX.
+- **Markdown.** Notum opens Markdown files directly. The Typst and LaTeX packages let you include Markdown in a document. The [Typst web app](https://typst.app/pricing/) can also convert Markdown to Typst.
+- **Graphics.** Notum lays out networks automatically, turns tables into [charts](.github/images/kitchen-sync-12.png) and [plots functions](examples/waves.pdf). LaTeX includes [basic drawing tools](https://www.overleaf.com/learn/latex/Picture_environment). TikZ adds more drawing options and uses LuaTeX for automatic graph layout.
+- **Export.** Typst’s [HTML export](https://typst.app/docs/reference/html/) is experimental. LaTeX users can convert PDFs to SVG or PNG with a separate tool such as [pdftocairo](https://manpages.debian.org/testing/poppler-utils/pdftocairo.1.en.html).
+
+</details>
 
 ## Performance
 
@@ -112,23 +134,6 @@ To export every format in one pass, run the following command. You’ll find the
 ```sh
 ./notum build examples/kitchen-sync.notum --format pdf,html,svg,png
 ```
-
-## Preview the examples
-
-Open any PDF on GitHub to see the finished pages, then follow the source link to see how they were made.
-
-| Preview PDF | Inside | Source |
-|---|---|---|
-| [**From circles to waves**](examples/waves.pdf) | The one-page example shown above, with equations, a diagram and a plot | [waves.notum](examples/waves.notum) |
-| [**Kitchen Sync**](examples/kitchen-sync.pdf) | A 24-page tour of typography, equations, charts and page layouts | [kitchen-sync.notum](examples/kitchen-sync.notum) |
-| [**FOLD**](examples/fold.pdf) | An 8-page pocket journal about the Möbius strip, with two foldouts | [fold.notum](examples/fold.notum) |
-| [**Graphics**](examples/graphics.pdf) | 36 pages of scientific diagrams, probability distributions and plots | [graphics.notum](examples/graphics.notum) |
-
-### Inside Kitchen Sync
-
-| [Equations · p. 7](.github/images/kitchen-sync-7.png) | [Charts · p. 12](.github/images/kitchen-sync-12.png) | [Vector drawings · p. 19](.github/images/kitchen-sync-19.png) |
-|:---:|:---:|:---:|
-| [![Inline maths, numbered equations, matrices and integrals](.github/images/kitchen-sync-7.png)](.github/images/kitchen-sync-7.png) | [![Six charts comparing wait times and kitchen demand](.github/images/kitchen-sync-12.png)](.github/images/kitchen-sync-12.png) | [![Geometric constructions, Bézier curves and kitchen vessels](.github/images/kitchen-sync-19.png)](.github/images/kitchen-sync-19.png) |
 
 ## A first manuscript
 
