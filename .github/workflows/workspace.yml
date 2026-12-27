@@ -10,12 +10,13 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded branch and PR builds together. Each release gets its own slot.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'release' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
 jobs:
   verify:
-    # Supersede stale checks on busy branches, but let every published release finish.
-    concurrency:
-      group: verify-${{ matrix.os }}-${{ github.event_name }}-${{ github.ref }}
-      cancel-in-progress: ${{ github.event_name != 'release' }}
     strategy:
       fail-fast: false
       matrix:
@@ -35,17 +36,23 @@ jobs:
           channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
           rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt
           rustup override set "$channel"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ github.event_name == 'release' && 'release' || 'dev' }}
+          cache-bin: false
+      - run: cargo fmt --all --check
+      - name: Check embedded face fingerprints
+        working-directory: crates/notum-fonts/assets
+        run: shasum -a 256 -c SHA256SUMS
       - name: Install Linux editor libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev libfontconfig1-dev libwayland-dev libasound2-dev
-      - run: cargo fetch --locked
-      - run: cargo fmt --all --check
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev libfontconfig1-dev libwayland-dev libasound2-dev
+      - name: Fetch dependencies for this host
+        run: |
+          cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
       - run: cargo clippy --workspace --offline --locked --all-targets -- -D warnings
-      - name: Check embedded face fingerprints
-        working-directory: crates/notum-fonts/assets
-        run: shasum -a 256 -c SHA256SUMS
       - name: Run workspace tests
         if: github.event_name != 'release'
         run: cargo test --workspace --offline --locked
@@ -53,7 +60,6 @@ jobs:
       - name: Verify release builds and documentation
         if: github.event_name == 'release'
         run: |
-          cargo test --offline --locked --workspace --release --exclude notum-cli
           cargo test --workspace --offline --locked --release --all-targets
           cargo test --workspace --offline --locked --release --doc
       - name: Exercise native package and verify HTML in Chrome
@@ -85,9 +91,81 @@ jobs:
           retention-days: 7
           compression-level: 0
 
+  android:
+    name: Build unsigned Android APK (ARM64)
+    runs-on: ubuntu-24.04
+    env:
+      NDK_VERSION: '26.1.10909125'
+      CARGO_NDK_VERSION: '4.1.2'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: Install the pinned Rust toolchain and Android target
+        run: |
+          channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$channel" --profile minimal --component rustfmt --target aarch64-linux-android
+          rustup override set "$channel"
+          cargo fmt --manifest-path apps/android/Cargo.toml --check
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/android -> target
+          key: arm64-v8a-${{ env.NDK_VERSION }}-${{ env.CARGO_NDK_VERSION }}
+          cache-bin: false
+          cache-directories: build/ndk-tools
+      - name: Prepare the SDK and cargo-ndk
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34' 'build-tools;34.0.0' "ndk;$NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          cargo install cargo-ndk --locked --version "$CARGO_NDK_VERSION" --root build/ndk-tools
+          echo "$GITHUB_WORKSPACE/build/ndk-tools/bin" >> "$GITHUB_PATH"
+      - name: Build the release APK without a signing key
+        working-directory: apps/android/platform/android
+        run: ./gradlew --no-daemon --build-cache :app:assembleRelease
+      - name: Check and package the unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          output=apps/android/platform/android/app/build/outputs/apk/release
+          apk="$output/app-release-unsigned.apk"
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.+-]+)?$ ]]
+          if [[ $(jq -er '.elements[0].versionName' "$output/output-metadata.json") != "$version" ]]; then
+            echo "::error::Android versionName must match workspace version $version"
+            exit 1
+          fi
+          unzip -tqq "$apk" classes.dex lib/arm64-v8a/libnotum_android.so
+          signer="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          test -x "$signer"
+          if "$signer" verify "$apk" 2>/dev/null; then
+            echo "::error::Unexpected signed APK"
+            exit 1
+          fi
+          name="notum-$version-android-arm64-v8a-unsigned.apk"
+          mkdir -p build/android
+          cp "$apk" "build/android/$name"
+          cd build/android
+          sha256sum "$name" > "$name.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notum-android-arm64-v8a-unsigned
+          path: build/android/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
+
   attach:
     name: Attach packages to the published release
-    needs: verify
+    needs: [verify, android]
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
@@ -98,7 +176,7 @@ jobs:
           pattern: notum-*
           merge-multiple: true
           path: dist
-      - name: Verify both packages and upload to the original release
+      - name: Verify the desktop packages and APK and upload to the original release
         working-directory: dist
         shell: bash
         env:
@@ -120,6 +198,10 @@ jobs:
             ' "$base.evidence.json" >/dev/null
             assets+=("$base.tar.gz" "$base.tar.gz.sha256" "$base.evidence.json")
           done
+          apk="notum-$version-android-arm64-v8a-unsigned.apk"
+          digest=$(sha256sum "$apk")
+          [[ $(cat "$apk.sha256") == "$digest" ]]
+          assets+=("$apk" "$apk.sha256")
 
           # Never create a release or follow a moved tag on a rerun.
           release=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID")
@@ -162,8 +244,14 @@ jobs:
           channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
           rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-unknown
           rustup override set "$channel"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+          cache-directories: build/wasm-tools
+      - name: Install the binding generator matching Cargo.lock
+        run: |
           version=$(python3 -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("Cargo.lock", "rb"))["package"] if p["name"] == "wasm-bindgen"))')
-          cargo install wasm-bindgen-cli --locked --version "$version" --root build/wasm-tools
+          cargo install wasm-bindgen-cli --bin wasm-bindgen --locked --version "$version" --root build/wasm-tools
       - name: Build the site from the release commit
         id: bundle
         run: |

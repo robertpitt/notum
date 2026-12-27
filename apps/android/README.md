@@ -38,7 +38,7 @@ From the repository root, prepare the pinned Rust toolchain once.
 
 ```sh
 rustup target add aarch64-linux-android
-cargo install cargo-ndk --locked
+cargo install cargo-ndk --version 4.1.2 --locked
 ```
 
 Connect an ARM64 device or start an ARM64 emulator with Vulkan. Then run
@@ -52,6 +52,28 @@ run `./gradlew :app:assembleDebug` in [platform/android](platform/android).
 Gradle runs Cargo and writes `app/build/outputs/apk/debug/app-debug.apk`.
 The Android crate has its own lockfile so its pinned backend stays isolated
 from desktop and web builds.
+
+## Unsigned release APK
+
+The [workspace workflow](../../.github/workflows/workspace.yml) builds the
+ARM64 APK in parallel with the desktop checks on branch pushes, pull requests
+and published releases. Download the `notum-android-arm64-v8a-unsigned`
+artifact from the workflow run within seven days. Publishing a release also
+attaches the versioned APK and its SHA-256 checksum alongside the desktop
+packages. Keep the app's `versionName` in [build.gradle](platform/android/app/build.gradle)
+in sync with the workspace version when preparing a release.
+
+To build the same unsigned APK locally, run from the repository root
+
+```sh
+cd apps/android/platform/android
+./gradlew --build-cache :app:assembleRelease
+```
+
+The output is `app/build/outputs/apk/release/app-release-unsigned.apk`.
+Android requires a signature before installation. For device testing,
+`./apps/launch-android.sh` from the repository root builds and installs
+the debug APK with the local debug key.
 
 ## Emulator setup
 
