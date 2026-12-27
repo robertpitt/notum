@@ -49,7 +49,9 @@ Unpack it and run this in the extracted folder. The fonts and example are includ
 
 You’ll see [Kitchen Sync](examples/kitchen-sync.notum), an editable 24-page guide. **Click the title in the preview** to jump to its source. Change `@title { Kitchen Sync }` to `@title { My Cookbook }` and watch the page update.
 
-You can also build the [Android](apps/android/README.md#run) and [iOS](apps/ios/README.md) prototypes for ARM64. A native Windows app is planned.
+**Windows x64** builds are configured for the next [versioned release](https://github.com/robertpitt/notum/releases). Choose the standalone `x86_64-pc-windows-msvc.exe` download for the command line, or extract the matching ZIP and open `notum-editor.exe` for the desktop editor. Keep the ZIP’s `fonts` folder beside the executables.
+
+You can also build the [Android](apps/android/README.md#run) and [iOS](apps/ios/README.md) prototypes for ARM64.
 
 > [!NOTE]
 > **Notum 0.1 is a work in progress.** The language and page layout may change between builds. [Report a problem](https://github.com/robertpitt/notum/issues) with a small example of what you tried.

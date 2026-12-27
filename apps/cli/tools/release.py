@@ -9,9 +9,10 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
-os.chdir(ROOT)
+WINDOWS = "x86_64-pc-windows-msvc"
 
 
 def output(*args):
@@ -20,6 +21,46 @@ def output(*args):
 
 def checksum(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def save_artifact(source, destination):
+    shutil.copy(source, destination)
+    digest = checksum(destination)
+    # The Linux publish job compares the complete sha256sum line byte for byte.
+    destination.with_name(destination.name + ".sha256").write_text(
+        f"{digest}  {destination.name}\n", encoding="utf-8", newline="\n"
+    )
+    return digest
+
+
+def archive(package, host):
+    """Pack the directory, then verify the files from the actual download."""
+    paths = sorted(f for f in package.rglob("*") if f.is_file())
+    (package / "SHA256SUMS").write_text(
+        "".join(f"{checksum(f)}  {f.relative_to(package).as_posix()}\n" for f in paths),
+        encoding="utf-8",
+        newline="\n",
+    )
+    extracted = package.parent / "verify"
+    if host == WINDOWS:
+        candidate = package.parent / (package.name + ".zip")
+        with zipfile.ZipFile(candidate, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            for path in [*paths, package / "SHA256SUMS"]:
+                bundle.write(path, path.relative_to(package.parent).as_posix())
+        with zipfile.ZipFile(candidate) as bundle:
+            bundle.extractall(extracted)
+    else:
+        candidate = package.parent / (package.name + ".tar.gz")
+        with tarfile.open(candidate, "w:gz") as bundle:
+            bundle.add(package, arcname=package.name)
+        with tarfile.open(candidate) as bundle:
+            bundle.extractall(extracted, filter="data")
+    unpacked = extracted / package.name
+    for row in (unpacked / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+        expected, path = row.split("  ", 1)
+        if checksum(unpacked / path) != expected:
+            raise RuntimeError(f"checksum mismatch for {path}")
+    return candidate, unpacked
 
 
 def notices(meta, dest, *, target=None):
@@ -55,16 +96,16 @@ def notices(meta, dest, *, target=None):
             shutil.copy(src.with_name(f"zed-xim-{version}") / "LICENSE", folder)
         if name in {"pathfinder_geometry", "pathfinder_simd"}:
             # These crates ship the notice as a source header, without a README.
-            header = (src / "src/lib.rs").read_text().split("\n\n", 1)[0]
+            header = (src / "src/lib.rs").read_text(encoding="utf-8").split("\n\n", 1)[0]
             if "Copyright" not in header or "Apache License" not in header:
                 raise RuntimeError(f"Review the license notice for {name}")
-            (folder / "NOTICE.txt").write_text(header + "\n")
+            (folder / "NOTICE.txt").write_text(header + "\n", encoding="utf-8")
         if not list(folder.iterdir()):
             shutil.copy(src / "README.md", folder)
         index.append(
             f"{name} {version} | {package['license']} | {package.get('repository') or 'https://crates.io/crates/' + name}"
         )
-    (dest / "DEPENDENCIES.txt").write_text("\n".join(sorted(index)) + "\n")
+    (dest / "DEPENDENCIES.txt").write_text("\n".join(sorted(index)) + "\n", encoding="utf-8")
     shutil.copy("crates/notum-citations/assets/NOTICE.md", dest / "CSL.md")
     shutil.copy("crates/notum-svg/NOTICE.txt", dest / "notum-svg.txt")
     for path in Path("crates/notum-fonts/assets").iterdir():
@@ -78,19 +119,24 @@ def smoke(binary, root, portable):
     home.mkdir()
     paper = Path(shutil.copy(binary.parent / "examples/kitchen-sync.notum", root))
     env = {"HOME": str(home), "PATH": str(home), "LANG": "C"}
+    if os.name == "nt":
+        # Windows needs SystemRoot to resolve system DLLs. Keep all writable
+        # user directories isolated from the account running the smoke test.
+        env.update(SystemRoot=os.environ["SystemRoot"], USERPROFILE=str(home),
+                   TEMP=str(home), TMP=str(home))
 
     def run(*args):
         subprocess.run([str(binary), *args], env=env, cwd=root, check=True)
 
     # A CLI-only installation must not depend on an editor or nearby assets.
-    executable = root / "standalone" / "notum"
+    executable = root / "standalone" / binary.name
     executable.parent.mkdir()
     shutil.copy(portable, executable)
     subprocess.run([executable, "check", paper.name], env=env, cwd=root, check=True)
 
     # A packaged CLI requires the matching resources beside the executable.
     # Missing or corrupt files must never silently change layout.
-    damaged = root / "damaged" / "notum"
+    damaged = root / "damaged" / binary.name
     damaged.parent.mkdir()
     shutil.copy(binary, damaged)
     def expect_failure(expected):
@@ -113,7 +159,7 @@ def smoke(binary, root, portable):
     run("build", spec, "--format", "pdf,html", "--out", "specification")
     for name in ["check", "pdf", "html", "preview", "export"]:
         run(name, paper.name)
-    args = ("build", paper.name, "--format", "html,pdf,svg,png")
+    args = ("build", paper.name, "--format", "html,pdf,svg,png,latex-zip")
     run(*args)
     output = root / "build" / paper.stem
     first = {path.name: checksum(path) for path in output.iterdir()}
@@ -127,6 +173,10 @@ def smoke(binary, root, portable):
         for path in (root / "build" / action).glob("*.*"):
             if not path.name.startswith(".") and first[path.name] != checksum(path):
                 raise RuntimeError(f"standalone {action} differs for {path.name}")
+    subprocess.run(
+        [binary, "editor", "--headless-smoke-test"],
+        cwd=root, env=env, check=True, timeout=60,
+    )
     return first
 
 
@@ -182,6 +232,7 @@ def main():
         for line in output("rustc", "-vV").splitlines()
         if line.startswith("host:")
     )
+    suffix = ".exe" if host == WINDOWS else ""
     meta = json.loads(
         output(
             "cargo",
@@ -198,7 +249,7 @@ def main():
     name = f"notum-{version}-{host}"
     dist = ROOT / "build" / "dist"
     dist.mkdir(exist_ok=True, parents=True)
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=dist.parent) as tmp:
         work = Path(tmp)
         package = work / name
         package.mkdir()
@@ -206,7 +257,7 @@ def main():
         try:
             for executable, build in builds.items():
                 subprocess.run([*build, "--features", "notum-fonts/shared-fallbacks"], check=True)
-                shutil.copy(release / executable, package)
+                shutil.copy(release / (executable + suffix), package)
         finally:
             # Restore the regular standalone cargo outputs for source users.
             for build in builds.values():
@@ -219,32 +270,10 @@ def main():
         shutil.copy("examples/kitchen-sync.notum", package / "examples")
         shutil.copytree("apps/cli/notices", package / "notices")
         notices(meta, package / "notices")
-        paths = sorted(f for f in package.rglob("*") if f.is_file())
-        (package / "SHA256SUMS").write_text(
-            "".join(f"{checksum(f)}  {f.relative_to(package)}\n" for f in paths)
-        )
-        destination = dist / (name + ".tar.gz")
-        with tarfile.open(work / "candidate.tar.gz", "w:gz") as bundle:
-            bundle.add(package, arcname=name)
-        # Exercise the binary actually archived, in a different directory.
-        with tarfile.open(work / "candidate.tar.gz") as bundle:
-            extracted = work / "verify"
-            bundle.extractall(extracted, filter="data")
-        unpacked = extracted / name
-        for row in (unpacked / "SHA256SUMS").read_text().splitlines():
-            expected, path = row.split("  ", 1)
-            if checksum(unpacked / path) != expected:
-                raise RuntimeError(f"checksum mismatch for {path}")
-        hashes = smoke(unpacked / "notum", work, release / "notum")
-        subprocess.run(
-            [unpacked / "notum", "editor", "--headless-smoke-test"],
-            cwd=work, env={"PATH": str(work / "home"), "HOME": str(work / "home")},
-            check=True, timeout=60,
-        )
-        shutil.copy(work / "candidate.tar.gz", destination)
-        destination.with_suffix(".gz.sha256").write_text(
-            f"{checksum(destination)}  {destination.name}\n"
-        )
+        candidate, unpacked = archive(package, host)
+        cli = "notum" + suffix
+        hashes = smoke(unpacked / cli, work, release / cli)
+        destination = dist / candidate.name
         revision = subprocess.run(
             ["git", "rev-parse", "--verify", "HEAD"],
             capture_output=True,
@@ -260,7 +289,7 @@ def main():
             else None,
             "rustc": output("rustc", "-V"),
             "checksums": {
-                str(path): checksum(path)
+                path.as_posix(): checksum(path)
                 for path in [
                     Path("Cargo.lock"),
                     Path("docs/language.notum"),
@@ -268,9 +297,15 @@ def main():
                     Path("crates/notum-fonts/assets/SHA256SUMS"),
                 ]
             },
-            "package_sha256": checksum(destination),
+            "package_sha256": save_artifact(candidate, destination),
             "outputs": hashes,
         }
+        if host == WINDOWS:
+            # Publish the CLI tested without neighbouring resources, never
+            # the smaller shared-font build that needs the rest of the ZIP.
+            evidence["standalone_sha256"] = save_artifact(
+                work / "standalone" / cli, dist / (name + ".exe")
+            )
         (dist / (name + ".evidence.json")).write_text(
             json.dumps(evidence, indent=2, sort_keys=True) + "\n"
         )
@@ -278,6 +313,7 @@ def main():
 
 
 if __name__ == "__main__":
+    os.chdir(ROOT)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--web", action="store_true", help="stage the static Pages site")
     if parser.parse_args().web:

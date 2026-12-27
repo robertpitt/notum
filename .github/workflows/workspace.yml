@@ -129,6 +129,55 @@ jobs:
           retention-days: 7
           compression-level: 0
 
+  windows:
+    name: Windows (x64 MSVC)
+    needs: plan
+    concurrency:
+      group: notum-windows-${{ needs.plan.outputs.publish == 'true' && github.run_id || github.ref }}
+      cancel-in-progress: true
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Preserve manuscript and resource bytes on checkout
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the pinned MSVC toolchain
+        run: |
+          $channel = python -c "import tomllib; print(tomllib.load(open('rust-toolchain.toml', 'rb'))['toolchain']['channel'])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $toolchain = "$($channel)-x86_64-pc-windows-msvc"
+          rustup toolchain install $toolchain --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup override set $toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: windows-release
+          cache-bin: false
+      - run: cargo fetch --locked --target x86_64-pc-windows-msvc
+      - name: Build and smoke-test the standalone CLI and extracted desktop ZIP
+        run: python apps/cli/tools/release.py
+      - name: Save verified Windows release files
+        if: needs.plan.outputs.publish == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: notum-Windows
+          path: |
+            build/dist/notum-*-x86_64-pc-windows-msvc.zip
+            build/dist/notum-*-x86_64-pc-windows-msvc.zip.sha256
+            build/dist/notum-*-x86_64-pc-windows-msvc.exe
+            build/dist/notum-*-x86_64-pc-windows-msvc.exe.sha256
+            build/dist/notum-*-x86_64-pc-windows-msvc.evidence.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
+
   android:
     name: Android (ARM64)
     needs: plan
@@ -220,7 +269,7 @@ jobs:
 
   publish:
     name: Publish v${{ needs.plan.outputs.version }}
-    needs: [plan, verify, android, web]
+    needs: [plan, verify, windows, android, web]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     concurrency:
@@ -249,14 +298,25 @@ jobs:
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="v$version"
           assets=()
-          for host in aarch64-apple-darwin x86_64-unknown-linux-gnu; do
+          for host in aarch64-apple-darwin x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
             base="notum-$version-$host"
-            digest=$(sha256sum "$base.tar.gz")
-            [[ $(cat "$base.tar.gz.sha256") == "$digest" ]]
-            jq -e --arg version "$version" --arg host "$host" --arg sha "$GITHUB_SHA" --arg hash "${digest%% *}" '
-              .version == $version and .host == $host and .revision == $sha and .dirty == false and .package_sha256 == $hash
+            archive="$base.tar.gz"
+            standalone=""
+            if [[ $host == x86_64-pc-windows-msvc ]]; then
+              archive="$base.zip"
+              digest=$(sha256sum "$base.exe")
+              [[ $(cat "$base.exe.sha256") == "$digest" ]]
+              standalone=${digest%% *}
+              assets+=("$base.exe" "$base.exe.sha256")
+            fi
+            digest=$(sha256sum "$archive")
+            [[ $(cat "$archive.sha256") == "$digest" ]]
+            jq -e --arg version "$version" --arg host "$host" --arg sha "$GITHUB_SHA" \
+              --arg hash "${digest%% *}" --arg standalone "$standalone" '
+              .version == $version and .host == $host and .revision == $sha and .dirty == false and
+              .package_sha256 == $hash and ($standalone == "" or .standalone_sha256 == $standalone)
             ' "$base.evidence.json" >/dev/null
-            assets+=("$base.tar.gz" "$base.tar.gz.sha256" "$base.evidence.json")
+            assets+=("$archive" "$archive.sha256" "$base.evidence.json")
           done
           apk="notum-$version-android-arm64-v8a-unsigned.apk"
           digest=$(sha256sum "$apk")
