@@ -78,6 +78,7 @@ The table includes standard packages. The app and live preview rows cover offici
 | Drawings | ✅ | ✅ | ✅ <sup>(via [TikZ](https://ctan.org/pkg/pgf))</sup> |
 | PDF export | ✅ | ✅ | ✅ |
 | SVG and PNG export | ✅ | ✅ | ❌ |
+| [LaTeX export](#export-a-latex-submission) | ✅ `.tex` or `.zip` | ❌ | Native source |
 | HTML export | ✅ | ◐ | ✅ <sup>(via [lwarp](https://ctan.org/pkg/lwarp))</sup> |
 
 <details>
@@ -88,7 +89,7 @@ The table includes standard packages. The app and live preview rows cover offici
 - **Typography.** Notum ships with [11 font faces](crates/notum-fonts/assets/), including Arabic and Simplified Chinese fallbacks. All three accept UTF-8 input. Glyph coverage depends on the fonts. The fontspec package requires XeLaTeX or LuaLaTeX.
 - **Markdown.** Notum opens Markdown files directly. The Typst and LaTeX packages let you include Markdown in a document. The [Typst web app](https://typst.app/pricing/) can also convert Markdown to Typst.
 - **Graphics.** Notum lays out networks automatically, turns tables into [charts](.github/images/kitchen-sync-12.png) and [plots functions](examples/waves.pdf). LaTeX includes [basic drawing tools](https://www.overleaf.com/learn/latex/Picture_environment). TikZ adds more drawing options and uses LuaTeX for automatic graph layout.
-- **Export.** Typst’s [HTML export](https://typst.app/docs/reference/html/) is experimental. LaTeX users can convert PDFs to SVG or PNG with a separate tool such as [pdftocairo](https://manpages.debian.org/testing/poppler-utils/pdftocairo.1.en.html).
+- **Export.** Notum exports editable LaTeX source or a ZIP project with figures and references. Typst’s [export formats](https://typst.app/docs/web-app/export-and-preview/) include PDF, SVG, PNG and [experimental HTML](https://typst.app/docs/reference/html/). LaTeX users can convert PDFs to SVG or PNG with a separate tool such as [pdftocairo](https://manpages.debian.org/testing/poppler-utils/pdftocairo.1.en.html).
 
 </details>
 
