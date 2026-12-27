@@ -55,13 +55,16 @@ from desktop and web builds.
 
 ## Unsigned release APK
 
-The [workspace workflow](../../.github/workflows/workspace.yml) builds the
-ARM64 APK in parallel with the desktop checks on branch pushes, pull requests
-and published releases. Download the `notum-android-arm64-v8a-unsigned`
-artifact from the workflow run within seven days. Publishing a release also
-attaches the versioned APK and its SHA-256 checksum alongside the desktop
-packages. Keep the app's `versionName` in [build.gradle](platform/android/app/build.gradle)
-in sync with the workspace version when preparing a release.
+The [workspace workflow](../../.github/workflows/workspace.yml) tests input
+handling, checks Rust for ARM64 and compiles Java on ordinary pushes to
+`main` and on pull requests. A push that increases `[workspace.package].version`
+in the [root manifest](../../Cargo.toml) builds the unsigned APK and publishes
+it with its SHA-256 checksum alongside the desktop packages.
+
+To prepare a release, run `python3 .github/scripts/version.py bump X.Y.Z` from
+the repository root with the next version. This updates both Cargo manifests
+and lockfiles, sets Android's `versionName`, increments `versionCode` and
+updates the download links. Review and commit the changes together.
 
 To build the same unsigned APK locally, run from the repository root
 

@@ -3,20 +3,36 @@ name: Notum workspace
 on:
   pull_request:
   push:
-    branches: ['**']
-  release:
-    types: [published]
+    branches: [main]
 
 permissions:
   contents: read
 
-# Cancel superseded branch and PR builds together. Each release gets its own slot.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'release' && github.run_id || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'release' }}
-
 jobs:
+  plan:
+    name: Check the workspace version
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python3 -B -m unittest discover -s .github/scripts
+      - id: version
+        run: python3 .github/scripts/version.py plan
+
   verify:
+    needs: plan
+    # Supersede routine checks without cancelling a version bump still building.
+    concurrency:
+      group: notum-verify-${{ matrix.os }}-${{ needs.plan.outputs.publish == 'true' && github.run_id || github.ref }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
@@ -24,9 +40,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
-      # Tags can restore default-branch caches, but not caches from other tags.
-      # Compile the same optimized dependencies on main and on release runs.
-      VERIFY_PROFILE: ${{ (github.event_name == 'release' || github.ref_name == github.event.repository.default_branch) && 'release' || 'dev' }}
+      VERIFY_PROFILE: ${{ needs.plan.outputs.publish == 'true' && 'release' || 'dev' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -66,7 +80,7 @@ jobs:
           cargo test --workspace --offline --locked --release --all-targets
           cargo test --workspace --offline --locked --release --doc
       - name: Exercise native package and verify HTML in Chrome
-        if: github.event_name == 'release'
+        if: needs.plan.outputs.publish == 'true'
         run: |
           python3 -m pip install playwright==1.42.0
           if [ "$RUNNER_OS" = macOS ]; then
@@ -81,7 +95,7 @@ jobs:
           cd build/dist
           shasum -a 256 -c *.sha256
       - name: Save verified release files
-        if: github.event_name == 'release'
+        if: needs.plan.outputs.publish == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: notum-${{ runner.os }}
@@ -95,7 +109,11 @@ jobs:
           compression-level: 0
 
   android:
-    name: Build unsigned Android APK (ARM64)
+    name: Android (ARM64)
+    needs: plan
+    concurrency:
+      group: notum-android-${{ needs.plan.outputs.publish == 'true' && github.run_id || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     env:
       NDK_VERSION: '26.1.10909125'
@@ -133,17 +151,26 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           cargo install cargo-ndk --locked --version "$CARGO_NDK_VERSION" --root build/ndk-tools
           echo "$GITHUB_WORKSPACE/build/ndk-tools/bin" >> "$GITHUB_PATH"
+      - name: Check Android Rust and Java sources
+        if: needs.plan.outputs.publish != 'true'
+        working-directory: apps/android
+        run: |
+          cargo ndk -t arm64-v8a -P 26 check --lib --locked
+          cd platform/android
+          ./gradlew --no-daemon --build-cache :app:compileDebugJavaWithJavac -x :app:buildRustDebug
       - name: Build the release APK without a signing key
+        if: needs.plan.outputs.publish == 'true'
         working-directory: apps/android/platform/android
         run: ./gradlew --no-daemon --build-cache :app:assembleRelease
       - name: Check and package the unsigned APK
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          version: ${{ needs.plan.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
           output=apps/android/platform/android/app/build/outputs/apk/release
           apk="$output/app-release-unsigned.apk"
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.+-]+)?$ ]]
           if [[ $(jq -er '.elements[0].versionName' "$output/output-metadata.json") != "$version" ]]; then
             echo "::error::Android versionName must match workspace version $version"
             exit 1
@@ -161,6 +188,7 @@ jobs:
           cd build/android
           sha256sum "$name" > "$name.sha256"
       - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.publish == 'true'
         with:
           name: notum-android-arm64-v8a-unsigned
           path: build/android/
@@ -169,38 +197,43 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-  attach:
-    name: Attach packages to the published release
-    needs: [verify, android]
-    if: github.event_name == 'release'
+  publish:
+    name: Publish v${{ needs.plan.outputs.version }}
+    needs: [plan, verify, android, web]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: notum-publish
+      cancel-in-progress: false
     permissions:
       contents: write
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
     steps:
       - uses: actions/download-artifact@v8
         with:
           pattern: notum-*
           merge-multiple: true
           path: dist
-      - name: Verify the desktop packages and APK and upload to the original release
+      - name: Verify all packages and publish the tested revision
+        id: release
         working-directory: dist
         shell: bash
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ github.event.release.id }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          version: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
-          version=$(jq -ers 'map(.version) | unique | select(length == 1) | .[0]' *.evidence.json)
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.+-]+)?$ ]]
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
           assets=()
           for host in aarch64-apple-darwin x86_64-unknown-linux-gnu; do
             base="notum-$version-$host"
             digest=$(sha256sum "$base.tar.gz")
             [[ $(cat "$base.tar.gz.sha256") == "$digest" ]]
-            jq -e --arg host "$host" --arg sha "$GITHUB_SHA" --arg hash "${digest%% *}" '
-              .host == $host and .revision == $sha and .dirty == false and .package_sha256 == $hash
+            jq -e --arg version "$version" --arg host "$host" --arg sha "$GITHUB_SHA" --arg hash "${digest%% *}" '
+              .version == $version and .host == $host and .revision == $sha and .dirty == false and .package_sha256 == $hash
             ' "$base.evidence.json" >/dev/null
             assets+=("$base.tar.gz" "$base.tar.gz.sha256" "$base.evidence.json")
           done
@@ -209,13 +242,41 @@ jobs:
           [[ $(cat "$apk.sha256") == "$digest" ]]
           assets+=("$apk" "$apk.sha256")
 
-          # Never create a release or follow a moved tag on a rerun.
-          release=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID")
-          jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false' <<<"$release" >/dev/null
-          ref=$(jq -rn --arg ref "$GITHUB_REF" '$ref | @uri')
-          [[ $(gh api "repos/$GH_REPO/commits/$ref" --jq .sha) == "$GITHUB_SHA" ]]
+          # A slower build or rerun must never take Latest from a newer version.
+          repo="repos/$GH_REPO"
+          releases=$(gh api --paginate "$repo/releases?per_page=100" | jq -es 'add')
+          newer=$(jq -r --arg version "$version" '
+            any(.[] | select(.draft == false and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")));
+              (.tag_name[1:] | split(".") | map(tonumber)) > ($version | split(".") | map(tonumber)))
+          ' <<<"$releases")
+          if [[ "$newer" == true ]]; then
+            echo "A newer release is already published. Skipping $tag." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
 
-          # Resume partial uploads without deleting assets on a live release.
+          # Pin the tag to this push even if main advances while the packages build.
+          release=$(jq -c --arg tag "$tag" '.[] | select(.tag_name == $tag)' <<<"$releases")
+          refs=$(gh api "$repo/git/matching-refs/tags/$tag")
+          if jq -e --arg name "refs/tags/$tag" 'any(.[]; .ref == $name)' <<<"$refs" >/dev/null; then
+            if [[ $(gh api "$repo/commits/tags/$tag" --jq .sha) != "$GITHUB_SHA" ]]; then
+              echo "::error::$tag already points to a different commit"
+              exit 1
+            fi
+          else
+            [[ -z "$release" ]] || { echo "::error::Existing release has no matching tag"; exit 1; }
+            gh api -X POST "$repo/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --silent
+          fi
+          if [[ -z "$release" ]]; then
+            release=$(gh api -X POST "$repo/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
+              -f name="Notum $version" -F draft=true -F generate_release_notes=true)
+          fi
+          id=$(jq -er '.id' <<<"$release")
+          draft=$(jq -r '.draft' <<<"$release")
+          if [[ "$draft" == true ]]; then
+            jq -e --arg sha "$GITHUB_SHA" '.target_commitish == $sha' <<<"$release" >/dev/null
+          fi
+
+          # Only resume an incomplete draft. Never replace a published asset.
           missing=()
           for file in "${assets[@]}"; do
             digest=$(sha256sum "$file")
@@ -228,12 +289,19 @@ jobs:
             fi
           done
           if (( ${#missing[@]} )); then
-            gh release upload -- "$RELEASE_TAG" "${missing[@]}"
+            [[ "$draft" == true ]]
+            gh release upload -- "$tag" "${missing[@]}"
           fi
+          [[ $(gh api "$repo/commits/tags/$tag" --jq .sha) == "$GITHUB_SHA" ]]
+          if [[ "$draft" == true ]]; then
+            gh api -X PATCH "$repo/releases/$id" -F draft=false -f make_latest=true --jq .html_url
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   web:
     name: Build and test the released browser editor
-    if: github.event_name == 'release'
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     outputs:
       artifact: ${{ steps.bundle.outputs.name }}
@@ -277,8 +345,8 @@ jobs:
 
   pages:
     name: Deploy the newest published release to GitHub Pages
-    needs: web
-    if: github.event_name == 'release'
+    needs: [plan, web, publish]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.publish.outputs.release_id != ''
     runs-on: ubuntu-latest
     concurrency:
       group: github-pages
@@ -296,20 +364,18 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ github.event.release.id }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_ID: ${{ needs.publish.outputs.release_id }}
+          RELEASE_TAG: v${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
           # Check after acquiring the deployment slot, including on reruns.
-          latest=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
-            jq -es 'add | map(select(.draft == false and .published_at)) | max_by([.published_at, .id]) // error("No published releases")')
+          latest=$(gh api "repos/$GH_REPO/releases/latest")
           if [[ $(jq -r .id <<<"$latest") != "$RELEASE_ID" ]]; then
             echo "A newer release is available. Skipping deployment." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag' <<<"$latest" >/dev/null
-          ref=$(jq -rn --arg ref "$GITHUB_REF" '$ref | @uri')
-          [[ $(gh api "repos/$GH_REPO/commits/$ref" --jq .sha) == "$GITHUB_SHA" ]]
+          [[ $(gh api "repos/$GH_REPO/commits/tags/$RELEASE_TAG" --jq .sha) == "$GITHUB_SHA" ]]
           echo 'deploy=true' >> "$GITHUB_OUTPUT"
       - name: Publish the tested browser bundle
         if: steps.current.outputs.deploy == 'true'
