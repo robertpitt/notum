@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="#try-notum"><strong>Try Notum</strong></a> ·
+  <a href="#watch-notum-in-action">Watch the demos</a> ·
   <a href="#features">Features</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#cli">CLI</a> ·
@@ -24,6 +25,15 @@
   <a href="examples/waves.notum">View the source</a> ·
   <a href="examples/waves.pdf">Preview the PDF</a>
 </p>
+
+## Watch Notum in action
+
+| [![Watch Umbra on YouTube](https://i.ytimg.com/vi/OJL5_CSIi00/maxresdefault.jpg)](https://youtu.be/OJL5_CSIi00) | [![Watch Vortex on YouTube](https://i.ytimg.com/vi/taLT5-PgRkA/maxresdefault.jpg)](https://youtu.be/taLT5-PgRkA) |
+|:---:|:---:|
+| [**▶ Umbra · 1 min**](https://youtu.be/OJL5_CSIi00) | [**▶ Vortex · 1 min**](https://youtu.be/taLT5-PgRkA) |
+| Turn Texas electricity data into charts for a paper on the solar eclipse. | Typeset the Navier–Stokes equations, plot a pulse and draw a vector diagram. |
+
+For sharper text, choose **1080p** or higher under **Settings → Quality** in YouTube.
 
 ## Try Notum
 
