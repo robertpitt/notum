@@ -9,6 +9,8 @@ mod dock;
 mod minimap;
 #[cfg(target_os = "macos")]
 mod pdf;
+mod raster;
+mod schedule;
 use gpui_kit::{
     assets::IconName,
     component::{
@@ -128,6 +130,7 @@ struct Tile {
     failed: bool,
     stale: bool,
     resolution: u32,
+    last_used: u64,
 }
 
 impl Tile {
@@ -178,6 +181,8 @@ pub struct Preview {
     list: ListState,
     pages: Vec<Page>,
     tiles: BTreeMap<usize, Tile>,
+    motion: schedule::Motion,
+    tick: u64,
     current: usize,
     pub(super) highlight: Option<SourceLocation>,
 }
@@ -240,12 +245,7 @@ impl Preview {
 impl Preview {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let list = ListState::new(0, ListAlignment::Top, px(260.));
-        list.set_scroll_handler(cx.listener(|view, event: &ListScrollEvent, window, cx| {
-            let first = event.visible_range.start;
-            view.current = first;
-            let keep = first.saturating_sub(2)..event.visible_range.end + 2;
-            // Dropping a pending Task cancels offscreen work.
-            view.tiles.retain(|n, _| keep.contains(n));
+        list.set_scroll_handler(cx.listener(|_, _: &ListScrollEvent, window, cx| {
             // ListState is mutably borrowed during its callback, so read
             // the new anchor once GPUI has finished handling the wheel event.
             cx.defer_in(window, |view, _, cx| view.scrolled(cx));
@@ -269,6 +269,8 @@ impl Preview {
             list,
             pages: vec![],
             tiles: BTreeMap::new(),
+            motion: Default::default(),
+            tick: 0,
             current: 0,
             highlight: None,
         }
@@ -310,7 +312,7 @@ impl Preview {
         // A covered window may not receive another layout pass immediately.
         // Write mode requests only thumbnail resolution on its own surface.
         if !self.obscured {
-            self.request_page(self.current, cx);
+            self.schedule(cx);
         }
         cx.notify();
     }
@@ -345,7 +347,6 @@ impl Preview {
 
     fn scroll(&mut self, n: usize, offset: Pixels, cx: &mut Context<Self>) {
         self.current = n.min(self.pages.len().saturating_sub(1));
-        self.tiles.retain(|n, _| n.abs_diff(self.current) <= 3);
         self.list.scroll_to(ListOffset {
             item_ix: self.current,
             offset_in_item: offset,
@@ -398,99 +399,17 @@ impl Preview {
                 self.pdf = (format == Format::Pdf).then(|| pdf::Document::new(&self.pages));
             }
             self.tiles.clear();
-            self.request_page(self.current, cx);
+            self.schedule(cx);
         }
         cx.notify();
     }
 
-    fn request_page(&mut self, n: usize, cx: &mut Context<Self>) {
-        let Some(page) = self.pages.get(n) else {
-            return;
-        };
-        if self.format == Format::Html {
-            return;
-        }
-        let png = self.format == Format::Png;
-        let resolution = if self.miniature {
-            256
-        } else if png {
-            3072
-        } else {
-            512 * (3. * self.zoom.clamp(1., 2.)).ceil() as u32
-        };
-        let tile = self.tiles.entry(n).or_default();
-        if tile.resolution != resolution {
-            tile.resolution = resolution;
-            tile.pending = None;
-            tile.stale = true;
-            tile.failed = false;
-        }
-        if tile.pending.is_none() && (tile.image.is_none() || tile.stale) && !tile.failed {
-            let svg = page.svg.clone();
-            let requested = svg.clone();
-            let previous = tile.frame.take().zip(tile.image.clone());
-            let renderer = cx.svg_renderer();
-            // Bound GPU allocations even for unusual manuscript dimensions.
-            let width = (resolution as f32).min(4096. * page.aspect).max(1.);
-            let height = (width / page.aspect).clamp(1., 4096.);
-            let size = size(
-                DevicePixels(width.round() as i32),
-                DevicePixels(height.round() as i32),
-            );
-            #[cfg(target_os = "macos")]
-            let pdf = self.pdf.clone();
-            let task = cx.background_spawn(async move {
-                #[cfg(target_os = "macos")]
-                if let Some(doc) = pdf {
-                    return doc
-                        .render(n, size.width.0 as u32, size.height.0 as u32)
-                        .map(|image| (image, None));
-                }
-                if png && png_fits(&svg) {
-                    let pixels =
-                        notum_svg::render(svg.as_bytes()).map_err(|e| anyhow::anyhow!("{e}"))?;
-                    return bitmap(pixels.width(), pixels.height(), pixels.take())
-                        .map(|image| (image, None));
-                }
-                let width = size.width.0 as u32;
-                let height = size.height.0 as u32;
-                let previous = previous
-                    .as_ref()
-                    .and_then(|(frame, image)| Some((frame, image.as_bytes(0)?)));
-                if let Some((frame, bytes)) =
-                    notum_svg::PreviewFrame::render_bgra(&svg, width, height, previous)
-                {
-                    return bgra_image(width, height, bytes).map(|image| (image, Some(frame)));
-                }
-                let parsed = renderer.parse_svg(svg.as_bytes())?;
-                let image = renderer.render_parsed(&parsed, SvgSize::ExactSize(size))?;
-                Ok::<_, anyhow::Error>((image, None))
-            });
-            tile.pending = Some(cx.spawn(async move |this, cx| {
-                let result = task.await;
-                let _ = this.update(cx, |view, cx| {
-                    if let Some(tile) = view.tiles.get_mut(&n) {
-                        let stale = !Arc::ptr_eq(&view.pages[n].svg, &requested);
-                        let (image, frame) = result.ok().unzip();
-                        tile.frame = frame.flatten();
-                        tile.finish(stale, image);
-                        if stale && !view.obscured {
-                            view.request_page(n, cx);
-                        }
-                        cx.notify();
-                    }
-                });
-            }));
-        }
-    }
-
     fn page(&mut self, n: usize, cx: &mut Context<Self>) -> AnyElement {
-        self.request_page(n, cx);
         let Some(page) = self.pages.get(n) else {
             return div().into_any_element();
         };
-        let tile = &self.tiles[&n];
-        let ready = tile.current();
+        let tile = self.tiles.get(&n);
+        let ready = tile.is_some_and(Tile::current);
         let highlight = self
             .highlight
             .as_ref()
@@ -523,7 +442,7 @@ impl Preview {
                     .border(BORDER)
                     .border_color(rgb(0xd2d2dd))
                     .overflow_hidden()
-                    .when_some(tile.image.as_ref(), |this, image| {
+                    .when_some(tile.and_then(|t| t.image.as_ref()), |this, image| {
                         this.child(img(image.clone()).size_full())
                     })
                     .when_some(
@@ -574,7 +493,7 @@ impl Preview {
                             },
                         ))
                     })
-                    .when(tile.failed, |this| {
+                    .when(tile.is_some_and(|t| t.failed), |this| {
                         this.p_4()
                             .text_color(rgb(0xaa3333))
                             .child("Could not draw page")
@@ -585,7 +504,9 @@ impl Preview {
 }
 
 impl Render for Preview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The list borrows its state while measuring rows. Schedule once after layout.
+        cx.defer_in(window, |view, _, cx| view.schedule(cx));
         let measure = cx.weak_entity();
         let mut pane = div()
             .relative()

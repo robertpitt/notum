@@ -47,3 +47,25 @@ export function unsaved(dirty) {
     if (dirty) window.addEventListener("beforeunload", warn);
     else window.removeEventListener("beforeunload", warn);
 }
+
+// Share a single Wasm instance across previews. Each preview submits only its
+// next page, so a fast scroll cannot queue an entire manuscript here.
+let painter;
+let tail = Promise.resolve();
+export function raster(module, svg, width, height, png) {
+    const job = tail.then(() => new Promise((resolve, reject) => {
+        if (!painter) {
+            painter = new Worker(new URL("raster.js", document.baseURI), { type: "module" });
+            painter.postMessage({ module });
+        }
+        painter.onmessage = ({ data }) => data.error ? reject(data.error) : resolve(data.pixels);
+        painter.onerror = event => {
+            painter.terminate();
+            painter = undefined;
+            reject(event.message || "Could not start the page renderer");
+        };
+        painter.postMessage({ svg, width, height, png });
+    }));
+    tail = job.then(() => {}, () => {});
+    return job;
+}

@@ -29,12 +29,20 @@ def editor_url(pages):
             thread.join()
 
 
-# Listen to the real compilation messages without exposing test APIs in the app.
+# Observe the workers without adding test APIs or retaining raster buffers.
 OBSERVE = """
 window.builds = [];
+window.rasters = [];
 window.Worker = class extends Worker {
     constructor(...args) {
         super(...args);
+        if (new URL(args[0], document.baseURI).pathname.endsWith("/raster.js")) {
+            this.addEventListener("message", ({data}) => {
+                if (data.error) throw Error(data.error);
+                rasters.push(data.pixels[0]);
+            });
+            return;
+        }
         let pages = [];
         this.addEventListener("message", ({data}) => {
             if (data.error) {
@@ -62,11 +70,23 @@ def check(page, url, revision=None):
         assert page.evaluate("document.baseURI") == f"{url}{revision}/"
     assert page.evaluate("builds[0].changed") == 38
     assert page.evaluate("builds[0].rows.length > 0")
-    # Allow the first visible page to finish rasterising. The compiler worker
-    # completes before GPUI uploads its texture.
-    page.wait_for_timeout(1000)
+    # Prefetch starts only once all visible pages have finished rasterising.
+    page.wait_for_function("rasters.includes(1536) && rasters.includes(512)")
+    page.wait_for_timeout(250)
     title = dict(x=766, y=60, width=500, height=45)
     original = page.screenshot(clip=title)
+    # Scroll to another page and wait for sharp pixels. Returning to the
+    # title must reuse the correct revision.
+    page.mouse.move(1030, 438)
+    page.evaluate("rasters.length = 0")
+    page.mouse.wheel(0, 2200)
+    page.wait_for_function("rasters.includes(1536)")
+    page.wait_for_timeout(250)
+    assert page.screenshot(clip=title) != original
+    page.mouse.wheel(0, -2200)
+    page.wait_for_timeout(400)
+    assert page.screenshot(clip=title) == original
+    assert page.evaluate("builds.length") == 1
     page.mouse.click(1016, 83)
     page.wait_for_timeout(300)
     # Click-to-source puts the caret at the start of @title { Notum Documentation }.
@@ -106,7 +126,7 @@ def check(page, url, revision=None):
     assert all(request.startswith(url) for request in requests), requests
     assert len([url for url in requests if url.endswith(".wasm")]) == 1
     assert not errors, errors
-    print("Documentation rendered, edited, downloaded and recovered. Waves opened locally.")
+    print("Documentation rendered, scrolled, edited, downloaded and recovered. Waves opened locally.")
 
 
 parser = argparse.ArgumentParser(description=__doc__)

@@ -206,12 +206,14 @@ impl Preview {
             return;
         }
         let mut top = self.list.logical_scroll_top();
+        self.track_motion(top, cx);
         self.current = top.item_ix.min(self.pages.len() - 1);
         top.item_ix = self.current;
         top.offset_in_item += self.viewport.size.height / 2.;
         let width = self.viewport.size.width * self.zoom;
         let center = normalize(top, &self.pages, width);
         self.current = center.item_ix;
+        self.schedule(cx);
         cx.emit(PageScroll);
         cx.notify();
     }
@@ -249,6 +251,7 @@ impl Paper {
             .partition_point(|&start| start <= target)
             .saturating_sub(1);
         view.scroll(index, px((target - self.starts[index]) as f32), cx);
+        view.track_motion(view.list.logical_scroll_top(), cx);
         view.current = self
             .starts
             .partition_point(|&start| start <= target + self.half)

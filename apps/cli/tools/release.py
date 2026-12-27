@@ -155,7 +155,7 @@ def stage_web(site, source, revision, meta, target):
     # Only ship browser runtime files from a clean staging directory.
     assets = site / revision
     assets.mkdir()
-    for name in ("notum-editor.js", "notum-editor_bg.wasm", "compiler.js"):
+    for name in ("notum-editor.js", "notum-editor_bg.wasm", "compiler.js", "raster.js"):
         shutil.copy(source / name, assets)
     shutil.copytree(source / "snippets", assets / "snippets")
     licenses = assets / "notices"

@@ -111,16 +111,6 @@ impl Preview {
             viewport.width,
         );
         self.current = page;
-        let bottom = camera::normalize(
-            ListOffset {
-                item_ix: top.item_ix,
-                offset_in_item: top.offset_in_item + viewport.height + px(260.),
-            },
-            &self.pages,
-            viewport.width,
-        );
-        self.tiles
-            .retain(|&n, _| n >= top.item_ix.saturating_sub(4) && n <= bottom.item_ix + 2);
         self.list.scroll_to(top);
     }
 }
