@@ -103,7 +103,7 @@ cargo ndk -t arm64-v8a -P 26 clippy --locked --lib -- -D warnings
 
 The [editor tests](platform/android/app/src/androidTest/java/dev/notum/android/EditorTest.java)
 exercise keyboard input, Unicode, highlighting, undo, flick scrolling in Split,
-save conflicts and reopening.
+Activity recreation with unsaved changes, save conflicts and reopening.
 They substitute the picker result and use real Android content streams with
 a temporary file. The [reader test](platform/android/app/src/androidTest/java/dev/notum/android/ReaderTest.java)
 checks rendered pixels after pinch and swipe gestures. Use a portrait emulator
@@ -117,14 +117,71 @@ adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w dev.notum.android.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
+## Measure the bridge
+
+Run the [release comparison](benchmark-bridge.sh) from the checkout root with
+an unlocked, dedicated ARM64 emulator or test device. The script builds the
+given revision and the working tree with the same target and release settings.
+It installs debug-signed **release** builds as `dev.notum.android.bridgebench`
+and `dev.notum.android.bridgebench.test`, leaving the usual Notum package untouched. It writes
+the APKs, logs and summary under an isolated `build/android-bridge.*` directory.
+Allow space for a second Rust build.
+
+```sh
+ANDROID_SERIAL=emulator-5566 apps/android/benchmark-bridge.sh f9615ca
+```
+
+The [instrumentation](platform/android/app/src/androidTest/java/dev/notum/android/BridgeBenchmark.java)
+is opt-in. Each process starts from Kitchen Sync. Each motion case warms up
+with 100 moves and times 400 synchronous SurfaceView calls with 5 ms sleeps
+between injections. Events are constructed before starting the timer.
+The cursor test invokes the posted reporter at the end of the document.
+The edit test replaces its final UTF-16 unit with alternating ASCII letters
+through the live Editable. Each editor case warms up 30 times and records
+120 calls with 8 ms sleeps. Edit time includes Android editor and watcher work.
+The reporter lookup, time waiting on the UI looper and the subsequent
+asynchronous work are outside the timers.
+
+For each of three rounds, run the original then the replacement, then swap
+both the build and gesture orders. [Summarize](summarize-bridge.py) each
+statistic by its median across the six runs per build. This keeps every
+process equally weighted. The script checks that the manuscript and measured
+sample counts match.
+
+### Reference results
+
+On an API 33 ARM64 emulator (1080 × 2280, Apple M2 Max), the comparison
+against `f9615ca` used GPUI 0.3.0, NDK 26.1.10909125, target API 26 and
+106,323 UTF-16 units of Kitchen Sync. Times are microseconds per callback.
+
+| UI work | Original median | New median | Reduction | Original p95 | New p95 |
+|---|---:|---:|---:|---:|---:|
+| One-finger move | 60.10 | 52.38 | 12.9% | 138.21 | 110.50 |
+| Two-finger move | 20.02 | 18.10 | 9.6% | 40.27 | 32.67 |
+| Cursor report | 293.00 | 21.94 | 92.5% | 492.98 | 49.35 |
+| Single-unit edit | 1,288.31 | 729.79 | 43.4% | 1,954.77 | 1,429.58 |
+
+All 12 trials completed. Every motion call had to return success. The new
+one-finger median was lower in five of the six pairs. Individual runs varied,
+including one original one-finger median of 25.25 µs and one new two-finger
+p95 of 59.08 µs. Compare like gestures across builds. The active GPUI
+workload differs between a pan and a pinch. These are emulator UI-thread
+times only. They exclude queue residence, frame production, presentation
+and any measurement of the separate NativeActivity example.
+
 ## How it works
 
 [MainActivity](platform/android/app/src/main/java/dev/notum/android/MainActivity.java)
-passes lifecycle events, surfaces and touch coordinates through the
-[JNI bridge](src/bridge.rs) to the pinned
-[gpui-mobile host](https://github.com/itsbalamurali/gpui-mobile/blob/a6d4262a4d2b5cb75faf609b9e325e4df08f78c4/src/android/host.rs).
-The host owns one render thread for the process. It starts GPUI 0.3.0 on the
-first surface and reconnects subsequent surfaces to the existing window.
+embeds [GpuiSurfaceView](../../crates/gpui-android/java/dev/gpui/android/GpuiSurfaceView.java)
+under Android's native controls. [gpui-android](../../crates/gpui-android/src/platform.rs)
+owns surface attachment, input and gesture dispatch. A one- or two-finger
+sample crosses JNI once using primitives. One bounded queue transfers it
+to the GPUI looper. The window recognizes ordinary gestures. Both contacts
+must be in the preview to start a pinch. Each move updates the center and
+scale together. The [pinned mobile host](https://github.com/itsbalamurali/gpui-mobile/blob/a6d4262a4d2b5cb75faf609b9e325e4df08f78c4/src/android/host.rs)
+retains its process-lived render thread, frame scheduler and GPU surface
+lifecycle. The [whole-window example](../../crates/gpui-android/examples/native.rs)
+instead connects NativeActivity's input queue to the same window dispatcher.
 
 The [workspace](src/workspace.rs) keeps separate source snapshots for each tab.
 The [document adapter](src/document.rs) uses a Notum editing session to reuse
@@ -133,7 +190,13 @@ and renders visible pages and neighbours. Each reply carries a revision so stale
 results cannot replace a more recent preview. The [GPUI layout](src/lib.rs) composes
 the [toolbar](src/toolbar.rs), [menus](src/menu.rs) and preview around a native
 [EditText](platform/android/app/src/main/java/dev/notum/android/SourceEditor.java).
-The bridge converts between UTF-8 byte positions and Android UTF-16 offsets.
+The [app JNI code](src/bridge.rs) handles editor and document services.
+The [editor adapter](src/edit.rs) applies revisioned UTF-16 changes to UTF-8
+source and caches a position for nearby typing. Cursor notifications carry
+only the buffer, revision and offset. A missing revision triggers a snapshot.
+The editor indexes changed lines locally and snapshots text for highlighting
+after the debounce. Rust still clones the current source for the compile worker.
+Word counts update with the matching compiler reply.
 HTML uses a WebView with scripting and network access disabled. PDF uses
 Android's PdfRenderer on the generated document.
 

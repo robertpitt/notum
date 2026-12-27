@@ -1381,6 +1381,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpui-android"
+version = "0.1.0"
+dependencies = [
+ "android-activity",
+ "android_logger",
+ "concurrent-queue",
+ "gpui",
+ "gpui-mobile",
+ "jni 0.22.5",
+ "libc",
+ "log",
+ "ndk",
+ "ndk-sys",
+]
+
+[[package]]
 name = "gpui-macros"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2510,14 +2526,11 @@ dependencies = [
 name = "notum-android"
 version = "0.1.0"
 dependencies = [
- "android-activity",
- "android_logger",
  "async-channel",
  "gpui",
- "gpui-mobile",
+ "gpui-android",
  "jni 0.22.5",
  "log",
- "ndk",
  "notem-ui",
  "notum-analysis",
  "notum-assets",

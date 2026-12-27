@@ -3,7 +3,7 @@
 
 mod article;
 #[cfg(target_os = "android")]
-pub(crate) use article::activity_changed;
+pub(crate) use article::{activity_changed, activity_generation};
 #[cfg(target_os = "android")]
 mod pdf;
 
@@ -78,7 +78,7 @@ enum Job {
 }
 
 enum Reply {
-    Built(Box<Build>),
+    Built(Box<Build>, usize),
     Painted(Request, Image),
 }
 
@@ -99,7 +99,9 @@ fn run(requests: Receiver<(u64, Job)>, replies: Sender<(u64, Reply)>, renderer: 
                 }
                 #[cfg(target_os = "android")]
                 pdf.take();
-                Reply::Built(Box::new(compiler.compile(source, kind)))
+                use unicode_segmentation::UnicodeSegmentation;
+                let words = source.unicode_words().count();
+                Reply::Built(Box::new(compiler.compile(source, kind)), words)
             }
             Job::Paint(request) => {
                 let image = match request.format {
@@ -162,7 +164,8 @@ impl Raster {
                             return;
                         }
                         match reply {
-                            Reply::Built(build) => {
+                            Reply::Built(build, words) => {
+                                view.docs.current_mut().words = words;
                                 if let Some(waiter) = raster.waiting_export.take() {
                                     let _ = waiter.try_send(build.result.clone());
                                 }

@@ -1,7 +1,7 @@
 //! One Android PdfRenderer per revision. All Java calls here run on the
 //! page worker, including closing the descriptor on the next source edit.
 use super::{Document, Image};
-use gpui_mobile::android::jni as mobile;
+use gpui_android::mobile;
 use jni::{
     Env,
     errors::Error,

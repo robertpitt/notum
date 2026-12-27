@@ -373,16 +373,29 @@ impl Viewer {
                 };
                 self.dispatch(cmd, cx);
             }
-            Event::Changed(source) => {
+            Event::Changed(change) => {
+                let doc = self.docs.current_mut();
+                if change.revision <= self.editor.revision {
+                    return;
+                }
+                if self.editor.apply(&mut doc.source, change).is_none() {
+                    host::edit("snapshot", "");
+                    return;
+                }
                 self.notice = None;
                 self.error = None;
-                let doc = self.docs.current_mut();
-                doc.changed(source);
+                doc.cursor = doc
+                    .source
+                    .floor_char_boundary(doc.cursor.min(doc.source.len()));
                 self.raster.compile(doc.source.clone(), &doc.name, false);
             }
-            Event::Cursor(at) => {
+            Event::Cursor { revision, offset } => {
                 let doc = self.docs.current_mut();
-                doc.cursor = doc.source.floor_char_boundary(at.min(doc.source.len()));
+                if revision == self.editor.revision
+                    && let Some(byte) = self.editor.cursor(&doc.source, offset)
+                {
+                    doc.cursor = byte;
+                }
             }
             Event::Scroll(line) => {
                 if (self.minimap() || self.mode() == Mode::Split && self.preferences.linked_scroll)

@@ -1,23 +1,17 @@
 //! JNI entry points on the Android UI thread. Only the GPUI thread owns the view.
 
+use crate::Viewer;
 use gpui::{App, AppContext, WindowOptions};
-use gpui_mobile::android::{host, jni as mobile};
+use gpui_android::mobile;
 use jni::{
     EnvUnowned,
-    errors::{Error, Result, ThrowRuntimeExAndDefault},
-    objects::{JFloatArray, JIntArray, JObject},
+    errors::{Result, ThrowRuntimeExAndDefault},
+    objects::{JIntArray, JObject},
 };
-use ndk::native_window::NativeWindow;
-
-use crate::Viewer;
-
-// gpui-mobile also links android-activity's NativeActivity glue, which imports
-// this Rust symbol. MainActivity uses nativeStart instead and never calls it.
-#[unsafe(no_mangle)]
-pub fn android_main(_app: android_activity::AndroidApp) {}
 
 fn launch(cx: &mut App) {
     let open = cx.open_window(WindowOptions::default(), |window, cx| {
+        gpui_android::bind(window, cx);
         cx.new(|cx| Viewer::new(window, cx))
     });
     cx.spawn(async move |_| match open.await {
@@ -34,115 +28,11 @@ pub extern "system" fn Java_dev_notum_android_MainActivity_nativeStart<'local>(
     activity: JObject<'local>,
 ) {
     env.with_env(|env| -> Result<()> {
-        android_logger::init_once(
-            android_logger::Config::default()
-                .with_tag("Notum")
-                .with_max_level(log::LevelFilter::Info),
-        );
-        mobile::install_panic_hook();
-        // Refresh the Activity reference on recreation. The render thread and
-        // its GPUI app are process-lived, so start() launches the view once.
-        if let Err(message) = mobile::set_host_activity(env, &activity) {
+        if let Err(message) = gpui_android::start(env, &activity, launch) {
             return env.throw(message);
         }
         crate::raster::activity_changed();
-        host::start(launch);
         Ok(())
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_notum_android_MainActivity_nativeAttach<'local>(
-    mut env: EnvUnowned<'local>,
-    _activity: JObject<'local>,
-    surface: JObject<'local>,
-    density: f32,
-) {
-    env.with_env(|env| -> Result<()> {
-        // SAFETY: MainActivity supplies its live Surface from SurfaceHolder.Callback
-        // in this JNI frame. NativeWindow acquires its own reference and releases
-        // it on drop. The casts bridge ndk and jni's different jni-sys versions.
-        let window =
-            unsafe { NativeWindow::from_surface(env.get_raw().cast(), surface.as_raw().cast()) }
-                .ok_or(Error::NullPtr("ANativeWindow_fromSurface"))?;
-        host::surface_created(window, density);
-        Ok(())
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_notum_android_MainActivity_nativeDetach(
-    mut env: EnvUnowned,
-    _activity: JObject,
-) {
-    env.with_env(|_| -> Result<()> {
-        // SurfaceHolder requires us to stop drawing before this callback returns.
-        host::surface_destroyed();
-        Ok(())
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_notum_android_MainActivity_nativeResume(
-    mut env: EnvUnowned,
-    _activity: JObject,
-) {
-    env.with_env(|_| -> Result<()> {
-        host::resumed();
-        Ok(())
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_notum_android_MainActivity_nativePause(
-    mut env: EnvUnowned,
-    _activity: JObject,
-) {
-    env.with_env(|_| -> Result<()> {
-        host::paused();
-        Ok(())
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_notum_android_MainActivity_nativeTouch<'local>(
-    mut env: EnvUnowned<'local>,
-    _activity: JObject<'local>,
-    action: i32,
-    index: i32,
-    ids: JIntArray<'local>,
-    xs: JFloatArray<'local>,
-    ys: JFloatArray<'local>,
-) -> bool {
-    env.with_env(|env| -> Result<bool> {
-        // A MotionEvent has at most 32 distinct pointer IDs. Pass physical
-        // coordinates through unchanged. The mobile backend applies density.
-        const MAX: usize = 32;
-        let len = ids.len(env)?;
-        if len > MAX || index as usize >= len || xs.len(env)? != len || ys.len(env)? != len {
-            return Ok(false);
-        }
-        let mut id = [0; MAX];
-        let mut x = [0.; MAX];
-        let mut y = [0.; MAX];
-        ids.get_region(env, 0, &mut id[..len])?;
-        xs.get_region(env, 0, &mut x[..len])?;
-        ys.get_region(env, 0, &mut y[..len])?;
-        let pointers: [host::Pointer; MAX] = std::array::from_fn(|i| host::Pointer {
-            id: id[i],
-            x: x[i],
-            y: y[i],
-        });
-        Ok(host::motion_event(
-            action as u32,
-            index as usize,
-            &pointers[..len],
-        ))
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -168,6 +58,18 @@ fn with_activity(f: impl FnOnce(&mut Env, &JObject) -> Result<()>) {
 }
 
 pub fn layout(visible: bool, top: f32, bottom: f32, width: f32, font_size: f32, dirty: bool) {
+    #[derive(Clone, Copy, PartialEq)]
+    struct Layout(u64, bool, [f32; 4], bool);
+    thread_local! { static LAST: std::cell::Cell<Option<Layout>> = const {std::cell::Cell::new(None)}; }
+    let layout = Layout(
+        crate::raster::activity_generation(),
+        visible,
+        [top, bottom, width, font_size],
+        dirty,
+    );
+    if LAST.get() == Some(layout) {
+        return;
+    }
     with_activity(|env, activity| {
         env.call_method(
             activity,
@@ -182,6 +84,7 @@ pub fn layout(visible: bool, top: f32, bottom: f32, width: f32, font_size: f32, 
                 JValue::Bool(dirty),
             ],
         )?;
+        LAST.set(Some(layout));
         Ok(())
     });
 }
@@ -342,14 +245,10 @@ pub extern "system" fn Java_dev_notum_android_MainActivity_nativeEvent<'local>(
     value: JString<'local>,
     name: JString<'local>,
     source: JString<'local>,
-    offset: i32,
-    buffer: i32,
 ) {
     env.with_env(|env| -> Result<()> {
         let event = match kind.try_to_string(env)?.as_str() {
             "shortcut" => Event::Shortcut(value.try_to_string(env)?),
-            "changed" => Event::Changed(value.try_to_string(env)?),
-            "cursor" => Event::Cursor(text::byte_at(&value.try_to_string(env)?, offset)),
             "filter" => Event::Filter(value.try_to_string(env)?),
             "opened" => Event::Opened {
                 uri: value.try_to_string(env)?,
@@ -366,10 +265,46 @@ pub extern "system" fn Java_dev_notum_android_MainActivity_nativeEvent<'local>(
             "back" => Event::Back,
             _ => return Ok(()),
         };
-        send(buffer, event);
+        send(0, event);
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_notum_android_SourceEditor_nativeEdit<'local>(
+    mut env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    buffer: i32,
+    revision: i64,
+    start: i32,
+    removed: i32,
+    inserted: JString<'local>,
+) {
+    env.with_env(|env| -> Result<()> {
+        send(
+            buffer,
+            Event::Changed(crate::edit::Change {
+                revision,
+                start,
+                removed,
+                inserted: inserted.try_to_string(env)?,
+            }),
+        );
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_notum_android_SourceEditor_nativeCursor(
+    _: EnvUnowned,
+    _: JClass,
+    buffer: i32,
+    revision: i64,
+    offset: i32,
+) {
+    send(buffer, Event::Cursor { revision, offset });
 }
 
 #[unsafe(no_mangle)]

@@ -36,6 +36,8 @@ import java.util.concurrent.Executors;
  * GPUI owns the surrounding chrome and positions this view in logical pixels.
  */
 final class SourceEditor extends EditText {
+    private static native void nativeEdit(int buffer, long revision, int start, int removed, String inserted);
+    private static native void nativeCursor(int buffer, long revision, int offset);
     private static native void nativeScroll(int buffer, double line);
     private static native int[] nativeHighlight(String source);
     private static native int nativePosition(String source, int byteOffset);
@@ -46,6 +48,8 @@ final class SourceEditor extends EditText {
     // Mirrors the process-lived GPUI window across Activity recreation.
     private static String source = "";
     private static int cursor, buffer;
+    private static long revision;
+    private int loadedBuffer;
     private boolean loaded;
     private int[] colors;
     private int paintedFrom = -1, paintedTo = -1;
@@ -80,9 +84,24 @@ final class SourceEditor extends EditText {
         setVerticalScrollBarEnabled(true);
         setHorizontallyScrolling(false);
         addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            private boolean splitPair;
+
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                splitPair = loaded && (splitsPair(s, start) || splitsPair(s, start + count));
+            }
 
             public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (loaded && loadedBuffer == buffer) {
+                    source = null;
+                    revision++;
+                    String inserted = android.text.TextUtils.substring(s, start, start + count);
+                    reindex(start, before, inserted);
+                    if (splitPair || splitsPair(s, start) || splitsPair(s, start + count)) {
+                        nativeEdit(buffer, revision, -1, 0, snapshot());
+                    } else {
+                        nativeEdit(buffer, revision, start, before, inserted);
+                    }
+                }
                 if (fields == null) return;
                 if (start < fields[field] || start + before > fields[field + 1]) {
                     fields = null;
@@ -98,12 +117,27 @@ final class SourceEditor extends EditText {
             public void afterTextChanged(Editable text) {
                 if (!loaded) return;
                 stopFling();
-                source = text.toString();
-                indexLines();
-                MainActivity.nativeEvent("changed", source, "", "", 0, buffer);
                 scheduleParse();
             }
         });
+    }
+
+    private static boolean splitsPair(CharSequence value, int at) {
+        return at > 0 && at < value.length()
+                && Character.isSurrogatePair(value.charAt(at - 1), value.charAt(at));
+    }
+
+    // Snapshot only for debounced highlighting, commands and recreation.
+    private String snapshot() {
+        if (source == null) source = getText().toString();
+        return source;
+    }
+
+    void saveForRecreation() {
+        if (loaded && loadedBuffer == buffer) {
+            snapshot();
+            cursor = Math.max(0, getSelectionEnd());
+        }
     }
 
     private int dp(float value) {
@@ -142,6 +176,7 @@ final class SourceEditor extends EditText {
 
     void load(String value, int id) {
         buffer = id;
+        revision = 0;
         loaded = false;
         removeCallbacks(reportCursor);
         stopMotion();
@@ -155,6 +190,7 @@ final class SourceEditor extends EditText {
 
     private void ensureLoaded() {
         if (loaded) return;
+        loadedBuffer = buffer;
         setText(source);
         indexLines();
         setSelection(Math.min(cursor, length()));
@@ -169,6 +205,35 @@ final class SourceEditor extends EditText {
         if (lines != lineStarts.length) lineStarts = new int[lines];
         for (int i = 1; i < lines; i++) lineStarts[i] = source.indexOf('\n', lineStarts[i - 1]) + 1;
         updateGutter();
+    }
+
+    private int firstLineAfter(int at) {
+        int found = Arrays.binarySearch(lineStarts, at);
+        return found < 0 ? ~found : found + 1;
+    }
+
+    // Line starts in (start, start + removed] disappear. Only the inserted
+    // fragment needs a newline scan. A same-length inline edit moves no lines.
+    private void reindex(int start, int removed, String inserted) {
+        int first = firstLineAfter(start);
+        int tail = firstLineAfter(start + removed);
+        int added = 0;
+        for (int i = inserted.indexOf('\n'); i >= 0; i = inserted.indexOf('\n', i + 1)) added++;
+        int delta = inserted.length() - removed;
+        int[] old = lineStarts;
+        int count = old.length - (tail - first) + added;
+        if (old.length != count) {
+            lineStarts = Arrays.copyOf(old, count);
+            System.arraycopy(old, tail, lineStarts, first + added, old.length - tail);
+        }
+        int next = first;
+        for (int i = inserted.indexOf('\n'); i >= 0; i = inserted.indexOf('\n', i + 1)) {
+            lineStarts[next++] = start + i + 1;
+        }
+        if (delta != 0) {
+            for (int i = next; i < count; i++) lineStarts[i] += delta;
+        }
+        if (old.length != count) updateGutter();
     }
 
     private void updateGutter() {
@@ -202,9 +267,9 @@ final class SourceEditor extends EditText {
     }
 
     private final Runnable reportCursor = () -> {
-        if (loaded && getSelectionEnd() >= 0) {
+        if (loaded && loadedBuffer == buffer && getSelectionEnd() >= 0) {
             cursor = getSelectionEnd();
-            MainActivity.nativeEvent("cursor", source, "", "", cursor, buffer);
+            nativeCursor(buffer, revision, cursor);
         }
     };
 
@@ -297,6 +362,9 @@ final class SourceEditor extends EditText {
 
     @Override
     protected void onDetachedFromWindow() {
+        saveForRecreation();
+        removeCallbacks(reportCursor);
+        removeCallbacks(parse);
         stopMotion();
         super.onDetachedFromWindow();
     }
@@ -354,7 +422,7 @@ final class SourceEditor extends EditText {
         queued = false;
         if (!loaded || getVisibility() != VISIBLE || parsing) return;
         parsing = true;
-        String snapshot = source;
+        String snapshot = snapshot();
         PARSER.execute(() -> {
             int[] runs = nativeHighlight(snapshot);
             post(() -> {
@@ -434,6 +502,9 @@ final class SourceEditor extends EditText {
         int a = Math.max(0, Math.min(getSelectionStart(), getSelectionEnd()));
         int b = Math.max(a, Math.max(getSelectionStart(), getSelectionEnd()));
         switch (action) {
+            case "snapshot":
+                nativeEdit(buffer, revision, -1, 0, snapshot());
+                return;
             case "focus":
                 post(() -> {
                     requestFocus();
@@ -447,7 +518,7 @@ final class SourceEditor extends EditText {
             case "paste": onTextContextMenuItem(android.R.id.pasteAsPlainText); return;
             case "selectAll": selectAll(); return;
             case "find": case "replace":
-                search("replace".equals(action), a < b ? source.substring(a, b) : needle);
+                search("replace".equals(action), a < b ? snapshot().substring(a, b) : needle);
                 return;
             case "nextMatch": case "prevMatch":
                 if (needle.isEmpty()) search(false, "");
@@ -457,13 +528,13 @@ final class SourceEditor extends EditText {
                 if (arg.isEmpty()) prompt("Go to line", "", true, this::goToLine);
                 else goToLine(arg);
                 return;
-            case "at": select(nativePosition(source, number(arg))); return;
+            case "at": select(nativePosition(snapshot(), number(arg))); return;
             case "scroll": scrollToLine(Double.parseDouble(arg)); return;
-            case "wrap": case "snippet": nativeExpand(source, a, b, action, arg); return;
+            case "wrap": case "snippet": nativeExpand(snapshot(), a, b, action, arg); return;
             case "nextField": nextField(); return;
             case "insert": replace(a, b, arg); return;
             case "replaceRange":
-                replace(nativePosition(source, start), nativePosition(source, end), arg);
+                replace(nativePosition(snapshot(), start), nativePosition(snapshot(), end), arg);
                 return;
             default: editLines(action, a, b);
         }
@@ -581,8 +652,8 @@ final class SourceEditor extends EditText {
             builder.setNeutralButton("Replace all", (dialog, which) -> {
                 needle = query.getText().toString();
                 if (needle.isEmpty()) return;
-                String changed = source.replace(needle, value.getText().toString());
-                if (!source.equals(changed)) replace(0, length(), changed);
+                String changed = snapshot().replace(needle, value.getText().toString());
+                if (!snapshot().equals(changed)) replace(0, length(), changed);
             });
         }
         builder.show();
@@ -590,13 +661,13 @@ final class SourceEditor extends EditText {
 
     private boolean selectedMatch() {
         return getSelectionEnd() - getSelectionStart() == needle.length()
-                && source.startsWith(needle, getSelectionStart());
+                && snapshot().startsWith(needle, getSelectionStart());
     }
 
     private boolean find(boolean previous) {
-        int at = previous ? source.lastIndexOf(needle, getSelectionStart() - needle.length())
-                : source.indexOf(needle, getSelectionEnd());
-        if (at < 0) at = previous ? source.lastIndexOf(needle) : source.indexOf(needle);
+        int at = previous ? snapshot().lastIndexOf(needle, getSelectionStart() - needle.length())
+                : snapshot().indexOf(needle, getSelectionEnd());
+        if (at < 0) at = previous ? snapshot().lastIndexOf(needle) : snapshot().indexOf(needle);
         if (at < 0) {
             Toast.makeText(getContext(), "No matches", Toast.LENGTH_SHORT).show();
             return false;
@@ -606,23 +677,23 @@ final class SourceEditor extends EditText {
     }
 
     private int lineEnd(int at) {
-        int newline = source.indexOf('\n', at);
-        return newline < 0 ? source.length() : newline;
+        int newline = snapshot().indexOf('\n', at);
+        return newline < 0 ? snapshot().length() : newline;
     }
 
     private int beforeBreak(int end) {
-        return end > 0 && source.charAt(end - 1) == '\r' ? end - 1 : end;
+        return end > 0 && snapshot().charAt(end - 1) == '\r' ? end - 1 : end;
     }
 
     // Each command mutates a single contiguous range for one native undo step.
     private void editLines(String action, int a, int b) {
-        int start = source.lastIndexOf('\n', a - 1) + 1;
+        int start = snapshot().lastIndexOf('\n', a - 1) + 1;
         int end = lineEnd(a == b ? b : b - 1);
-        int next = Math.min(end + 1, source.length());
-        int stop = end == source.length() ? end : beforeBreak(end);
-        String block = source.substring(start, stop);
-        String separator = end < source.length() ? source.substring(stop, next)
-                : start == 0 ? "\n" : source.substring(beforeBreak(start - 1), start);
+        int next = Math.min(end + 1, snapshot().length());
+        int stop = end == snapshot().length() ? end : beforeBreak(end);
+        String block = snapshot().substring(start, stop);
+        String separator = end < snapshot().length() ? snapshot().substring(stop, next)
+                : start == 0 ? "\n" : snapshot().substring(beforeBreak(start - 1), start);
         int shift;
         switch (action) {
             case "selectLine":
@@ -638,17 +709,17 @@ final class SourceEditor extends EditText {
                 break;
             case "moveUp":
                 if (start == 0) return;
-                int previous = source.lastIndexOf('\n', start - 2) + 1;
+                int previous = snapshot().lastIndexOf('\n', start - 2) + 1;
                 int split = beforeBreak(start - 1);
-                replace(previous, stop, block + source.substring(split, start)
-                        + source.substring(previous, split));
+                replace(previous, stop, block + snapshot().substring(split, start)
+                        + snapshot().substring(previous, split));
                 shift = previous - start;
                 break;
             case "moveDown":
-                if (end == source.length()) return;
+                if (end == snapshot().length()) return;
                 int following = lineEnd(next);
-                if (following < source.length()) following = beforeBreak(following);
-                replace(start, following, source.substring(next, following) + separator + block);
+                if (following < snapshot().length()) following = beforeBreak(following);
+                replace(start, following, snapshot().substring(next, following) + separator + block);
                 shift = following - stop;
                 break;
             case "toggleComment":

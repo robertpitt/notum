@@ -41,14 +41,6 @@ impl Tab {
     pub fn dirty(&self) -> bool {
         self.saved != self.source
     }
-
-    pub fn changed(&mut self, source: String) {
-        self.words = source.unicode_words().count();
-        self.source = source;
-        self.cursor = self
-            .source
-            .floor_char_boundary(self.cursor.min(self.source.len()));
-    }
 }
 
 /// An async write commits only the snapshot sent to Android. Typing while a
@@ -140,15 +132,15 @@ mod tests {
     fn edits_during_save_and_duplicate_open_are_preserved() {
         let mut docs = Workspace::new();
         docs.open("content://a".into(), "draft.md".into(), "first".into());
-        docs.current_mut().changed("second".into());
+        docs.current_mut().source = "second".into();
         let save = docs.snapshot();
-        docs.current_mut().changed("third".into());
+        docs.current_mut().source = "third".into();
         docs.saved(save, "content://a".into(), "draft.md".into());
         assert!(docs.dirty());
         docs.open("content://a".into(), "draft.md".into(), "second".into());
         assert_eq!(docs.tabs.len(), 2);
         assert_eq!(docs.current().source, "third");
-        docs.current_mut().changed("second".into());
+        docs.current_mut().source = "second".into();
         assert!(!docs.dirty());
     }
 

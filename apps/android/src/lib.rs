@@ -5,6 +5,7 @@ mod actions;
 #[cfg(target_os = "android")]
 mod bridge;
 mod document;
+mod edit;
 mod host;
 mod menu;
 mod raster;
@@ -67,6 +68,7 @@ impl Panes {
 
 pub struct Viewer {
     docs: Workspace,
+    editor: edit::Editor,
     page_count: usize,
     error: Option<String>,
     notice: Option<String>,
@@ -75,7 +77,6 @@ pub struct Viewer {
     viewport: Viewport,
     raster: Raster,
     pinch: Option<(f32, f32)>,
-    ignore_pan: bool,
     panel: Option<Panel>,
     query: String,
     preferences: Preferences,
@@ -111,6 +112,7 @@ impl Viewer {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         host::listen(cx);
         let mut view = Self {
+            editor: edit::Editor::default(),
             docs: Workspace::new(),
             page_count: 0,
             error: None,
@@ -120,7 +122,6 @@ impl Viewer {
             viewport: Viewport::default(),
             raster: Raster::start(cx),
             pinch: None,
-            ignore_pan: false,
             panel: None,
             query: String::new(),
             preferences: load_preferences(&host::settings()),
@@ -148,6 +149,7 @@ impl Viewer {
         self.pinch = None;
         self.viewport.set_pages([]);
         let doc = self.docs.current();
+        self.editor = edit::Editor::default();
         host::set_source(&doc.source);
         if doc.cursor != 0 {
             host::edit("at", &doc.cursor.to_string());
@@ -196,20 +198,14 @@ impl Viewer {
     }
 
     fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
-        // Android also sends the first pointer as a pan while pinching.
         if self.pinch.is_some() {
             return;
         }
-        if event.touch_phase == TouchPhase::Started {
-            self.ignore_pan = false;
-        }
-        if !self.ignore_pan {
-            let delta = event.delta.pixel_delta(px(24.));
-            self.viewport
-                .scroll_by(-f32::from(delta.x), -f32::from(delta.y));
-            self.sync_source();
-            cx.notify();
-        }
+        let delta = event.delta.pixel_delta(px(24.));
+        self.viewport
+            .scroll_by(-f32::from(delta.x), -f32::from(delta.y));
+        self.sync_source();
+        cx.notify();
     }
 
     fn pinch(&mut self, event: &PinchEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -220,7 +216,6 @@ impl Viewer {
             TouchPhase::Started => {
                 if (0. ..self.panes.height).contains(&y) && (0. ..self.panes.width).contains(&x) {
                     self.pinch = Some((x, y));
-                    self.ignore_pan = true;
                 }
             }
             TouchPhase::Moved => {
@@ -338,6 +333,15 @@ impl Render for Viewer {
             self.docs.dirty(),
         );
         let article = self.preferences.format == PreviewFormat::Html;
+        #[cfg(target_os = "android")]
+        gpui_android::set_pinch_region(
+            (mode != Mode::Write && !article && self.panel.is_none()).then(|| {
+                gpui::Bounds::new(
+                    gpui::point(px(p.left), px(p.top)),
+                    gpui::size(px(p.width), px(p.height)),
+                )
+            }),
+        );
         self.raster.article(
             (article && mode != Mode::Write && self.panel.is_none())
                 .then_some([p.left, p.top, p.width, p.height]),

@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.gpui.example.nativehost">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+    <application android:hasCode="false" android:label="GPUI native">
+        <activity android:name="android.app.NativeActivity"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:exported="true">
+            <meta-data android:name="android.app.lib_name" android:value="native"/>
+            <meta-data android:name="android.app.func_name" android:value="gpui_create"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

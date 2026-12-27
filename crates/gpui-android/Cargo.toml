@@ -1,0 +1,24 @@
+[package]
+name = "gpui-android"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dev-dependencies]
+concurrent-queue = "2.5"
+
+[target.'cfg(target_os = "android")'.dependencies]
+concurrent-queue = "2.5"
+gpui = { version = "=0.3.0", default-features = false }
+libc = "0.2"
+ndk-sys = "0.6"
+android-activity = { version = "0.6.2", features = ["native-activity"] }
+android_logger = "0.15"
+gpui-mobile = { git = "https://github.com/itsbalamurali/gpui-mobile", rev = "a6d4262a4d2b5cb75faf609b9e325e4df08f78c4", default-features = false }
+jni = "0.22"
+log = "0.4"
+ndk = { version = "0.9", features = ["nativewindow"] }
+
+[[example]]
+name = "native"
+crate-type = ["cdylib"]

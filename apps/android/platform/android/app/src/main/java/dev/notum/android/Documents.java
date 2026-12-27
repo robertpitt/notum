@@ -131,7 +131,7 @@ final class Documents {
                     .decode(ByteBuffer.wrap(bytes.toByteArray())).toString();
             if (source.indexOf('\0') >= 0) throw new IOException("Select a UTF-8 source document.");
             MainActivity.nativeEvent("opened", uri.toString(),
-                    displayName(resolver, uri, "Untitled.notum"), source, 0, 0);
+                    displayName(resolver, uri, "Untitled.notum"), source);
         } catch (IOException | RuntimeException ex) {
             MainActivity.emit("error", "Cannot open. " + ex.getMessage());
         }
@@ -177,7 +177,7 @@ final class Documents {
                 return;
             }
             MainActivity.nativeEvent(export ? "exported" : "saved", uri.toString(),
-                    displayName(resolver, uri, name), "", 0, 0);
+                    displayName(resolver, uri, name), "");
         });
     }
 }

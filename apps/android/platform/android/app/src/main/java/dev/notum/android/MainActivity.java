@@ -7,10 +7,7 @@ import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.view.MotionEvent;
-import android.view.Surface;
-import android.view.SurfaceHolder;
-import android.view.SurfaceView;
+import dev.gpui.android.GpuiSurfaceView;
 
 public final class MainActivity extends Activity {
     static {
@@ -22,25 +19,23 @@ public final class MainActivity extends Activity {
     private ArticleView article;
     private boolean dirty;
 
-    static native void nativeEvent(String event, String value, String name, String source, int offset, int buffer);
+    static native void nativeEvent(String event, String value, String name, String source);
 
     static void emit(String event, String value) {
-        nativeEvent(event, value, "", "", 0, 0);
+        nativeEvent(event, value, "", "");
     }
 
     private native void nativeStart();
-    private native void nativeResume();
-    private native void nativePause();
-    private native void nativeAttach(Surface surface, float density);
-    private native void nativeDetach();
-    private native boolean nativeTouch(int action, int actionIndex, int[] ids, float[] xs, float[] ys);
+    private GpuiSurfaceView surface;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         shortcuts = new Shortcuts(this);
         FrameLayout content = new FrameLayout(this);
-        content.addView(new GpuiView());
+        content.setMotionEventSplittingEnabled(false);
+        surface = new GpuiSurfaceView(this);
+        content.addView(surface);
         editor = new SourceEditor(this);
         editor.setId(android.R.id.input);
         editor.setVisibility(View.GONE);
@@ -53,13 +48,14 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        nativeResume();
+        surface.setResumed(true);
     }
 
     @Override
     protected void onPause() {
+        editor.saveForRecreation();
         editor.stopMotion();
-        nativePause();
+        surface.setResumed(false);
         super.onPause();
     }
 
@@ -169,50 +165,5 @@ public final class MainActivity extends Activity {
             this.dirty = dirty;
             editor.place(visible, top, bottom, width, fontSize);
         });
-    }
-
-    private final class GpuiView extends SurfaceView implements SurfaceHolder.Callback {
-        private int[] ids = new int[1];
-        private float[] xs = new float[1];
-        private float[] ys = new float[1];
-
-        GpuiView() {
-            super(MainActivity.this);
-            getHolder().addCallback(this);
-        }
-
-        @Override
-        public void surfaceCreated(SurfaceHolder holder) {
-            nativeAttach(holder.getSurface(), getResources().getDisplayMetrics().density);
-        }
-
-        @Override
-        public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-            // gpui-mobile treats a repeated native window as a resize.
-            nativeAttach(holder.getSurface(), getResources().getDisplayMetrics().density);
-        }
-
-        @Override
-        public void surfaceDestroyed(SurfaceHolder holder) {
-            // Wait for the render thread to stop using this surface before returning.
-            nativeDetach();
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            int count = event.getPointerCount();
-            if (count != ids.length) {
-                ids = new int[count];
-                xs = new float[count];
-                ys = new float[count];
-            }
-            // GPUI expects physical pixels relative to this surface, including on cancel.
-            for (int i = 0; i < count; i++) {
-                ids[i] = event.getPointerId(i);
-                xs[i] = event.getX(i);
-                ys[i] = event.getY(i);
-            }
-            return nativeTouch(event.getActionMasked(), event.getActionIndex(), ids, xs, ys);
-        }
     }
 }

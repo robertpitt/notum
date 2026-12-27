@@ -11,6 +11,10 @@ pub(crate) fn activity_changed() {
     ACTIVITY.fetch_add(1, Ordering::Release);
 }
 
+pub(crate) fn activity_generation() -> u64 {
+    ACTIVITY.load(Ordering::Acquire)
+}
+
 #[derive(Default)]
 pub(super) struct Article {
     generation: u64,
@@ -28,7 +32,7 @@ impl Article {
     }
 
     fn place(&mut self, rect: Option<[f32; 4]>) {
-        let generation = ACTIVITY.load(Ordering::Acquire);
+        let generation = activity_generation();
         if self.generation != generation {
             self.generation = generation;
             self.placement = None;

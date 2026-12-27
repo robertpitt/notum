@@ -1,5 +1,5 @@
 //! One GPUI window owns the document. Java owns the text input connection
-//! and Android's URI permissions. Offsets crossing this API are UTF-8 bytes.
+//! and Android's URI permissions. Editor notifications use UTF-16 offsets.
 
 use crate::Viewer;
 use gpui::Context;
@@ -7,8 +7,11 @@ use gpui::Context;
 #[derive(Debug)]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub enum Event {
-    Changed(String),
-    Cursor(usize),
+    Changed(crate::edit::Change),
+    Cursor {
+        revision: i64,
+        offset: i32,
+    },
     Scroll(f64),
     Filter(String),
     Shortcut(String),

@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/cli", "apps/editor"]
+# Built and locked with the Android application, independently of desktop GPUI.
+exclude = ["crates/gpui-android"]
 
 [workspace.package]
 edition = "2024"

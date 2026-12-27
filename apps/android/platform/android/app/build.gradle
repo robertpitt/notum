@@ -17,6 +17,7 @@ android {
 
     // The APK only needs our cdylib. cargo-ndk also emits a standalone copy
     // of gpui-mobile, which is already linked into libnotum_android.so.
+    sourceSets.main.java.srcDir('../../../../../crates/gpui-android/java')
     sourceSets.main.jniLibs.srcDirs = []
     packaging.jniLibs.excludes += '**/libgpui_mobile.so'
 }

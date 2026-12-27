@@ -137,6 +137,16 @@ public class EditorTest {
         app.runOnMainSync(() -> editor.command("redo", "", 0, 0));
         await("Redo", () -> text().endsWith("😀 **Café**"));
 
+        // Recreate while the editor is dirty. The new Activity must receive
+        // an initial layout even when the GPUI bounds have not changed.
+        Instrumentation.ActivityMonitor monitor = app.addMonitor(MainActivity.class.getName(), null, false);
+        app.runOnMainSync(activity::recreate);
+        activity = (MainActivity) app.waitForMonitorWithTimeout(monitor, 10000);
+        app.removeMonitor(monitor);
+        assertNotNull(activity);
+        app.runOnMainSync(() -> editor = activity.findViewById(android.R.id.input));
+        await("Recreated editor", () -> editor.isShown() && text().endsWith("😀 **Café**"));
+
         ContentResolver resolver = activity.getContentResolver();
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, "EditorTest-" + System.nanoTime() + ".notum");
