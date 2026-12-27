@@ -4453,7 +4453,7 @@ dependencies = [
 
 [[package]]
 name = "notem-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "gpui",
@@ -4515,7 +4515,7 @@ dependencies = [
 
 [[package]]
 name = "notum-analysis"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "biblatex",
  "notum-assets",
@@ -4532,7 +4532,7 @@ dependencies = [
 
 [[package]]
 name = "notum-assets"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-base64",
  "notum-fonts",
@@ -4544,11 +4544,11 @@ dependencies = [
 
 [[package]]
 name = "notum-base64"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "notum-charts"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "kurbo",
  "notum-assets",
@@ -4561,7 +4561,7 @@ dependencies = [
 
 [[package]]
 name = "notum-circuits"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "kurbo",
  "notum-graphics",
@@ -4570,7 +4570,7 @@ dependencies = [
 
 [[package]]
 name = "notum-citations"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ciborium",
  "hayagriva",
@@ -4580,7 +4580,7 @@ dependencies = [
 
 [[package]]
 name = "notum-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "lopdf",
  "notum-analysis",
@@ -4604,15 +4604,15 @@ dependencies = [
 
 [[package]]
 name = "notum-csv"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "notum-diagnostics"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "notum-document"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-assets",
  "notum-diagnostics",
@@ -4623,7 +4623,7 @@ dependencies = [
 
 [[package]]
 name = "notum-draw"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "kurbo",
  "notum-circuits",
@@ -4634,7 +4634,7 @@ dependencies = [
 
 [[package]]
 name = "notum-editor"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -4667,11 +4667,11 @@ dependencies = [
 
 [[package]]
 name = "notum-expr"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "notum-fonts"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "harfrust 0.12.0",
  "notum-page",
@@ -4683,14 +4683,14 @@ dependencies = [
 
 [[package]]
 name = "notum-graphics"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "kurbo",
 ]
 
 [[package]]
 name = "notum-graphs"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gen-sugiyama",
  "kurbo",
@@ -4703,7 +4703,7 @@ dependencies = [
 
 [[package]]
 name = "notum-html"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-base64",
  "notum-citations",
@@ -4717,11 +4717,11 @@ dependencies = [
 
 [[package]]
 name = "notum-hyphen"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "notum-ide"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-analysis",
  "notum-diagnostics",
@@ -4733,7 +4733,7 @@ dependencies = [
 
 [[package]]
 name = "notum-ios"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-assets",
  "notum-pdf",
@@ -4743,7 +4743,7 @@ dependencies = [
 
 [[package]]
 name = "notum-latex"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "biblatex",
  "crc32fast",
@@ -4758,7 +4758,7 @@ dependencies = [
 
 [[package]]
 name = "notum-layout"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-assets",
  "notum-charts",
@@ -4783,7 +4783,7 @@ dependencies = [
 
 [[package]]
 name = "notum-macos"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cc",
  "raw-window-handle",
@@ -4791,7 +4791,7 @@ dependencies = [
 
 [[package]]
 name = "notum-math"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-fonts",
  "notum-math-expand",
@@ -4807,21 +4807,21 @@ dependencies = [
 
 [[package]]
 name = "notum-math-expand"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-math-syntax",
 ]
 
 [[package]]
 name = "notum-math-syntax"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "roxmltree",
 ]
 
 [[package]]
 name = "notum-model"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-math-syntax",
  "serde",
@@ -4829,7 +4829,7 @@ dependencies = [
 
 [[package]]
 name = "notum-page"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
  "tiny-skia",
@@ -4837,7 +4837,7 @@ dependencies = [
 
 [[package]]
 name = "notum-parser"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-diagnostics",
  "notum-math-expand",
@@ -4851,7 +4851,7 @@ dependencies = [
 
 [[package]]
 name = "notum-pdf"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "flate2",
  "lopdf",
@@ -4869,7 +4869,7 @@ dependencies = [
 
 [[package]]
 name = "notum-plots"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "kurbo",
  "notum-graphics",
@@ -4878,7 +4878,7 @@ dependencies = [
 
 [[package]]
 name = "notum-program"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-diagnostics",
  "notum-expr",
@@ -4888,11 +4888,11 @@ dependencies = [
 
 [[package]]
 name = "notum-schema"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "notum-session"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-document",
  "notum-layout",
@@ -4901,7 +4901,7 @@ dependencies = [
 
 [[package]]
 name = "notum-svg"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "flate2",
  "notum-assets",
@@ -4919,7 +4919,7 @@ dependencies = [
 
 [[package]]
 name = "notum-svg-write"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "memchr",
  "notum-page",
@@ -4929,7 +4929,7 @@ dependencies = [
 
 [[package]]
 name = "notum-syntax"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "notum-diagnostics",
  "notum-schema",

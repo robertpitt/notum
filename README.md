@@ -40,7 +40,7 @@ For sharper text, choose **1080p** or higher under **Settings → Quality** in Y
 
 **[Open Notum in your browser](https://robertpitt.github.io/notum/)** to read and edit the 39-page [documentation](docs/documentation.notum) without an account. The compiler runs locally using WebAssembly, so your manuscript stays in the browser. Use **Download** to save your changes before you leave.
 
-Download for **[macOS · Apple Silicon](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.1-aarch64-apple-darwin.tar.gz)** or **[Linux · x86-64](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.1-x86_64-unknown-linux-gnu.tar.gz)**.
+Download for **[macOS · Apple Silicon](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.2-aarch64-apple-darwin.tar.gz)** or **[Linux · x86-64](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.2-x86_64-unknown-linux-gnu.tar.gz)**.
 Unpack it and run this in the extracted folder. The fonts and example are included, so you can work offline without installing Rust or TeX.
 
 ```sh

@@ -10,7 +10,7 @@ final class Manuscript: UIDocument, ObservableObject {
     @Published var source = ""
     @Published var dirty = false
     @Published var mode = Mode.write
-    lazy var reader = Reader()
+    @MainActor lazy var reader = Reader()
     var name: String { fileURL.lastPathComponent }
     var scopedURL: URL?
 
@@ -100,7 +100,8 @@ final class Workspace: ObservableObject {
         guard opening.insert(url).inserted else { return }
         let doc = Manuscript(fileURL: url)
         if url.startAccessingSecurityScopedResource() { doc.scopedURL = url }
-        doc.open { success in
+        Task { @MainActor in
+            let success = await doc.open()
             self.opening.remove(url)
             guard success else {
                 self.error = "Could not open \(url.lastPathComponent). Choose a UTF-8 Notum file up to 16 MiB."
@@ -132,7 +133,8 @@ final class Workspace: ObservableObject {
             doc.mode = .read
         }
         opening.insert(url)
-        doc.save(to: url, for: .forCreating) { success in
+        Task { @MainActor in
+            let success = await doc.save(to: url, for: .forCreating)
             self.opening.remove(url)
             guard success else { self.error = "Could not create \(doc.name)."; return }
             self.documents.append(doc)
@@ -145,7 +147,8 @@ final class Workspace: ObservableObject {
             error = "The file changed elsewhere. Save a copy to keep your edits."
             return
         }
-        doc.save(to: doc.fileURL, for: .forOverwriting) { success in
+        Task { @MainActor in
+            let success = await doc.save(to: doc.fileURL, for: .forOverwriting)
             guard success else { self.error = "Could not save \(doc.name). Try Save as."; return }
             guard self.current === doc else { return }
             self.noticeTask?.cancel()
@@ -163,7 +166,8 @@ final class Workspace: ObservableObject {
     }
 
     func close(_ doc: Manuscript) {
-        doc.close { success in
+        Task { @MainActor in
+            let success = await doc.close()
             guard success else { self.error = "Could not save changes. The document remains open."; return }
             self.documents.removeAll { $0 === doc }
             if self.current === doc {
