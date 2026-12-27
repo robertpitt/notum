@@ -70,6 +70,7 @@ const FILE: Groups = &[
     ],
     &[
         ("Open…", Open),
+        ("Notum documentation", New(tabs::DOCUMENTATION)),
         ("Kitchen Sync example", New(3)),
         ("Fold example", New(4)),
         ("Graphics example", New(5)),

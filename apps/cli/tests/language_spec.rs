@@ -2,6 +2,7 @@ use notum_svg::{Document, language::parse_spanned};
 use std::path::Path;
 
 const SPEC: &str = include_str!("../../../docs/language.notum");
+const DOCUMENTATION: &str = include_str!("../../../docs/documentation.notum");
 
 fn check(source: &str, location: &str) {
     let analysis = notum_analysis::analyze(source);
@@ -64,18 +65,18 @@ fn specification_is_a_complete_manuscript() {
     }
 }
 
-#[test]
-fn specification_examples_obey_their_declared_outcomes() {
-    let mut lines = SPEC.lines().enumerate();
+/// Compile every fenced example alone. Returns the accepted and rejected counts.
+fn examples(manuscript: &str, name: &str) -> (usize, usize) {
+    let mut lines = manuscript.lines().enumerate();
     let (mut valid, mut invalid) = (0, 0);
     while let Some((index, line)) = lines.next() {
         if !matches!(line, "~~~notum" | "~~~invalid") {
             continue;
         }
-        let location = format!("language.notum line {}", index + 2);
+        let location = format!("{name} line {}", index + 2);
         let mut source = String::new();
         loop {
-            let (_, text) = lines.next().expect("unclosed specification example");
+            let (_, text) = lines.next().expect("unclosed example");
             if text == "~~~" {
                 break;
             }
@@ -94,7 +95,22 @@ fn specification_examples_obey_their_declared_outcomes() {
             invalid += 1;
         }
     }
+    (valid, invalid)
+}
+
+#[test]
+fn specification_examples_obey_their_declared_outcomes() {
+    let (valid, invalid) = examples(SPEC, "language.notum");
     assert!(valid >= 25 && invalid >= 3);
+}
+
+#[test]
+fn documentation_and_its_samples_compile() {
+    check(DOCUMENTATION, "documentation.notum");
+    // Most page numbers are typed into the artwork, so a spill would misnumber them.
+    let doc = Document::from_source(DOCUMENTATION, Path::new(".")).unwrap();
+    assert_eq!(doc.pages.len(), 38);
+    assert!(examples(DOCUMENTATION, "documentation.notum").0 >= 35);
 }
 
 #[test]

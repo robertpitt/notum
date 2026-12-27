@@ -1,0 +1,2633 @@
+// Notum Documentation
+//
+// Every page is laid out around its subject, so each one is an example of itself.
+// Fences marked notum hold complete documents. Fences marked invalid must be rejected.
+// Exact rules belong in language.notum. This folio explains and shows.
+//
+// Notum is Latin for known. Each feature sits beside something people worked to know,
+// from Euclid to Apollo. The artwork is computed here from the published formula or data.
+@theme(default) {
+    title { size: 38pt, leading: 66pt, face: bold, color: "#141B22", space_after: 0pt, text_align: center }
+    abstract { size: 13pt, leading: 18pt, color: "#27323C", space_after: 22pt, text_align: center }
+    chapter { size: 34pt, leading: 38pt, face: bold, color: "#141B22", space_after: 10pt, text_align: left }
+    appendix { size: 28pt, leading: 34pt, face: bold, color: "#141B22", space_after: 6pt, text_align: left }
+    section { size: 28pt, leading: 34pt, face: bold, color: "#141B22", space_after: 6pt }
+    subsection { size: 13pt, leading: 18pt, face: bold, color: "#141B22", space_after: 4pt }
+    paragraph { size: 10.5pt, leading: 15pt, color: "#27323C", space_after: 6pt, text_align: left }
+    table { header { face: bold, color: "#141B22" }, cell { color: "#27323C" }, padding: 4pt }
+    graph {
+        node { shape: rounded, fill: "#E9EDFC", color: "#2348E0", stroke: 0.8pt }
+        edge { color: "#141B22", stroke: 0.8pt }
+    }
+    draw { color: "#141B22", stroke: 0.8pt }
+    code { frame: on, numbers: on, highlight: on, monospace: on, size: 8pt, leading: 11.5pt,
+           fill: "#F5F7FE", border: "#2348E0", space_after: 8pt }
+}
+@page(A4, orientation: landscape, margin_x: 8.5mm, margin_y: 4.2mm,
+      font: pagella, math_font: pagella, link_color: "#2348E0",
+      running_size: 8pt, running_face: regular, footer_center: off)
+
+@sources {
+  @book{newton,
+    author = {Newton, Isaac}, title = {Philosophiae Naturalis Principia Mathematica},
+    publisher = {Royal Society}, year = {1687}
+  }
+  @book{knuth,
+    author = {Knuth, Donald E.}, title = {The TeXbook},
+    publisher = {Addison-Wesley}, year = {1984}
+  }
+  @book{grid,
+    author = {Müller-Brockmann, Josef}, title = {Grid Systems in Graphic Design},
+    publisher = {Niggli}, year = {1981}
+  }
+}
+
+// Type roles. Cobalt marks source and links. Rust marks measurements and errors.
+@style(tag) { size: 7.5pt, leading: 11pt, face: bold, color: "#2348E0", space_after: 3pt }
+@style(fault) { size: 7.5pt, leading: 11pt, face: bold, color: "#C8401A", space_after: 3pt }
+@style(intro) { size: 13pt, leading: 19pt, space_after: 12pt }
+@style(small) { size: 9pt, leading: 12.5pt, color: "#4A5763", space_after: 4pt }
+@style(name) { size: 11.5pt, leading: 16pt, face: bold, color: "#141B22", space_after: 1pt }
+@style(notice) { face: bold, color: red, size: 13pt }
+@style(measure) { color: "#C8401A", stroke: 0.7pt }
+// Results are larger than their source, which keeps the two apart.
+@style(made) { size: 13pt, leading: 19pt, color: "#141B22" }
+@style(pale) { color: white }
+@style(paleintro) { size: 13pt, leading: 19pt, color: white, space_after: 12pt }
+
+@fn r(x: number) = round(10*x)/10
+@fn one(x: number) = str(floor(round(10*x)/10)) + "." + str(round(10*x) % 10)
+@fn two(n: number) = str(floor(n/10)) + str(n % 10)
+@fn clamp(x: number) = max(0, min(1, x))
+
+// Colour as numbers. Mix two colours, then print the result as a hex code.
+@let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"]
+@fn byte(n: number) = digits[floor(round(n)/16)] + digits[round(n) % 16]
+@fn hex(c: list) = "#" + byte(c[0]) + byte(c[1]) + byte(c[2])
+@fn mix(a: list, b: list, k: number) = [a[0]+(b[0]-a[0])*k, a[1]+(b[1]-a[1])*k, a[2]+(b[2]-a[2])*k]
+
+// The visible spectrum from violet to deep red. k runs from 0 to just under 1.
+@let bow = [[44,16,92], [70,52,200], [30,112,236], [20,166,150], [92,190,70], [250,214,70], [255,136,52], [214,48,44], [70,10,26]]
+@fn light(k: number) = mix(bow[floor(k*8)], bow[floor(k*8)+1], k*8-floor(k*8))
+
+// Paths are strings, so a function can build one. Short groups keep each expression shallow.
+@fn at(x: number, y: number) = str(r(x)) + " " + str(r(y))
+// A wave is a chain of half waves. x runs from trough to trough.
+@fn half(x: number, w: number, a: number, b: number) = " C " + at(x+0.364*w, a) + " " + at(x+0.636*w, b) + " " + at(x+w, b)
+@fn waves(x: number, w: number, low: number, high: number) = ("M " + at(x, low)) + (half(x, w, low, high) + half(x+w, w, high, low)) + (half(x+2*w, w, low, high) + half(x+3*w, w, high, low)) + half(x+4*w, w, low, high)
+
+// Moves the next block down the sheet by a set distance.
+@define drop(h: int) { @paragraph(size: 6pt, leading: 6pt, space_after: ${h}pt) { $\,$ } }
+// The foot of each page: its number, a year and one moment from the history of science.
+// Labels sit on their centres, so a and b are the middles of the year and the note.
+@define foot(n: int, ink: string, soft: string, year: string, a: number, note: string, b: number) {
+    @label((806,570), "${n}", size: 9pt, color: "${ink}")
+    @label((${a},570), "${year}", size: 9pt, color: "${soft}")
+    @label((${b},570), "${note}", size: 9pt, color: "${soft}")
+}
+@define card(x: number, y: number, w: number, h: number) { @rect((${x},${y}), (${x+w},${y+h}), fill: white, color: none) }
+
+// A slice of a disc, drawn with one curve for its rim. Angles are in radians.
+@fn rim(x: number, y: number, q: number, a: number, b: number) = (" C " + at(x+q*(cos(a)-4/3*tan((b-a)/4)*sin(a)), y+q*(sin(a)+4/3*tan((b-a)/4)*cos(a)))) + (" " + at(x+q*(cos(b)+4/3*tan((b-a)/4)*sin(b)), y+q*(sin(b)-4/3*tan((b-a)/4)*cos(b)))) + (" " + at(x+q*cos(b), y+q*sin(b)))
+@fn wedge(x: number, y: number, q: number, a: number, b: number) = ("M " + at(x,y) + " L " + at(x+q*cos(a), y+q*sin(a))) + (rim(x,y,q,a,b) + " Z")
+
+// Pieces used on more than one page.
+@define pea(x: number, y: number, s: number, round: bool, skin: string, dark: string) {
+    @if round {
+        @circle((${x},${y}), ${s}, fill: "${skin}", color: "${dark}", stroke: ${r(s*0.08)})
+        @ellipse((${r(x-s*0.32)},${r(y-s*0.36)}), ${r(s*0.26)}, ${r(s*0.16)}, fill: white, color: none)
+    } @else {
+        @path("M ${at(x-s,y)} C ${at(x-1.1*s,y-0.8*s)} ${at(x-0.45*s,y-0.7*s)} ${at(x-0.3*s,y-0.95*s)} C ${at(x,y-1.1*s)} ${at(x+0.3*s,y-0.7*s)} ${at(x+0.6*s,y-0.8*s)} C ${at(x+1.1*s,y-0.6*s)} ${at(x+0.8*s,y-0.2*s)} ${at(x+s,y+0.1*s)} C ${at(x+1.05*s,y+0.6*s)} ${at(x+0.5*s,y+0.6*s)} ${at(x+0.35*s,y+0.95*s)} C ${at(x,y+1.1*s)} ${at(x-0.3*s,y+0.7*s)} ${at(x-0.6*s,y+0.8*s)} C ${at(x-1.1*s,y+0.6*s)} ${at(x-0.75*s,y+0.3*s)} ${at(x-s,y)} Z", fill: "${skin}", color: "${dark}", stroke: ${r(s*0.08)})
+        @path("M ${at(x-0.5*s,y-0.4*s)} C ${at(x-0.2*s,y-0.1*s)} ${at(x-0.3*s,y+0.2*s)} ${at(x-0.5*s,y+0.4*s)}", color: "${dark}", stroke: ${r(s*0.08)})
+        @path("M ${at(x+0.1*s,y-0.6*s)} C ${at(x+0.4*s,y-0.3*s)} ${at(x+0.1*s,y+0.1*s)} ${at(x+0.4*s,y+0.5*s)}", color: "${dark}", stroke: ${r(s*0.08)})
+    }
+}
+@define beetle(x: number, y: number, s: number, shell: string, spots: int) {
+    @with(color: "#1B120C", stroke: ${r(2.4*s)}) {
+        @for g in [-1, 1] {
+            @polyline((${r(x+g*14*s)},${r(y-20*s)}), (${r(x+g*36*s)},${r(y-34*s)}), (${r(x+g*42*s)},${r(y-50*s)}))
+            @polyline((${r(x+g*18*s)},${r(y+2*s)}), (${r(x+g*42*s)},${r(y+2*s)}), (${r(x+g*50*s)},${r(y+14*s)}))
+            @polyline((${r(x+g*16*s)},${r(y+20*s)}), (${r(x+g*36*s)},${r(y+34*s)}), (${r(x+g*40*s)},${r(y+52*s)}))
+            @quadratic((${r(x+g*5*s)},${r(y-52*s)}), (${r(x+g*8*s)},${r(y-68*s)}), (${r(x+g*24*s)},${r(y-70*s)}))
+        }
+    }
+    @circle((${x},${r(y-46*s)}), ${r(10*s)}, fill: "#1B120C", color: none)
+    @ellipse((${x},${r(y+10*s)}), ${r(25*s)}, ${r(38*s)}, fill: "${shell}", color: "#1B120C", stroke: ${r(1.8*s)})
+    @path("M ${at(x-19*s,y-20*s)} C ${at(x-22*s,y-36*s)} ${at(x-12*s,y-42*s)} ${at(x,y-42*s)} C ${at(x+12*s,y-42*s)} ${at(x+22*s,y-36*s)} ${at(x+19*s,y-20*s)} C ${at(x+10*s,y-25*s)} ${at(x-10*s,y-25*s)} ${at(x-19*s,y-20*s)} Z", fill: "#33231A", color: "#1B120C", stroke: ${r(1.2*s)})
+    @line((${x},${r(y-23*s)}), (${x},${r(y+48*s)}), color: "#1B120C", stroke: ${r(1.6*s)})
+    @for i in 0..spots { @for g in [-1, 1] { @circle((${r(x+g*(9+5*(i % 2))*s)},${r(y+(34-13*i)*s)}), ${r(3.6*s)}, fill: "#1B120C", color: none) } }
+    @ellipse((${r(x-11*s)},${r(y-6*s)}), ${r(3*s)}, ${r(8*s)}, rotate: 14, fill: white, color: none)
+}
+@fn age(day: number) = (day-14.6+29.53) % 29.53
+@define moon(x: number, y: number, q: number, day: number) {
+    @let k = cos(2*pi*age(day)/29.53)
+    @let g = [1,-1][floor(age(day)/14.766)]
+    @circle((${x},${y}), ${q}, fill: "#2A3468", color: none)
+    @path("M ${at(x,y-q)} C ${at(x+g*1.33*q,y-q)} ${at(x+g*1.33*q,y+q)} ${at(x,y+q)} C ${at(x+g*1.33*q*k,y+q)} ${at(x+g*1.33*q*k,y-q)} ${at(x,y-q)} Z", fill: "#FFF6E2", color: none)
+}
+@let atoms = [[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2], [3,4,0,0,0,0,0,0,0,0,0,0,5,6,7,8,9,10], [11,12,0,0,0,0,0,0,0,0,0,0,13,14,15,16,17,18], [19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36], [37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54], [55,56,0,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86], [87,88,0,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118], [0,0,0,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71], [0,0,0,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103]]
+@let family = [[6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,8], [1,2,0,0,0,0,0,0,0,0,0,0,6,6,6,6,7,8], [1,2,0,0,0,0,0,0,0,0,0,0,5,6,6,6,7,8], [1,2,4,4,4,4,4,4,4,4,4,4,5,6,6,6,7,8], [1,2,4,4,4,4,4,4,4,4,4,4,5,5,6,6,7,8], [1,2,0,4,4,4,4,4,4,4,4,4,5,5,5,5,7,8], [1,2,0,4,4,4,4,4,4,4,4,4,5,5,5,5,7,8], [0,0,0,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3], [0,0,0,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3]]
+@let tints = ["#FFFFFF", "#FF9A73", "#FFC48A", "#B9C8FF", "#E9EDFC", "#BFE3D6", "#FFF1CC", "#FFD27A", "#D9C8F2"]
+@title { Notum Documentation }
+@abstract { Notum is Latin for *known*. Each page shows one feature beside something people worked to know. }
+
+// Cover. Sunlight from 380 to 770 nanometres, with its dark lines and the letters they carry today.
+@define arch(x: number, y: number) {
+    @path("M ${at(x+14, y)} L ${at(x+14, y-56)} C ${at(x+14, y-79.2)} ${at(x+32.8, y-98)} ${at(x+56, y-98)} C ${at(x+79.2, y-98)} ${at(x+98, y-79.2)} ${at(x+98, y-56)} L ${at(x+98, y)}", color: white, stroke: 28)
+    @rect((${x},${y-112}), (${x+28},${y-56}), fill: white, color: none)
+}
+@fn nm(w: number) = (w-380)*842/390
+@draw(detail: high, alt: "The word notum stands in the spectrum of sunlight, from violet to red. Thin dark lines cross the colours where the Sun and the air absorb light. A light wave washes over the letters.") {
+    @canvas(width: 842, height: 474)
+    @for i in 0..96 {
+        @let hue = light(i/96)
+        @rect((${r(i*8.77)},228), (${r(i*8.77+9.2)},474), fill: "${hex(hue)}", color: none)
+        @for k in 0..3 { @rect((${r(i*8.77)},${k*76}), (${r(i*8.77+9.2)},${k*76+77}), fill: "${hex(mix(hue, [10,14,40], 0.6-0.2*k))}", color: none) }
+    }
+    @for l in [["K",393.4,2.4], ["H",396.8,2.4], ["G",430.8,1.6], ["F",486.1,1.8], ["b",518.4,1.4], ["E",527,1.2], ["D",589.3,2], ["C",656.3,2], ["B",686.7,1.6], ["A",759.4,2.6]] {
+        @line((${r(nm(l[1]))},0), (${r(nm(l[1]))},474), color: "#0A0E28", stroke: ${l[2]})
+    }
+    @for l in [["H K",395], ["G",430.8], ["F",486.1], ["b E",522.7], ["D",589.3], ["C",656.3], ["B",686.7], ["A",759.4]] {
+        @label((${r(nm(l[1])+[14,9,9,16,9,9,9,9][floor((l[1]-380)/49)])},20), "${l[0]}", size: 11pt, color: white)
+    }
+    @path("${waves(-112, 217.3, 396, 268)} L 975 500 L -112 500 Z", fill: "#16208A", color: none)
+    @arch(83, 372)
+    @circle((271,316), 42, color: white, stroke: 28)
+    @rect((365,220), (393,372), fill: white, color: none)
+    @rect((347,260), (411,288), fill: white, color: none)
+    @path("M 445 260 L 445 316 C 445 339.2 463.8 358 487 358 C 510.2 358 529 339.2 529 316 L 529 260", color: white, stroke: 28)
+    @rect((515,316), (543,372), fill: white, color: none)
+    @arch(563, 372)
+    @arch(647, 372)
+    @for i in 0..26 {
+        @let k = i/26
+        @path("${waves(-112, 217.3, 396+i*7-24*k, 268+i*7+24*k)}", color: "${hex(mix([35,72,224], [10,14,40], k))}", stroke: ${r(2.2+4.4*k)})
+    }
+    @path("${waves(-112, 217.3, 396, 268)}", color: white, stroke: 1.8)
+    @for w in [400, 450, 500, 550, 600, 650, 700, 750] { @label((${r(nm(w))},448), "${w}", size: 9pt, color: white) }
+}
+
+@pagebreak(margin_x: 16mm, margin_y: 18mm, widths: [44%, 56%], gap: 0mm)
+@draw(bleed: page, detail: high, alt: "Nine hundred dots spiral out from a centre like the seeds of a sunflower. Curved arms appear in both directions.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#FFD27A", color: none)
+    @for i in 1..900 {
+        @let a = i*2.39996
+        @circle((${r(580+9.6*sqrt(i)*cos(a))}, ${r(298+9.6*sqrt(i)*sin(a))}), ${r(1+sqrt(i)/6)}, fill: "${["#141B22","#C8401A","#2348E0"][floor((i % 21)/7)]}", color: none)
+    }
+    @foot(2, "#141B22", "#141B22", "1979", 54.4, "Helmut Vogel finds the rule: turn 137.5 degrees for every seed.", 197.1)
+}
+@row(gap: 0mm) {
+    @box(width: 78%) {
+        @paragraph(size: 38pt, leading: 43pt, face: bold, color: "#141B22", space_after: 14pt) { Nine lines grew this flower. }
+        @paragraph(style: intro, color: "#141B22", space_after: 30pt) { Notum turns plain text into finished pages. The text is all here. }
+    }
+    @box { @drop(0) }
+}
+~~~notum
+@draw(bleed: page, detail: high, alt: "A sunflower") {
+  @canvas(width: 842, height: 595)
+  @rect((0,0), (842,595), fill: "#FFD27A", color: none)
+  @for i in 1..900 {
+    @let a = i*2.39996
+    @circle((${580+9.6*sqrt(i)*cos(a)}, ${298+9.6*sqrt(i)*sin(a)}),
+            ${1+sqrt(i)/6}, fill: ink, color: none)
+  }
+}
+~~~
+@row(gap: 0mm) {
+    @box(width: 74%) { @paragraph(style: small, space_after: 0pt) { One dot, drawn 899 times. The colours, the headline and this frame were added on top. } }
+    @box { @drop(0) }
+}
+
+// Contents. Seven equal areas of one orbit, after Kepler.
+@fn next(e: number, m: number, k: number) = e - (e - k*sin(e) - m)/(1 - k*cos(e))
+@fn swing(m: number, k: number) = next(next(next(next(m+k*sin(m), m, k), m, k), m, k), m, k)
+@pagebreak(columns: 1)
+@draw(bleed: page, detail: high, alt: "A long oval orbit with the Sun near one end. Seven coloured slices of equal area fan out from the Sun, numbered one to seven.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: white, color: none)
+    @for s in 0..7 {
+        @let c = ["#2348E0","#0E7C6B","#8FA3F0","#C8401A","#FFD27A","#101A44","#FF7A4D"][s]
+        @for i in 0..16 {
+            @let u = swing(2*pi*(s+i/16)/7, 0.55)
+            @let v = swing(2*pi*(s+(i+1)/16)/7, 0.55)
+            @polygon((${r(421+165)},226), (${r(421+300*cos(u))},${r(226+125.25*sin(u))}), (${r(421+300*cos(v))},${r(226+125.25*sin(v))}), fill: "${c}", color: "${c}", stroke: 0.4)
+        }
+    }
+    @circle((586,226), 13, fill: "#FFF6E2", color: "#141B22", stroke: 1.4)
+    @for s in 0..7 {
+        @let u = swing(2*pi*(s+0.5)/7, 0.55)
+        @circle((${r(421+300*cos(u))},${r(226+125.25*sin(u))}), 15, fill: white, color: "#141B22", stroke: 1.4)
+        @label((${r(421+300*cos(u))},${r(226+125.25*sin(u))}), "${s+1}", size: 13pt)
+    }
+    @foot(3, "#27323C", "#27323C", "1609", 54.4, "Johannes Kepler: a planet sweeps equal areas in equal times. These seven match.", 232.3)
+}
+@paragraph(size: 28pt, leading: 34pt, face: bold, color: "#141B22", space_after: 0pt) { Seven chapters, seven sciences }
+@drop(144)
+@drop(126)
+@columns(3, gap: 9mm) {
+    @outline(sections, pages: on, depth: 1)
+}
+
+// One miniature for each page that follows. The grid below lays the links under them.
+@let steps = ["00", "11", "22", "33", "44", "55", "66", "77", "88", "99", "AA", "BB", "CC", "DD", "EE", "FF"]
+@fn beam(x: number, y: number, a: number, b: number) = steps[round(15*clamp(2-sqrt((x-a)^2+(y-b)^2)/17))]
+@fn glow(x: number, y: number) = "#" + beam(x,y,51,42) + beam(x,y,83,42) + beam(x,y,67,16)
+@pagebreak(margin_y: 11mm)
+@draw(bleed: page, detail: high, alt: "Twenty-five small pictures in five rows, one for each section of the folio.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: white, color: none)
+    // A first document
+    @rect((45.4,126), (179.6,190), fill: "#E3E9F0", color: none)
+    @rect((119.4,134), (157.4,184), fill: "#FFFFFF", color: none)
+    @line((125.4,142), (149.4,142), color: "#141B22", stroke: 2.4)
+    @line((125.4,150), (151.4,150), color: "#9AA7B2", stroke: 1.4)
+    @line((125.4,156), (145.4,156), color: "#9AA7B2", stroke: 1.4)
+    @polygon((125.4,178), (151.4,178), (151.4,163), fill: "#0E7C6B", color: none)
+    @circle((83.4,132), 4, fill: "#F2C6B4", color: none)
+    @circle((83.4,135.4), 4, fill: "#F2A98D", color: none)
+    @circle((83.4,145.5), 4, fill: "#F08A63", color: none)
+    @circle((83.4,161), 4, fill: "#E5622F", color: none)
+    @circle((83.4,183), 4, fill: "#C8401A", color: none)
+    // Commands
+    @rect((199.6,126), (333.8,190), fill: "#2348E0", color: none)
+    @rect((209.6,145), (277.6,171), fill: "#FF7A4D", color: none)
+    @rect((281.6,145), (323.6,171), fill: "#FFFFFF", color: none)
+    @label((243.6,158), "@grid", size: 19pt, color: "#FFFFFF")
+    @label((302.6,158), "(2)", size: 19pt, color: "#2348E0")
+    // Build and check
+    @rect((353.8,126), (488,190), fill: "#101A44", color: none)
+    @path("M 383.8 172 L 425.8 161 L 459.8 172 L 417.8 184 Z", fill: "#2348E0", color: none)
+    @path("M 383.8 158 L 425.8 147 L 459.8 158 L 417.8 170 Z", fill: "#FF7A4D", color: none)
+    @path("M 383.8 144 L 425.8 133 L 459.8 144 L 417.8 156 Z", fill: "#FFFFFF", color: none)
+    // Words
+    @rect((508,126), (642.2,190), fill: "#101A44", color: none)
+    @for i in 0..16 { @circle((${510+(i*i*7+i*31) % 130},${128+(i*i*5+i*13) % 60}), ${0.4+(i % 3)*0.3}, fill: "#8FA3F0", color: none) }
+    @label((556,158), "Star", size: 32pt, color: "#FFFFFF")
+    @label((611,159), "星", size: 28pt, color: "#FFD27A")
+    // Headings and lists
+    @rect((662.2,126), (796.4,190), fill: "#E9EDFC", color: none)
+    @line((676.2,138), (732.2,138), color: "#2348E0", stroke: 5)
+    @line((688.2,146.4), (774.2,146.4), color: "#141B22", stroke: 2.4)
+    @line((688.2,154.8), (758.2,154.8), color: "#141B22", stroke: 2.4)
+    @line((700.2,163.2), (768.2,163.2), color: "#141B22", stroke: 2.4)
+    @line((700.2,171.6), (750.2,171.6), color: "#141B22", stroke: 2.4)
+    @line((688.2,180), (766.2,180), color: "#141B22", stroke: 2.4)
+    // Links and notes
+    @rect((45.4,214), (179.6,278), fill: "#FFFFFF", color: none)
+    @rect((45.4,214), (179.6,278), color: "#C3CCD4", stroke: 0.6)
+    @rect((89.4,231), (137.4,242), fill: "#FFD27A", color: none)
+    @line((57.4,236), (167.4,236), color: "#141B22", stroke: 2)
+    @line((57.4,247), (157.4,247), color: "#141B22", stroke: 2)
+    @line((57.4,258), (167.4,258), color: "#141B22", stroke: 2)
+    @line((57.4,269), (115.4,269), color: "#141B22", stroke: 2)
+    @path("M 113.4 242 C 113.4 260 145.4 254 149.4 269", color: "#C8401A", stroke: 1.4)
+    // Margins
+    @rect((199.6,214), (333.8,278), fill: "#14236F", color: none)
+    @rect((219.6,225), (313.8,267), color: "#FFFFFF", stroke: 1.2)
+    @arrow((199.6,246), (219.6,246), color: "#FFD27A", stroke: 0.9, arrows: both)
+    @arrow((313.8,246), (333.8,246), color: "#FFD27A", stroke: 0.9, arrows: both)
+    @arrow((266.6,214), (266.6,225), color: "#FFD27A", stroke: 0.9, arrows: both)
+    @arrow((266.6,267), (266.6,278), color: "#FFD27A", stroke: 0.9, arrows: both)
+    // Sheets
+    @rect((353.8,214), (488,278), fill: "#FF7A4D", color: none)
+    @rect((381.8,218.5), (459.8,273.5), fill: "#FFFFFF", color: none)
+    @rect((420.8,218.5), (459.8,273.5), fill: "#FFD27A", color: none)
+    @rect((420.8,246), (459.8,273.5), fill: "#2348E0", color: none)
+    @rect((440.3,246), (459.8,273.5), fill: "#101A44", color: none)
+    // Columns
+    @rect((508,214), (642.2,278), fill: "#F7F0E2", color: none)
+    @line((520,221), (630,221), color: "#141B22", stroke: 1.6)
+    @rect((542,225), (608,230), fill: "#141B22", color: none)
+    @line((520,234), (630,234), color: "#141B22", stroke: 0.6)
+    @line((520,240), (544,240), color: "#9AA7B2", stroke: 1.4)
+    @line((520,246), (544,246), color: "#9AA7B2", stroke: 1.4)
+    @line((520,252), (544,252), color: "#9AA7B2", stroke: 1.4)
+    @line((520,258), (544,258), color: "#9AA7B2", stroke: 1.4)
+    @line((520,264), (544,264), color: "#9AA7B2", stroke: 1.4)
+    @line((520,270), (536,270), color: "#9AA7B2", stroke: 1.4)
+    @line((548.6,264), (572.6,264), color: "#9AA7B2", stroke: 1.4)
+    @line((548.6,270), (564.6,270), color: "#9AA7B2", stroke: 1.4)
+    @line((577.2,264), (601.2,264), color: "#9AA7B2", stroke: 1.4)
+    @line((577.2,270), (593.2,270), color: "#9AA7B2", stroke: 1.4)
+    @line((605.8,240), (629.8,240), color: "#9AA7B2", stroke: 1.4)
+    @line((605.8,246), (629.8,246), color: "#9AA7B2", stroke: 1.4)
+    @line((605.8,252), (629.8,252), color: "#9AA7B2", stroke: 1.4)
+    @line((605.8,258), (629.8,258), color: "#9AA7B2", stroke: 1.4)
+    @line((605.8,264), (629.8,264), color: "#9AA7B2", stroke: 1.4)
+    @line((605.8,270), (621.8,270), color: "#9AA7B2", stroke: 1.4)
+    @rect((548.6,238), (601.2,260), fill: "#141B22", color: none)
+    @circle((575,249), 9.5, fill: "#F7F0E2", color: none)
+    @circle((575,249), 6.8, fill: "#141B22", color: none)
+    // Grids
+    @rect((662.2,214), (796.4,278), fill: "#0E3B2E", color: none)
+    @rect((670.2,222), (748.2,238), fill: "#2F8F5B", color: none)
+    @rect((751.2,222), (788.2,238), fill: "#FFD27A", color: none)
+    @rect((670.2,241), (708.2,254), fill: "#FF7A4D", color: none)
+    @rect((711.2,241), (788.2,254), fill: "#FFFFFF", color: none)
+    @rect((670.2,257), (748.2,271), fill: "#E6F3E2", color: none)
+    @rect((751.2,257), (788.2,271), fill: "#C9E4A8", color: none)
+    @for i in 0..5 { @pea(723.2+i*13.5, 247.5, 5, i != 3, "#8CCB6A", "#1F6B43") }
+    // Colour
+    @rect((45.4,302), (179.6,366), fill: "#07080F", color: none)
+    @for i in 0..23 {
+        @for j in 0..11 {
+            @let x = i*5.8-64+67
+            @let y = j*5.8+3
+            @let lit = glow(x,y)
+            @if lit != "#000000" { @rect((${r(45.4+x-2.7)},${r(302+y-2.7)}), (${r(45.4+x+2.7)},${r(302+y+2.7)}), fill: "${lit}", color: none) }
+        }
+    }
+    // Themes
+    @rect((199.6,302), (244.3,366), fill: "#101A44", color: none)
+    @rect((244.3,302), (289.1,366), fill: "#F7F0E2", color: none)
+    @rect((289.1,302), (333.8,366), fill: "#FF7A4D", color: none)
+    @label((221.9,334), "2061", size: 15pt, color: "#FFFFFF")
+    @label((266.6,334), "2061", size: 11pt, color: "#141B22")
+    @label((311.4,334), "2061", size: 15pt, color: "#141B22")
+    // Tables
+    @rect((353.8,302), (488,366), fill: "#101A44", color: none)
+    @for p in 0..9 {
+        @let kinds = family[p]
+        @for g in 0..18 {
+            @if kinds[g] > 0 { @rect((${r(361.8+g*6.6)},${r(309+p*5.6)}), (${r(367.6+g*6.6)},${r(313.8+p*5.6)}), fill: "${tints[kinds[g]]}", color: none) }
+        }
+    }
+    // Charts
+    @rect((508,302), (642.2,366), fill: "#FFE3D6", color: none)
+    @rect((526,324.2), (536,358), fill: "#2348E0", color: none)
+    @rect((537,347.6), (547,358), fill: "#FF7A4D", color: none)
+    @rect((552,315.1), (562,358), fill: "#2348E0", color: none)
+    @rect((563,343.7), (573,358), fill: "#FF7A4D", color: none)
+    @rect((578,337.2), (588,358), fill: "#2348E0", color: none)
+    @rect((589,350.2), (599,358), fill: "#FF7A4D", color: none)
+    @rect((604,320.3), (614,358), fill: "#2348E0", color: none)
+    @rect((615,345), (625,358), fill: "#FF7A4D", color: none)
+    @line((518,358), (632,358), color: "#141B22", stroke: 0.8)
+    // Your own chart
+    @rect((662.2,302), (796.4,366), fill: "#050608", color: none)
+    @path("M 674.2 318 L 703.4 318 C 711.4 318 713.4 309.9 719.4 311.5 C 727.4 314.8 731.4 312.1 751.4 318 L 784.2 318", fill: "#050608", color: white, stroke: 0.8)
+    @path("M 674.2 323.6 L 703.4 323.6 C 711.4 323.6 713.4 316.2 719.4 317.7 C 727.4 320.6 731.4 318 751.4 323.6 L 784.2 323.6", fill: "#050608", color: white, stroke: 0.8)
+    @path("M 674.2 329.2 L 706.3 329.2 C 714.3 329.2 716.3 314.9 722.3 317.8 C 730.3 323.5 734.3 317 754.3 329.2 L 784.2 329.2", fill: "#050608", color: white, stroke: 0.8)
+    @path("M 674.2 334.8 L 702.4 334.8 C 710.4 334.8 712.4 326.8 718.4 328.4 C 726.4 331.6 730.4 325 750.4 334.8 L 784.2 334.8", fill: "#050608", color: white, stroke: 0.8)
+    @path("M 674.2 340.4 L 701.9 340.4 C 709.9 340.4 711.9 332.8 717.9 334.4 C 725.9 337.4 729.9 334.4 749.9 340.4 L 784.2 340.4", fill: "#050608", color: white, stroke: 0.8)
+    @path("M 674.2 346 L 706.7 346 C 714.7 346 716.7 331.7 722.7 334.5 C 730.7 340.3 734.7 333.5 754.7 346 L 784.2 346", fill: "#050608", color: white, stroke: 0.8)
+    @path("M 674.2 351.6 L 702.7 351.6 C 710.7 351.6 712.7 338.4 718.7 341 C 726.7 346.3 730.7 344.9 750.7 351.6 L 784.2 351.6", fill: "#050608", color: white, stroke: 0.8)
+    @path("M 674.2 357.2 L 707 357.2 C 715 357.2 717 345.6 723 347.9 C 731 352.5 735 345.6 755 357.2 L 784.2 357.2", fill: "#050608", color: white, stroke: 0.8)
+    @path("M 674.2 362.8 L 705 362.8 C 713 362.8 715 348.9 721 351.7 C 729 357.2 733 357 753 362.8 L 784.2 362.8", fill: "#050608", color: white, stroke: 0.8)
+    // Formulas
+    @rect((45.4,390), (179.6,454), fill: "#101A44", color: none)
+    @label((112.4,422), $F = G \, \frac{m_1 m_2}{r^2}$, size: 21pt, color: "#FFD27A")
+    // Symbols and arrays
+    @rect((199.6,390), (265.7,421), fill: "#E9EDFC", color: none)
+    @label((232.6,405.5), $\sum$, size: 18pt, color: "#141B22")
+    @rect((267.7,390), (333.8,421), fill: "#FFE3D6", color: none)
+    @label((300.7,405.5), $\int$, size: 18pt, color: "#141B22")
+    @rect((199.6,423), (265.7,454), fill: "#FFF1CC", color: none)
+    @label((232.6,438.5), $\hbar$, size: 20pt, color: "#141B22")
+    @rect((267.7,423), (333.8,454), fill: "#DDF3EA", color: none)
+    @label((300.7,438.5), $\sqrt{x}$, size: 15pt, color: "#141B22")
+    // Statements
+    @rect((353.8,390), (488,454), fill: "#3A2418", color: none)
+    @rect((367.8,395), (473.8,449), fill: "#FBF5E7", color: none)
+    @circle((411.3,426), 19, color: "#2348E0", stroke: 1.6)
+    @circle((430.3,426), 19, color: "#C8401A", stroke: 1.6)
+    @polygon((411.3,426), (430.3,426), (420.8,409.6), fill: "#FFD27A", color: "#141B22", stroke: 1)
+    // Networks
+    @rect((508,390), (642.2,454), fill: "#0B1030", color: none)
+    @line((556,400), (568,423), color: "#8FA3F0", stroke: 0.8)
+    @line((568,423), (562,447), color: "#8FA3F0", stroke: 0.8)
+    @line((562,447), (598,442), color: "#8FA3F0", stroke: 0.8)
+    @line((598,442), (580,419), color: "#8FA3F0", stroke: 0.8)
+    @line((580,419), (594,404), color: "#8FA3F0", stroke: 0.8)
+    @line((594,404), (556,400), color: "#8FA3F0", stroke: 0.8)
+    @line((568,423), (574,421), color: "#8FA3F0", stroke: 0.8)
+    @line((574,421), (580,419), color: "#8FA3F0", stroke: 0.8)
+    @circle((556,400), 4, fill: "#FF9A73", color: none)
+    @circle((594,404), 2.6, fill: "#FFFFFF", color: none)
+    @circle((568,423), 2.6, fill: "#FFFFFF", color: none)
+    @circle((574,421), 2.6, fill: "#FFFFFF", color: none)
+    @circle((580,419), 2.6, fill: "#FFFFFF", color: none)
+    @circle((562,447), 2.6, fill: "#FFFFFF", color: none)
+    @circle((598,442), 4, fill: "#FFFFFF", color: none)
+    // Drawings
+    @rect((662.2,390), (796.4,454), fill: "#E9F4EE", color: none)
+    @line((679,390), (679,454), color: "#BFDFCF", stroke: 0.5)
+    @line((695.8,390), (695.8,454), color: "#BFDFCF", stroke: 0.5)
+    @line((712.6,390), (712.6,454), color: "#BFDFCF", stroke: 0.5)
+    @line((729.4,390), (729.4,454), color: "#BFDFCF", stroke: 0.5)
+    @line((746.2,390), (746.2,454), color: "#BFDFCF", stroke: 0.5)
+    @line((763,390), (763,454), color: "#BFDFCF", stroke: 0.5)
+    @line((779.8,390), (779.8,454), color: "#BFDFCF", stroke: 0.5)
+    @line((662.2,406), (796.4,406), color: "#BFDFCF", stroke: 0.5)
+    @line((662.2,422), (796.4,422), color: "#BFDFCF", stroke: 0.5)
+    @line((662.2,438), (796.4,438), color: "#BFDFCF", stroke: 0.5)
+    @ellipse((729.2,422), 40, 27, fill: "#FFE3D6", color: "#FF7A4D", stroke: 2.4)
+    @circle((724.2,421), 12, fill: "#B9C8FF", color: "#2348E0", stroke: 1.2)
+    @circle((727.2,419), 4, fill: "#2348E0", color: none)
+    @ellipse((752.2,412), 8, 4, rotate: 24, fill: "#FF7A4D", color: "#C8401A", stroke: 0.8)
+    @ellipse((746.2,436), 8, 4, rotate: -20, fill: "#FF7A4D", color: "#C8401A", stroke: 0.8)
+    // Plots
+    @rect((45.4,478), (179.6,542), fill: "#FFD27A", color: none)
+    @line((53.4,510), (171.4,510), color: "#141B22", stroke: 0.6)
+    @line((112.4,482), (112.4,538), color: "#141B22", stroke: 0.6)
+    @path("M 139.4 510 L 138.9 512.3 L 137.4 514.4 L 135 516.1 L 131.8 517.1 L 128.1 517.3 L 124.1 516.8 L 120 515.3 L 116 513 L 112.4 510 L 109.4 506.4 L 107.1 502.4 L 105.7 498.3 L 105.1 494.3 L 105.3 490.6 L 106.3 487.4 L 108 485 L 110.1 483.5 L 112.4 483 L 114.7 483.5 L 116.8 485 L 118.5 487.4 L 119.5 490.6 L 119.7 494.3 L 119.2 498.3 L 117.7 502.4 L 115.4 506.4 L 112.4 510 L 108.8 513 L 104.8 515.3 L 100.7 516.8 L 96.7 517.3 L 93 517.1 L 89.8 516.1 L 87.4 514.4 L 85.9 512.3 L 85.4 510 L 85.9 507.7 L 87.4 505.6 L 89.8 503.9 L 93 502.9 L 96.7 502.7 L 100.7 503.2 L 104.8 504.7 L 108.8 507 L 112.4 510 L 115.4 513.6 L 117.7 517.6 L 119.2 521.7 L 119.7 525.7 L 119.5 529.4 L 118.5 532.6 L 116.8 535 L 114.7 536.5 L 112.4 537 L 110.1 536.5 L 108 535 L 106.3 532.6 L 105.3 529.4 L 105.1 525.7 L 105.6 521.7 L 107.1 517.6 L 109.4 513.6 L 112.4 510 L 116 507 L 120 504.7 L 124.1 503.2 L 128.1 502.7 L 131.8 502.9 L 135 503.9 L 137.4 505.6 L 138.9 507.7 L 139.4 510 Z", color: "#C8401A", stroke: 1.6)
+    // Values
+    @rect((199.6,478), (333.8,499.3), fill: "#FFD27A", color: none)
+    @rect((199.6,499.3), (333.8,520.6), fill: "#14236F", color: none)
+    @rect((199.6,520.6), (333.8,542), fill: "#0E3B2E", color: none)
+    @circle((299.6,531.3), 10, fill: "#78EBA0", color: none)
+    @label((299.6,488.8), "500 s", size: 15pt, color: "#141B22")
+    @label((299.6,510), "250000", size: 15pt, color: "#FFFFFF")
+    @label((299.6,531.3), "Ra", size: 12pt, color: "#0E3B2E")
+    @rect((209.6,484), (257.6,493), fill: "#FFFFFF", color: none)
+    @rect((209.6,505.5), (257.6,514.5), fill: "#FFFFFF", color: none)
+    @rect((209.6,527), (257.6,536), fill: "#FFFFFF", color: none)
+    // Components
+    @rect((353.8,478), (488,542), fill: "#5E3C1A", color: none)
+    @rect((358.8,483), (483,537), fill: "#FBF5E7", color: none)
+    @for b in [[24,0.42,"#2F8F5B",0], [53,0.36,"#C8401A",3], [82,0.44,"#2348E0",0], [110,0.38,"#D99A1E",4]] { @beetle(353.8+b[0], 513, b[1], b[2], b[3]) }
+    // Loops
+    @rect((508,478), (642.2,542), fill: "#0B1030", color: none)
+    @rect((620.6,519), (638.2,537), fill: "#C8401A", color: none)
+    @for d in 0..21 { @moon(521.4+(d % 7)*18, 492+floor(d/7)*18, 6.6, d) }
+    // A finished bulletin
+    @rect((662.2,478), (796.4,542), fill: "#E9EDFC", color: none)
+    @rect((708.2,481), (750.2,539), fill: "#FFFFFF", color: none)
+    @rect((708.2,481), (750.2,504), fill: "#0B1030", color: none)
+    @circle((715.2,504), 6, fill: "#FFBE5A", color: none)
+    @rect((708.2,504), (750.2,511), fill: "#FFFFFF", color: none)
+    @path("M 726.2 504 C 726.2 498.5 724.6 495.2 722.9 496.1", color: "#4A5AA8", stroke: 0.6)
+    @path("M 733.2 504 C 733.2 495 730.5 489.6 727.8 491", color: "#4A5AA8", stroke: 0.6)
+    @path("M 744.2 504 C 744.2 489.5 739.9 480.8 735.5 483.1", color: "#4A5AA8", stroke: 0.6)
+    @circle((728.2,498), 2, fill: "#FF7A4D", color: none)
+    @circle((741.2,490), 2.8, fill: "#E3B98C", color: none)
+    @line((712.2,520), (726.2,515), color: "#2348E0", stroke: 1.2)
+    @line((712.2,524), (726.2,524), color: "#9AA7B2", stroke: 0.8)
+    @line((731.2,514), (746.2,514), color: "#9AA7B2", stroke: 1.1)
+    @line((731.2,518), (746.2,518), color: "#9AA7B2", stroke: 1.1)
+    @line((731.2,522), (746.2,522), color: "#9AA7B2", stroke: 1.1)
+    @line((731.2,526), (746.2,526), color: "#9AA7B2", stroke: 1.1)
+    @line((712.2,531), (746.2,531), color: "#9AA7B2", stroke: 1.1)
+    @line((712.2,535), (734.2,535), color: "#9AA7B2", stroke: 1.1)
+    @foot(4, "#27323C", "#27323C", "1895", 54.4, "Wilhelm Röntgen takes a picture that shows what is inside.", 190.0)
+}
+@paragraph(size: 28pt, leading: 34pt, face: bold, color: "#141B22", space_after: 4pt) { Find it by sight }
+@paragraph(style: intro, space_after: 0pt) { Pick the picture closest to what you want to make. The framed code on each page shows you how. }
+@grid(columns: 5, gap: 7.055mm) {
+    @cell { @drop(100)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [A first document](#first) } }
+    @cell { @drop(100)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Commands](#commands) } }
+    @cell { @drop(100)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Build and check](#build) } }
+    @cell { @drop(100)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Words](#text) } }
+    @cell { @drop(100)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Headings and lists](#structure) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Links and notes](#links) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Margins](#paper) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Sheets](#sheets) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Columns](#columns) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Grids](#grids) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Colour](#colour) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Themes](#styles) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Tables](#tables) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Charts](#charts) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Your own chart](#own-chart) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Formulas](#formulas) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Symbols and arrays](#specimen) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Statements](#notation) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Networks](#networks) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Drawings](#drawings) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Plots](#plots) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Values](#values) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Components](#components) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [Loops](#loops) } }
+    @cell { @drop(69)
+        @paragraph(size: 9.5pt, leading: 13pt, face: bold, space_after: 0pt) { [A finished bulletin](#bulletin) } }
+}
+
+// Chapter 1. Newton's room, 1666. Blue light bends more than red, so white light opens out.
+@pagebreak(margin_y: 18mm, widths: [32%, 68%], gap: 8mm)
+@draw(bleed: page, detail: high, alt: "A dark room. A thin white beam enters a glass prism and leaves as a fan of colours, with violet bent the most.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#0A0D1E", color: none)
+    @for i in 0..14 { @circle((500,330), ${470-i*32}, fill: "${hex(mix([10,13,30], [34,44,96], i/14))}", color: none) }
+    @polygon((0,470), (0,480), (446,348), (443,339), fill: "#FFFFFF", color: none)
+    @for i in 0..90 {
+        @let k = i/90
+        @polygon((${r(545-6*k)},${r(330+13*k)}), (${r(545-6*(k+0.012))},${r(330+13*(k+0.012))}), (842,${r(372+196*(k+0.013))}), (842,${r(372+196*k)}), fill: "${hex(light(0.985-0.97*k))}", color: none)
+    }
+    @for i in 0..30 {
+        @let k = i/30
+        @polygon((445,343), (446,344), (${r(545-6*(k+0.034))},${r(330+13*(k+0.034))}), (${r(545-6*k)},${r(330+13*k)}), fill: "${hex(mix([255,255,255], light(0.985-0.97*k), 0.35))}", color: none)
+    }
+    @path("M 495 236 L 602 421 L 388 421 Z", color: "#B9C8FF", stroke: 2)
+    @path("M 495 236 L 514 224 L 624 412 L 602 421 Z", fill: "#3A4A8C", color: "#B9C8FF", stroke: 1)
+    @card(27, 33, 270, 262)
+    @foot(5, "#FFFFFF", "#FFFFFF", "1666", 54.4, "Isaac Newton splits sunlight and finds the colours were inside it all along.", 219.3)
+}
+@paragraph(style: tag, space_after: 0pt) { OPTICS   1666 }
+@chapter(id: foundations) { Foundations }
+@paragraph(space_after: 10pt) { One plain file goes in. Take it apart, then send it out in every format. }
+[A first document](#first)
+
+[Commands](#commands)
+
+[Build and check](#build)
+
+// One ball, photographed once a second. Each drop is the square of the time.
+@pagebreak(columns: 1)
+@draw(bleed: page, alt: "A source file on the left turns into a finished sheet on the right. Between them a ball falls, and the gaps between its five positions grow.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#E3E9F0", color: none)
+    @for i in 0..9 { @circle((655,310), ${460-i*46}, fill: "${hex(mix([227,233,240], [255,190,160], i/9))}", color: none) }
+    @rect((479,59), (829,567), fill: "#D9C3BB", color: none)
+    @rect((471,51), (821,559), fill: white, color: none)
+    @rect((45,154), (145,173.6), fill: "#2348E0", color: none)
+    @label((95,164), "falling.notum", size: 8.5pt, color: white)
+    @line((401,24), (401,552), color: "#C3A79C", stroke: 0.7, dash: dotted)
+    @for t in 0..5 {
+        @circle((401,${24+t*t*33}), 13, fill: "${["#F2C6B4","#F2A98D","#F08A63","#E5622F","#C8401A"][t]}", color: none)
+        @label((431,${24+t*t*33}), "${t} s", size: 9pt)
+    }
+    @path("M 344 236 C 378 214 424 214 458 236", color: "#2348E0", stroke: 2, arrows: end)
+    @foot(6, "#27323C", "#27323C", "1638", 54.4, "Galileo Galilei: the distance grows as the square of the time.", 191.0)
+}
+@data(id: fall) {
+    Seconds | Metres
+    0 | 0
+    1 | 4.9
+    2 | 19.6
+    3 | 44.1
+    4 | 78.4
+}
+@section(id: first) { A first document }
+@row(gap: 8mm) {
+    @box(width: 41%) {
+        @paragraph(style: intro, space_after: 52pt) { It starts as a plain text file. }
+~~~notum
+@title { Falling bodies }
+
+# Galileo
+
+A ball falls **4.9 m** in its first second.
+After four seconds it has fallen 78.4 m.
+
+@equation { d = \frac{1}{2} \, g t^2 }
+
+@data(id: fall) {
+    Seconds | Metres
+    0 | 0
+    1 | 4.9
+    2 | 19.6
+    3 | 44.1
+    4 | 78.4
+}
+@chart(data: fall, type: area, caption: "Distance fallen")
+~~~
+    }
+    @box(width: 16%) {
+        @drop(114)
+        @paragraph(style: tag, text_align: center) { BUILD IT }
+    }
+    @box {
+        @paragraph(size: 22pt, leading: 28pt, text_align: center, color: "#141B22", space_after: 10pt) { Falling bodies }
+        @paragraph(size: 15pt, leading: 20pt, face: bold, color: "#141B22") { 1 Galileo }
+        A ball falls **4.9 m** in its first second.
+        After four seconds it has fallen 78.4 m.
+        @equation { d = \frac{1}{2} \, g t^2 }
+        @chart(data: fall, type: area, caption: "Distance fallen")
+    }
+}
+
+@pagebreak
+@draw(bleed: page, alt: "A command in large type, split into its name, a value given by position, a value given by name and a body. A line runs from each part to its description.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#2348E0", color: none)
+    @rect((0,362), (842,595), fill: white, color: none)
+    @for b in [[45,275,"#FF7A4D"], [306,354,"#FFFFFF"], [378,602,"#FFFFFF"], [630,797,"#141B22"]] {
+        @rect((${b[0]},142), (${b[1]},220), fill: "${b[2]}", color: none)
+    }
+    @label((160,180), "@columns", size: 42pt, color: white)
+    @label((290,180), "(", size: 42pt, color: white)
+    @label((330,180), "2", size: 42pt, color: "#2348E0")
+    @label((365,180), ",", size: 42pt, color: white)
+    @label((490,180), "gap: 6mm", size: 42pt, color: "#2348E0")
+    @label((616,180), ")", size: 42pt, color: white)
+    @label((713,180), "{ Apples fall }", size: 21pt, color: white)
+    @with(color: white, stroke: 1.2) {
+        @polyline((52,220), (52,264))
+        @polyline((330,220), (330,242), (245,242), (245,264))
+        @polyline((490,220), (490,242), (438,242), (438,264))
+        @polyline((713,220), (713,242), (631,242), (631,264))
+    }
+    @foot(7, "#27323C", "#27323C", "1687", 54.4, "Isaac Newton writes one law for the apple and the Moon.", 186.5)
+}
+@section(id: commands, color: white) { Commands }
+@paragraph(style: paleintro, space_after: 144pt) { Prose needs no markup. Everything else is a command, and every command has the same four parts. }
+@drop(6)
+@row(gap: 7mm) {
+    @box { @with(color: white) {
+        @paragraph(style: name, color: white) { Name }
+        Starts with an at sign. It says what to make. }
+    }
+    @box { @with(color: white) {
+        @paragraph(style: name, color: white) { Position }
+        The first value needs no name. Here it is the number of columns. }
+    }
+    @box { @with(color: white) {
+        @paragraph(style: name, color: white) { Option }
+        Named values follow in any order. The unit is part of the value. }
+    }
+    @box { @with(color: white) {
+        @paragraph(style: name, color: white, space_after: 1pt) { Body }
+        @paragraph(space_after: 40pt) { Braces hold the content. Commands can go inside. } }
+    }
+}
+@drop(6)
+@row(gap: 10mm) {
+    @box(width: 54%) {
+        @paragraph(style: name, space_after: 5pt) { Shortcuts for the common ones }
+        @table(widths: [31%, auto]) {
+            Type | Instead of
+            # Gravity | @section { Gravity }
+            - Drop the apple | @list { Drop the apple }
+            [#law] | @ref(law)
+            ![Apple](apple.png) | @figure(source: "apple.png") { Apple }
+        }
+    }
+    @box {
+        @paragraph(style: name, space_after: 5pt) { Values }
+        @table(widths: [24%, auto, 46%]) {
+            Kind | Write | Used for
+            Length | 6mm   10pt | Margins, gaps and type
+            Share | 40%   2fr | Boxes and tracks
+            Text | "Metres" | Captions and labels
+            List | [1fr, 2fr] | Several values in order
+        }
+    }
+}
+
+
+// The sheet in the exploded view. p(u,v) tilts a point on the paper into the scene.
+@fn px(u: number, v: number) = 262 + 0.86*(u-v)
+@fn py(u: number, v: number, z: number) = z + 0.36*(u+v)
+@fn tilt(u: number, v: number, z: number) = at(px(u,v), py(u,v,z))
+@fn slab(u: number, v: number, w: number, h: number, z: number) = ("M " + tilt(u,v,z) + " L " + tilt(u+w,v,z)) + (" L " + tilt(u+w,v+h,z) + " L " + tilt(u,v+h,z) + " Z")
+@pagebreak(widths: [58%, 42%], gap: 0mm)
+@draw(bleed: page, alt: "Four sheets float above each other. The top one holds source text, the next its blocks, the next measured boxes and the last a finished page.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#101A44", color: none)
+    @for i in 0..12 { @circle((262,340), ${430-i*34}, fill: "${hex(mix([16,26,68], [44,72,190], i/12))}", color: none) }
+    @for c in [[0,0], [170,0], [0,230], [170,230]] {
+        @line((${r(px(c[0],c[1]))},${r(py(c[0],c[1],150))}), (${r(px(c[0],c[1]))},${r(py(c[0],c[1],435))}), color: "#8FA3F0", stroke: 0.6, dash: dashed)
+    }
+    // 4. The page.
+    @path("${slab(0,0,170,230,435)}", fill: white, color: none)
+    @path("${slab(18,18,90,14,435)}", fill: "#141B22", color: none)
+    @for i in 0..5 { @path("${slab(18,46+i*12,[134,134,120,134,70][i],4,435)}", fill: "#9AA7B2", color: none) }
+    @for i in 0..8 { @path("${slab(18+i*17,206-[40,62,40,14,34,62,44,14][i],12,[40,62,40,14,34,62,44,14][i],435)}", fill: "${["#2348E0","#FF7A4D"][i % 2]}", color: none) }
+    // 3. The layout.
+    @path("${slab(0,0,170,230,340)}", fill: "#DCE4FF", color: white, stroke: 0.8)
+    @for i in 1..19 { @path("M ${tilt(0,i*12,340)} L ${tilt(170,i*12,340)}", color: "#A9BAF8", stroke: 0.4) }
+    @for b in [[18,14,90,18], [18,44,134,60], [18,140,134,68]] { @path("${slab(b[0],b[1],b[2],b[3],340)}", color: "#C8401A", stroke: 1) }
+    // 2. The blocks.
+    @path("${slab(0,0,170,230,245)}", fill: "#3D5BE8", color: white, stroke: 0.8)
+    @for b in [[18,14,134,30,0], [18,56,134,60,1], [18,128,134,80,2]] { @path("${slab(b[0],b[1],b[2],b[3],245)}", fill: "${["#FF7A4D","#FFFFFF","#FFD27A"][b[4]]}", color: none) }
+    // 1. The source.
+    @path("${slab(0,0,170,230,150)}", fill: white, color: none)
+    @for i in 0..15 { @path("${slab([18,18,18,18,18,18,18,30,30,30,30,30,18,18,18][i],18+i*13,[60,0,112,124,66,0,48,70,58,64,70,52,4,0,104][i],4,150)}", fill: "${["#C3CCD4","#FF7A4D"][floor([1,0,0,0,0,0,1,0,0,0,0,0,1,0,1][i])]}", color: none) }
+    @for i in 0..4 {
+        @circle((${r(px(0,230))-18},${r(py(0,230,150+i*95))}), 11, fill: "#FF7A4D", color: none)
+        @label((${r(px(0,230))-18},${r(py(0,230,150+i*95))}), "${i+1}", size: 11pt, color: white)
+    }
+    @card(460, 0, 382, 595)
+    @foot(8, "#27323C", "#27323C", "1815", 491.0, "William Smith maps the rock beneath England, layer by layer.", 632.4)
+}
+@section(id: build, color: white) { Build and check }
+@paragraph(color: white) { Nothing leaves your machine. }
+@columnbreak
+@paragraph(style: name, space_after: 5pt) { What happens in a build }
+@table(widths: [21%, auto]) {
+    Step | What Notum does
+    1  Read | Finds commands, text and data in your file
+    2  Check | Tests every value and link, and names the line that fails
+    3  Arrange | Breaks lines and pages, and places each box
+    4  Draw | Writes the same page to every format
+}
+@drop(16)
+@paragraph(style: name, space_after: 5pt) { What comes out }
+~~~sh
+./notum build falling.notum --format pdf,html,svg,png
+~~~
+@table(widths: [20%, auto]) {
+    Format | What you get
+    PDF | One file with fixed pages, live links and searchable text
+    HTML | One article that reflows to fit the screen
+    SVG, PNG | One file for each page
+}
+@drop(16)
+@paragraph(style: name, space_after: 5pt) { Before you share it }
+@table(widths: [52%, auto]) {
+    Command | Use it to
+    ./notum check falling.notum | Compile without writing files
+    ./notum lint falling.notum | Get suggestions
+    ./notum preview falling.notum --page 2 | See one page
+    ./notum editor falling.notum | Edit beside a live page
+}
+
+// Chapter 2. A double helix. Depth sets the colour, so the near strand is the brighter one.
+@pagebreak(widths: [32%, 68%], gap: 8mm)
+@draw(bleed: page, detail: high, alt: "A double helix climbs the page. Rungs in four colours join its two strands, and each rung carries a pair of letters: A with T or C with G.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#063B3A", color: none)
+    @for i in 0..12 { @circle((585,298), ${460-i*36}, fill: "${hex(mix([6,59,58], [18,110,100], i/12))}", color: none) }
+    @for i in 0..150 {
+        @let y = -12+i*4.2
+        @let a = i*0.0785
+        @let x = r(150*sin(a))
+        @if cos(a) > 0 { @circle((${585-x},${y}), 11, fill: "#0F5F56", color: none) } @else { @circle((${585+x},${y}), 11, fill: "#0F5F56", color: none) }
+    }
+    @for i in 0..30 {
+        @let y = 2+i*20.9
+        @let a = (y+12)/4.2*0.0785
+        @let pair = [[0,1],[2,3],[1,0],[3,2],[2,3],[0,1],[0,1],[3,2],[1,0],[2,3]][(i*7+floor(i/3)) % 10]
+        @let half = 150*sin(a)
+        @line((${r(585+half)},${r(y)}), (585,${r(y)}), color: "${["#FF7A4D","#FFD27A","#8FA3F0","#F4F1EA"][pair[0]]}", stroke: 7)
+        @line((585,${r(y)}), (${r(585-half)},${r(y)}), color: "${["#FF7A4D","#FFD27A","#8FA3F0","#F4F1EA"][pair[1]]}", stroke: 7)
+        @if abs(half) > 70 && y > 8 && y < 588 {
+            @label((${r(585+half*0.5)},${r(y)}), "${["A","T","C","G"][pair[0]]}", size: 8pt, color: "#141B22")
+            @label((${r(585-half*0.5)},${r(y)}), "${["A","T","C","G"][pair[1]]}", size: 8pt, color: "#141B22")
+        }
+    }
+    @for i in 0..150 {
+        @let y = -12+i*4.2
+        @let a = i*0.0785
+        @if cos(a) > -0.1 { @circle((${r(585+150*sin(a))},${r(y)}), 13, fill: "${hex(mix([20,110,98], [160,240,214], clamp(cos(a))))}", color: none) }
+        @if cos(a) < 0.1 { @circle((${r(585-150*sin(a))},${r(y)}), 13, fill: "${hex(mix([20,110,98], [160,240,214], clamp(0-cos(a))))}", color: none) }
+    }
+    @card(27, 33, 270, 262)
+    @foot(9, "#FFFFFF", "#FFFFFF", "1952", 54.4, "Rosalind Franklin and Raymond Gosling photograph the shape of DNA.", 216.9)
+}
+@paragraph(style: tag, space_after: 0pt) { GENETICS   1953 }
+@chapter(id: writing) { Writing }
+@paragraph(space_after: 10pt) { Life is written with four letters. You get the whole alphabet, and headings, links and notes besides. }
+[Words](#text)
+
+[Headings and lists](#structure)
+
+[Links and notes](#links)
+
+// Three alphabets under one sky. The dots are scattered by a formula.
+@pagebreak(columns: 1)
+@draw(bleed: page, alt: "The word Star at enormous size on a night sky, followed by the words for star in Chinese and Arabic. One line runs under all three.") {
+    @canvas(width: 210.5, height: 148.75)
+    @rect((0,0), (210.5,148.75), fill: "#101A44", color: none)
+    @for i in 0..90 { @circle((${r((i*i*7.3+i*41) % 210)},${r((i*i*3.1+i*17) % 96)}), ${0.12+(i % 4)*0.11}, fill: "${["#FFFFFF","#8FA3F0","#FFD27A"][i % 3]}", color: none) }
+    @rect((0,96), (210.5,148.75), fill: "#FFF4EC", color: none)
+    @label((61.7,63.7), "Star", size: 60pt, color: white)
+    @label((135,69.9), "星", size: 34pt, color: "#FFD27A")
+    @label((177,71.5), "نجم", size: 30pt, color: "#FF7A4D")
+    @line((0,82.4), (210.5,82.4), color: white, stroke: 0.2)
+}
+@section(id: text, color: white) { Words }
+@paragraph(style: paleintro, space_after: 144pt) { One baseline carries every script. Type the words and Notum shapes them. }
+@drop(124)
+@row(gap: 9mm) {
+    @box {
+        @paragraph(style: name, space_after: 5pt) { Lean on a word }
+~~~notum
+Cool stars are *red*.
+Hot stars are **blue**.
+~~~
+        @drop(2)
+        @with(style: made) {
+            Cool stars are *red*.
+            Hot stars are **blue**.
+        }
+    }
+    @box {
+        @paragraph(style: name, space_after: 5pt) { Print a sign as typed }
+~~~notum
+Break with `@pagebreak`.
+A \*star\* costs $5 to $10.
+~~~
+        @drop(2)
+        @with(style: made) {
+            Break with `@pagebreak`.
+            A \*star\* costs $5 to $10.
+        }
+    }
+    @box {
+        @paragraph(style: name, space_after: 5pt) { Change language }
+~~~notum
+@paragraph(lang: ar) { النجوم بعيدة جدًا. }
+@paragraph(lang: zh-Hans) { 星星离我们很远。 }
+~~~
+        @drop(2)
+        @with(style: made) {
+            @paragraph(lang: ar) { النجوم بعيدة جدًا. }
+            @paragraph(lang: zh-Hans) { 星星离我们很远。 }
+        }
+    }
+}
+@drop(2)
+@row(gap: 9mm) {
+    @box(width: 80%) { @paragraph(size: 9pt, leading: 11pt, space_after: 0pt) { 964   Abd al-Rahman al-Sufi redraws the sky in his Book of Fixed Stars. } }
+    @box { @paragraph(size: 9pt, leading: 11pt, text_align: right, space_after: 0pt) { 10 } }
+}
+
+// Nature in outline. Each line of source leads to the line it makes.
+@pagebreak(widths: [35%, 65%], gap: 16mm)
+@draw(bleed: page, alt: "Ten lines of source fan out along curves to the ten finished lines they make.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (290,595), fill: "#E9EDFC", color: none)
+    @for i in 0..10 {
+        @let a = 226.6+11.5*i
+        @let b = [84,119,175,203,218,233,248,296,370,408][i]
+        @path("M 280 ${a} C 306 ${a} 296 ${b} 326 ${b}", color: "${["#2348E0","#C8401A"][[0,1,0,1,1,1,1,0,0,1][i]]}", stroke: 0.9)
+        @circle((326,${b}), 2.4, fill: "${["#2348E0","#C8401A"][[0,1,0,1,1,1,1,0,0,1][i]]}", color: none)
+    }
+    @foot(11, "#27323C", "#27323C", "1735", 54.4, "Carl Linnaeus files nature under headings.", 157.2)
+}
+@section(id: structure) { Headings and lists }
+@paragraph(style: intro, space_after: 58pt) { One line in, one line out. }
+~~~notum
+# Animals {#animals}
+Linnaeus sorted them into six classes.
+## Mammals
+- Look for fur.
+  1. Count the teeth.
+  2. Count the toes.
+- Write down a name.
+## Birds
+# Plants
+He sorted these by their flowers.
+~~~
+@drop(30)
+@paragraph(style: name) { Hashes set the level }
+@paragraph(space_after: 8pt) { Headings number themselves. A name in braces gives links a fixed target. }
+@paragraph(style: name) { Indents set the depth }
+@paragraph(space_after: 8pt) { Bullets and steps can nest and mix. }
+@paragraph(style: name) { One command collects them }
+**`@outline(sections, pages: on)`** built page 3.
+@columnbreak
+@paragraph(size: 46pt, leading: 54pt, face: bold, color: "#141B22", space_after: 4pt) { 1   Animals }
+@paragraph(size: 17pt, leading: 24pt, space_after: 22pt) { Linnaeus sorted them into six classes. }
+@paragraph(size: 29pt, leading: 36pt, face: bold, color: "#141B22", space_after: 6pt) { 1.1   Mammals }
+- Look for fur.
+  1. Count the teeth.
+  2. Count the toes.
+- Write down a name.
+@drop(14)
+@paragraph(size: 29pt, leading: 36pt, face: bold, color: "#141B22", space_after: 26pt) { 1.2   Birds }
+@paragraph(size: 46pt, leading: 54pt, face: bold, color: "#141B22", space_after: 4pt) { 2   Plants }
+@paragraph(size: 17pt, leading: 24pt) { He sorted these by their flowers. }
+
+
+@pagebreak(columns: 1)
+@draw(bleed: page, alt: "Coloured strokes mark three links in a large paragraph and join them to the places they lead.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#FFF4EC", color: none)
+    @for m in [[149,151,303,178,"#FFD27A"], [105,191,145,218,"#B9C8FF"], [624,186,640,208,"#FFB59A"]] {
+        @rect((${m[0]},${m[1]}), (${m[2]},${m[3]}), fill: "${m[4]}", color: none)
+    }
+    @path("M 226 178 C 226 206 244 214 244 242", color: "#D99A1E", stroke: 1.4, arrows: end)
+    @path("M 125 218 C 125 232 150 232 190 232 L 842 232", color: "#2348E0", stroke: 1.4)
+    @path("M 640 197 C 860 236 860 520 212 538", color: "#FF7A4D", stroke: 1.4, arrows: end)
+    @foot(12, "#27323C", "#27323C", "1675", 54.4, "Isaac Newton thanks the people whose work came first.", 183.4)
+}
+@section(id: links) { Links and notes }
+@paragraph(style: intro, space_after: 26pt) { Point at a name, never at a page number. Notum fills in the rest. }
+@paragraph(size: 25pt, leading: 40pt, color: "#141B22", space_after: 26pt) {
+    One line, [#law], holds the Moon in place. The proof fills a book [@newton]. Its author stood on the shoulders of giants.
+}
+@footnote { From a letter to Robert Hooke, 1675. }
+@row(gap: 14mm) {
+    @box(width: 44%) {
+        @equation(id: law, size: 17pt) { F = G \, \frac{m_1 m_2}{r^2} }
+        @drop(6)
+        @paragraph(style: name) { Three kinds of pointer }
+        @table(widths: [33%, auto]) {
+            Type | It becomes
+            [#law] | The name and number of a heading, figure or formula
+            [@newton] | A numbered link to the reference list
+            @footnote { ... } | A raised number and a note at the foot
+        }
+    }
+    @box {
+~~~notum
+@sources {
+  @book{newton, author = {Newton, Isaac}, year = {1687},
+    title = {Principia Mathematica}, publisher = {Royal Society}}
+}
+@equation(id: law) { F = G \, \frac{m_1 m_2}{r^2} }
+
+One line, [#law], holds the Moon in place. The proof fills a book
+[@newton]. Its author stood on the shoulders of giants.
+@footnote { From a letter to Robert Hooke, 1675. }
+
+@bibliography
+~~~
+    }
+}
+
+// Chapter 3. One snowflake arm, turned six times. Each arm is written as one path.
+@fn ray(x: number, y: number, e: number, f: number) = "M " + at(x,y) + " L " + at(x+e, y+f) + " "
+@fn barb(x: number, y: number, q: number, s: number, t: number, u: number) = (ray(x, y, q*cos(u), q*sin(u))) + ray(x+0.45*q*cos(u), y+0.45*q*sin(u), s*cos(t), s*sin(t)) + ray(x+0.7*q*cos(u), y+0.7*q*sin(u), s*cos(t), s*sin(t))
+@fn twig(x: number, y: number, s: number, t: number, p: number, q: number) = barb(x+p*s*cos(t), y+p*s*sin(t), q*s, 0.07*s*floor(q*3.6), t, t+pi/3) + barb(x+p*s*cos(t), y+p*s*sin(t), q*s, 0.07*s*floor(q*3.6), t, t-pi/3)
+@define flake(x: number, y: number, s: number, ink: string, w: number) {
+    @for a in 0..6 {
+        @let t = a*pi/3+pi/6
+        @let near = twig(x,y,s,t,0.2,0.08) + twig(x,y,s,t,0.3,0.2) + twig(x,y,s,t,0.4,0.13) + twig(x,y,s,t,0.5,0.34)
+        @let far = twig(x,y,s,t,0.6,0.24) + twig(x,y,s,t,0.7,0.3) + twig(x,y,s,t,0.8,0.17) + twig(x,y,s,t,0.9,0.09)
+        @path("${ray(x,y,s*cos(t),s*sin(t))}", color: "${ink}", stroke: ${w})
+        @path("${near}${far}", color: "${ink}", stroke: ${r(w*0.65)})
+    }
+}
+@pagebreak(widths: [32%, 68%], gap: 8mm)
+@draw(bleed: page, detail: high, alt: "A large white snowflake with six matching arms on deep blue. Five smaller flakes fall around it.") {
+    @canvas(width: 842, height: 595)
+    @for i in 0..20 { @rect((0,${i*30}), (842,${i*30+31}), fill: "${hex(mix([24,52,168], [150,196,250], i/19))}", color: none) }
+    @flake(350, 520, 46, "#DCE8FF", 2)
+    @flake(780, 90, 60, "#8FB4F6", 2.4)
+    @flake(330, 330, 26, "#8FB4F6", 1.4)
+    @flake(800, 480, 40, "#DCE8FF", 2)
+    @flake(120, 430, 74, "#C2D8FF", 3)
+    @flake(570, 290, 262, "#FFFFFF", 8)
+    @card(27, 33, 270, 338)
+    @foot(13, "#141B22", "#141B22", "1611", 54.4, "Johannes Kepler asks why snowflakes always have six corners.", 197.6)
+}
+@paragraph(style: tag, space_after: 0pt) { CRYSTALS   1611 }
+@chapter(id: pages) { Pages and style }
+@paragraph(space_after: 10pt) { Order makes a page as it makes a crystal. Choose the sheet, divide it [@grid] and give it a voice. }
+[Margins](#paper)
+
+[Sheets](#sheets)
+
+[Columns](#columns)
+
+[Grids](#grids)
+
+[Colour](#colour)
+
+[Themes](#styles)
+
+// The page as a blueprint, ruled in centimetres.
+@pagebreak(columns: 1)
+@draw(bleed: page, alt: "This page as a blueprint. Arrows measure its margins, its body and its full width. Faint labels mark the six header and footer slots.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: "#14236F", color: none)
+    @for i in 1..30 { @line((${r(i*28.346)},0), (${r(i*28.346)},596), color: "${["#24378F","#3A50B4"][[1,0,0,0,0][i % 5]]}", stroke: 0.4) }
+    @for i in 1..21 { @line((0,${r(i*28.346)}), (842,${r(i*28.346)}), color: "${["#24378F","#3A50B4"][[1,0,0,0,0][i % 5]]}", stroke: 0.4) }
+    @rect((45.4,51), (796.5,544.3), color: white, stroke: 1.2)
+    @with(color: "#FFD27A", stroke: 1.1) {
+        @arrow((0,300), (45.4,300), arrows: both)
+        @arrow((796.5,300), (841.9,300), arrows: both)
+        @arrow((560,0), (560,51), arrows: both)
+        @arrow((560,544.3), (560,595.3), arrows: both)
+        @arrow((45.4,492), (796.5,492), arrows: both)
+        @arrow((764,51), (764,544.3), arrows: both)
+    }
+    @label((23,288), "16 mm", size: 9pt, color: "#FFD27A")
+    @label((819,288), "16 mm", size: 9pt, color: "#FFD27A")
+    @label((586,26), "18 mm", size: 9pt, color: "#FFD27A")
+    @label((586,570), "18 mm", size: 9pt, color: "#FFD27A")
+    @rect((388,482), (454,502), fill: "#14236F", color: none)
+    @label((421,492), "265 mm", size: 13pt, color: "#FFD27A")
+    @rect((744,330), (784,350), fill: "#14236F", color: none)
+    @label((764,340), "174", size: 13pt, color: "#FFD27A")
+    @label((78,38), "header_left", size: 9pt, color: "#B9C8FF")
+    @label((421,38), "header_center", size: 9pt, color: "#B9C8FF")
+    @label((760,38), "header_right", size: 9pt, color: "#B9C8FF")
+    @label((76,554), "footer_left", size: 9pt, color: "#B9C8FF")
+    @label((421,554), "footer_center", size: 9pt, color: "#B9C8FF")
+    @label((750,554), "footer_right", size: 9pt, color: "#B9C8FF")
+    @for s in [[0, 7.8, 7.8, "margin: 20mm"], [1, 17.6, 17.6, "margin: 45mm"], [2, 23.4, 7.8, "margin_x: 60mm, margin_y: 20mm"], [3, 7.8, 31.2, "margin_x: 20mm, margin_y: 80mm"]] {
+        @let x = 82+s[0]*168
+        @rect((${x},342), (${x+82},458), fill: white, color: none)
+        @rect((${x+s[1]},${342+s[2]}), (${x+82-s[1]},${458-s[2]}), fill: "#C9D5FF", color: none)
+        @label((${x+41},472), "${s[3]}", size: 8.5pt, color: white)
+    }
+    @foot(14, "#FFFFFF", "#FFFFFF", "1799", 54.4, "France fixes the metre by measuring the Earth.", 164.9)
+}
+@section(id: paper, color: white) { Margins }
+@paragraph(style: paleintro, space_after: 64pt) { This sheet is 297 by 210 mm. The white rule marks its body, and text flows inside. }
+@row(gap: 14mm) {
+    @box(width: 44%) { @with(size: 13pt, leading: 20pt, color: white, space_after: 12pt) {
+        **`@page`** opens a document and sets its sheet. One margin covers every side. Two set the axes apart.
+
+        Headers and footers print in the margins. Each has three slots, labelled here where they fall.
+
+        Full-page art covers them. This page draws its own.
+    } }
+    @box {
+~~~notum
+@page(A4, orientation: landscape,
+      margin_x: 16mm, margin_y: 18mm,
+      font: pagella, math_font: pagella,
+      header_left: "The metre",
+      header_right: "{page}",
+      footer_center: off)
+
+From the pole to the equator is ten million metres.
+~~~
+    }
+}
+
+
+@pagebreak(widths: [44%, 56%], gap: 0mm)
+@draw(bleed: page, alt: "This A4 page divided in half to make A5, then again and again down to A10. Each piece keeps the same shape.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (421,595.3), fill: "#FFF4EC", color: none)
+    @rect((421,0), (841.9,297.6), fill: "#FF7A4D", color: none)
+    @rect((421,297.6), (631.4,595.3), fill: "#2348E0", color: none)
+    @rect((631.4,297.6), (841.9,446.5), fill: "#FFD27A", color: none)
+    @rect((631.4,446.5), (736.7,595.3), fill: "#141B22", color: none)
+    @rect((736.7,446.5), (841.9,520.9), fill: "#8FA3F0", color: none)
+    @rect((736.7,520.9), (789.3,595.3), fill: "#C8401A", color: none)
+    @rect((789.3,520.9), (841.9,595.3), fill: white, color: none)
+    @with(color: white, stroke: 0.7) {
+        @line((421,297.6), (841.9,0), dash: dashed)
+        @line((421,595.3), (631.4,297.6), dash: dashed)
+    }
+    @line((631.4,446.5), (841.9,297.6), dash: dashed, stroke: 0.7)
+    @label((66,505), "A5", size: 44pt, color: "#F0B79B")
+    @label((498,58), "A6", size: 64pt, color: white)
+    @label((464,340), "A7", size: 44pt, color: white)
+    @label((661,324), "A8", size: 30pt)
+    @label((655,468), "A9", size: 21pt, color: white)
+    @label((762,462), "A10", size: 14pt)
+    @foot(15, "#141B22", "#141B22", "1786", 54.4, "Georg Lichtenberg describes a sheet that folds into its own shape.", 202.6)
+}
+@section(id: sheets) { Sheets }
+@paragraph(style: intro, space_after: 40pt) { This page is A4. Fold it and you hold A5. Keep folding and the shape never changes. }
+~~~notum
+@page(A4)
+Notes from the observatory.
+
+@pagebreak(A3, orientation: landscape)
+Map of the northern sky.
+
+@pagebreak(A4)
+References.
+~~~
+@drop(14)
+@paragraph(style: made, space_after: 16pt) { Change sheets part way through and margins carry over. The [finished bulletin](#bulletin) near the end is a portrait sheet. }
+@table(widths: [34%, auto]) {
+    Name | Sheet
+    A0 to A10 | The sizes drawn here
+    B, C, JIS-B | The same ten steps from other starts
+    Letter, Legal, Tabloid | North American sizes
+    custom | Your own width and height
+}
+
+
+// A newspaper for 29 May 1919.
+@pagebreak(columns: 1)
+@draw(bleed: page, alt: "Warm newsprint with thin rules between four columns of text.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: "#F7F0E2", color: none)
+    @line((45.4,60), (796.5,60), stroke: 2.4)
+    @line((45.4,64), (796.5,64), stroke: 0.5)
+    @line((45.4,128), (796.5,128), stroke: 0.5)
+    @line((45.4,149), (796.5,149), stroke: 0.5)
+    @for i in 1..4 { @line((${r(35.4+i*192.8)},168), (${r(35.4+i*192.8)},446), color: "#8C8371", stroke: 0.5) }
+    @line((45.4,462), (796.5,462), stroke: 0.5)
+    @line((45.4,466), (796.5,466), stroke: 2.4)
+    @foot(16, "#141B22", "#141B22", "1919", 54.4, "Arthur Eddington photographs an eclipse and finds that starlight bends.", 216.6)
+}
+@drop(12)
+@paragraph(size: 50pt, leading: 58pt, face: bold, color: "#141B22", text_align: center, space_after: 7pt) { The Eclipse Gazette }
+@row(gap: 7mm) {
+    @box { @paragraph(size: 8.5pt, leading: 12pt, color: "#141B22", space_after: 6pt) { 29 MAY 1919 } }
+    @box { @paragraph(size: 8.5pt, leading: 12pt, color: "#141B22", text_align: center, space_after: 6pt) { A PAPER ABOUT ITS OWN COLUMNS } }
+    @box { @paragraph(size: 8.5pt, leading: 12pt, color: "#141B22", text_align: right, space_after: 6pt) { FOUR ABREAST } }
+}
+@columns(4, gap: 7mm) {
+@with(size: 12pt, leading: 17.5pt) {
+    @section(id: columns, size: 19pt, leading: 23pt) { Columns }
+    Text on this page runs down one column and on to the next. Nobody placed it. The editor asked for four columns and a 7 mm gap, then typed.
+
+    Add a paragraph here and the last lines of this column move to the top of the next one. Cut a paragraph and they come home.
+
+    @paragraph(style: name, space_after: 3pt, keep_next: on) { Short lines read faster }
+    A line of ten to twelve words is easy on the eye. A landscape sheet is far too wide for that, so newspapers split it.
+
+    @draw(float: here, alt: "An engraving of a total eclipse. Fine rays spread from a black Moon in front of the Sun.") {
+        @canvas(width: 172, height: 124)
+        @rect((0,0), (172,124), fill: "#141B22", color: none)
+        @for i in 0..144 {
+            @let a = i*pi/72
+            @let q = 34+[20,7,13,5,26,9][i % 6]*(0.55+0.9*abs(cos(a+0.4)))
+            @line((${r(86+27*cos(a))},${r(62+27*sin(a))}), (${r(86+q*cos(a))},${r(62+q*sin(a))}), color: "#F7F0E2", stroke: 0.7)
+        }
+        @circle((86,62), 27, fill: "#141B22", color: "#F7F0E2", stroke: 1.6)
+        @for s in [[16,20,1.2], [150,16,1.6], [30,104,1], [158,96,1.3], [140,112,0.8], [10,66,0.8]] { @circle((${s[0]},${s[1]}), ${s[2]}, fill: "#F7F0E2", color: none) }
+    }
+    @paragraph(style: name, space_after: 3pt, keep_next: on) { The order }
+    The whole paper takes one command.
+
+~~~notum
+@columns(4, gap: 7mm) {
+    The text starts here.
+}
+~~~
+
+    @drop(5)
+    @paragraph(style: name, space_after: 3pt, keep_next: on) { Break on purpose }
+    A column normally ends when it is full. Use **`@columnbreak`** to end one early, and **`@pagebreak`** to turn the page.
+
+    @paragraph(style: name, space_after: 3pt, keep_next: on) { Ragged ends tidied }
+    Notum levels the last page, so the final columns finish close to the same height. Turn that off with **`balance: off`**.
+
+    @paragraph(style: name, space_after: 3pt, keep_next: on) { Unequal shares }
+    Columns need not match. A narrow one suits notes beside a wide one. Give each a share with **`widths: [1fr, 2fr]`**. The page on headings, a few leaves back, was made that way.
+
+    @paragraph(style: name, space_after: 3pt, keep_next: on) { Side by side }
+    Columns let text flow. A row keeps things still. Put a picture and its note in **`@row`** and they share one band, whatever happens above them.
+
+~~~notum
+@row(gap: 7mm) {
+    @box(width: 30%) { 1.75 }
+    @box { Seconds of arc }
+}
+~~~
+
+    @drop(5)
+    @paragraph(style: name, space_after: 3pt, keep_next: on) { Weather }
+    Cloud over Príncipe, clearing in time for the eclipse.
+}
+}
+@drop(16)
+@row(gap: 7mm) {
+    @for call in [["1.75″", "What Einstein expected"], ["0.87″", "What Newton’s law allows"], ["6 min 51 s", "Longest darkness on its path"], ["2 teams", "Príncipe and Sobral"]] {
+        @box {
+            @paragraph(size: 30pt, leading: 36pt, face: bold, color: "#141B22", space_after: 0pt) { ${call[0]} }
+            @paragraph(size: 12pt, leading: 16pt, space_after: 0pt) { ${call[1]} }
+        }
+    }
+}
+
+
+// Mendel's peas. The poster is a grid, and so is the square he is remembered for.
+@pagebreak
+@draw(bleed: page, alt: "A poster divided into six coloured tiles on three equal tracks. A pod of peas runs across the top. In the last tile a square of four peas shows three round and one wrinkled.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: "#0E3B2E", color: none)
+    @for t in [[0,2,124,248,"#2F8F5B"], [2,1,124,248,"#FFD27A"], [0,1,252,366,"#FF7A4D"], [1,2,252,366,"#FFFFFF"], [0,2,370,545,"#E6F3E2"], [2,1,370,545,"#C9E4A8"]] {
+        @rect((${r(35+258*t[0])},${t[2]}), (${r(35+258*t[0]+258*t[1]-4)},${t[3]}), fill: "${t[4]}", color: none)
+    }
+    @path("M 474 341 C 556 372 700 368 790 336 C 706 316 562 318 474 341 Z", fill: "#1F6B43", color: none)
+    @path("M 490 341 C 566 364 694 361 774 336 C 698 323 568 325 490 341 Z", fill: "#8CCB6A", color: none)
+    @for i in 0..8 { @pea(533+i*28.5, 343.5+[0,0.6,1,0.8,0.2,0,-0.8,-2][i], 11.5, i % 4 != 2, "#D9EE9E", "#3F8A3A") }
+    @for q in [[0,0,2,1,"#2F8F5B"], [2,0,1,1,"#FFD27A"], [0,1,1,1,"#FF7A4D"], [1,1,2,1,"#FFFFFF"], [0,2,2,1,"#A9CFAE"], [2,2,1,1,"#C9E4A8"]] {
+        @rect((${340+q[0]*62},${398+q[1]*42}), (${340+q[0]*62+q[2]*62-3},${398+q[1]*42+39}), fill: "${q[4]}", color: none)
+    }
+    @label((400,418), "title", size: 10pt, color: white)
+    @label((494,418), "year", size: 10pt)
+    @label((370,460), "ratio", size: 10pt)
+    @label((462,460), "story", size: 10pt)
+    @label((400,502), "plan", size: 10pt)
+    @label((494,502), "square", size: 10pt)
+    @for i in 0..2 { @for j in 0..2 {
+        @rect((${648+i*66},${402+j*66}), (${711+i*66},${465+j*66}), fill: "#F4FAEC", color: none)
+        @pea(679.5+i*66, 428+j*66, 17, i+j < 2, "#D9EE9E", "#3F8A3A")
+        @label((${679.5+i*66},${455+j*66}), "${["RR","Rr","rr"][i+j]}", size: 9pt)
+    } }
+    @label((679.5,391), "R", size: 13pt)
+    @label((745.5,391), "r", size: 13pt)
+    @label((635,433), "R", size: 13pt)
+    @label((635,499), "r", size: 13pt)
+    @foot(17, "#FFFFFF", "#FFFFFF", "1866", 54.4, "Gregor Mendel counts his peas and finds the rules of inheritance.", 202.1)
+}
+@section(id: grids, color: white) { Grids }
+@paragraph(style: paleintro, space_after: 18pt) { Draw the layout with words. Name each block, then fill the blocks in any order. }
+@grid(widths: [1fr, 1fr, 1fr], gap: 8mm,
+      regions: [[title, title, year], [ratio, story, story], [plan, plan, square]]) {
+    @region(title) { @paragraph(size: 46pt, leading: 54pt, face: bold, color: white, space_after: 72pt) { Round or wrinkled } }
+    @region(year) { @paragraph(style: name) { Brno }
+        @paragraph(size: 46pt, leading: 54pt, face: bold, color: "#141B22") { 1866 } }
+    @region(ratio) { @paragraph(style: name) { Three to one }
+        @paragraph(size: 40pt, leading: 48pt, face: bold, color: "#141B22", space_after: 50pt) { 3 : 1 } }
+    @region(story) { @paragraph(style: name) { What he counted }
+        @paragraph(style: made) { Cross round peas with wrinkled and every pea is round. Cross those and a quarter come out wrinkled. He counted 5,474 round and 1,850 wrinkled. } }
+    @region(plan) {
+~~~notum
+@grid(widths: [1fr, 1fr, 1fr], gap: 8mm,
+      regions: [[title, title, year],
+                [ratio, story, story],
+                [plan, plan, square]]) {
+    @region(title) { Round or wrinkled }
+    @region(year) { 1866 }
+    @region(ratio) { 3 : 1 }
+    @region(story) { What he counted }
+    @region(plan) { This source }
+    @region(square) { The four peas }
+}
+~~~
+    }
+    @region(square) { $\,$ }
+}
+
+// Three lamps on a dark wall. Each square adds up the light that reaches it.
+// Sixteen steps of brightness are enough, so the list from the finder page serves again.
+@fn lamp(x: number, y: number, a: number, b: number) = steps[round(15*clamp(2-sqrt((x-a)^2+(y-b)^2)/92))]
+@fn wall(x: number, y: number) = "#" + lamp(x,y,445,245) + lamp(x,y,615,245) + lamp(x,y,530,100)
+@pagebreak
+@draw(bleed: page, detail: high, alt: "Red, green and blue light overlap on a wall of small squares. Red and green make yellow, green and blue make cyan, blue and red make magenta, and all three make white.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,378), fill: "#07080F", color: none)
+    @for i in 0..35 {
+        @for j in 0..24 {
+            @let lit = wall(257+i*16, j*16)
+            @if lit != "#000000" { @rect((${248.8+i*16},${j*16-8.2}), (${265.2+i*16},${j*16+8.2}), fill: "${lit}", color: none) }
+        }
+    }
+    @rect((0,378), (842,595), fill: white, color: none)
+    @for n in [[386,293,"#FF0000",1], [674,293,"#00FF00",0], [530,41,"#0000FF",1], [530,293,"#FFFF00",0], [620,149,"#00FFFF",0], [440,149,"#FF00FF",1], [530,197,"#FFFFFF",0]] { @label((${n[0]},${n[1]}), "${n[2]}", size: 10.5pt, color: "${["#000000","#FFFFFF"][n[3]]}") }
+    @for i in 0..8 {
+        @let n = ["ink","gray","teal","blue","orange","gold","purple","red"][i]
+        @rect((${r(45.4+i*94.5)},402), (${r(45.4+i*94.5+89.6)},430), fill: ${n}, color: none)
+        @rect((${r(45.4+i*94.5)},430), (${r(45.4+i*94.5+89.6)},440), fill: light-${n}, color: none)
+        @label((${r(45.4+i*94.5+44.8)},416), "${n}", size: 10pt, color: white)
+    }
+    @foot(18, "#27323C", "#27323C", "1861", 54.4, "James Clerk Maxwell shows a colour photograph made with red, green and blue light.", 244.1)
+}
+@section(id: colour, color: white) { Colour }
+@row(gap: 8mm) {
+    @box(width: 24%) { @paragraph(style: paleintro) { Three lamps make every colour. A hex code sets how far each one is turned up. } }
+    @box { @drop(144) }
+}
+@drop(144)
+@drop(30)
+@row(gap: 9mm) {
+    @box(width: 25%) {
+        @paragraph(style: name) { Name it }
+        Eight names cover most work. Add **light-** for the tint. White and black complete the set.
+    }
+    @box(width: 28%) {
+        @paragraph(style: name) { Give its code }
+        Quote any hex colour, as in **`"#2348E0"`**. Keep text at a contrast of 4.5 to 1 or more. Ink passes on every tint. Gold and gray do not.
+    }
+    @box {
+        @paragraph(style: name, space_after: 5pt) { Work it out }
+~~~notum
+@let red = [255, 0, 0]
+@let yellow = [255, 255, 0]
+@fn between(k: int) = round((red[k] + yellow[k])/2)
+Orange is ${between(0)}, ${between(1)}, ${between(2)}.
+~~~
+        @paragraph(style: small) { Every blend in this folio is mixed this way. }
+    }
+}
+
+// One comet, announced three ways.
+@pagebreak
+@draw(bleed: page, alt: "Three posters side by side carry the same notice. One is dark and bold, one is quiet and one is a warning.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (281,596), fill: "#101A44", color: none)
+    @for i in 0..60 { @circle((${(i*i*37+i*113) % 281},${(i*i*53+i*29) % 440}), ${0.4+(i % 3)*0.3}, fill: "#8FA3F0", color: none) }
+    @for i in 0..34 { @circle((${r(48+i*5.8)},${r(398-i*3.4+0.022*i*i)}), ${r(9.5-i*0.26)}, fill: "${hex(mix([255,244,214], [16,26,68], (i/34)^0.6))}", color: none) }
+    @circle((48,398), 6, fill: white, color: none)
+    @rect((281,0), (561,596), fill: "#F7F0E2", color: none)
+    @rect((561,0), (842,596), fill: "#FF7A4D", color: none)
+    @line((330,168), (512,168), stroke: 0.6)
+    @line((330,318), (512,318), stroke: 0.6)
+    @for i in 0..12 { @polygon((${573+i*24},150), (${585+i*24},150), (${573+i*24},164), (${561+i*24},164), fill: "#141B22", color: none) }
+    @for i in 0..12 { @polygon((${573+i*24},326), (${585+i*24},326), (${573+i*24},340), (${561+i*24},340), fill: "#141B22", color: none) }
+    @rect((0,418), (842,596), fill: white, color: none)
+    @foot(19, "#27323C", "#27323C", "1705", 54.4, "Edmond Halley predicts a comet’s return. He does not live to see it.", 206.7)
+}
+@section(id: styles, color: white) { Themes }
+@paragraph(style: paleintro, space_after: 60pt) { One notice, three voices. }
+@row(gap: 16mm) {
+    @box {
+        @paragraph(size: 13pt, leading: 20pt, color: "#8FA3F0", text_align: center) { Halley’s Comet }
+        @paragraph(size: 62pt, leading: 70pt, face: bold, color: white, text_align: center) { 2061 }
+        @paragraph(size: 13pt, leading: 20pt, color: "#8FA3F0", text_align: center, space_after: 112pt) { Look up in July. }
+    }
+    @box {
+        @paragraph(size: 13pt, leading: 20pt, face: italic, color: "#141B22", text_align: center) { Halley’s Comet }
+        @paragraph(size: 44pt, leading: 70pt, color: "#141B22", text_align: center) { 2061 }
+        @paragraph(size: 13pt, leading: 20pt, face: italic, color: "#141B22", text_align: center) { Look up in July. }
+    }
+    @box {
+        @paragraph(size: 20pt, leading: 26pt, face: bold, color: "#141B22", text_align: center) { Halley’s Comet }
+        @paragraph(size: 64pt, leading: 64pt, face: bold, color: white, text_align: center) { 2061 }
+        @paragraph(size: 20pt, leading: 20pt, face: bold, color: "#141B22", text_align: center) { Look up in July. }
+    }
+}
+@drop(8)
+@row(gap: 16mm) {
+    @box {
+~~~notum
+@theme(default) {
+  paragraph { size: 62pt, leading: 70pt,
+    face: bold, text_align: center,
+    color: "#2348E0" }
+}
+2061
+~~~
+    }
+    @box {
+~~~notum
+@theme(default) {
+  paragraph { size: 44pt, leading: 70pt,
+    text_align: center,
+    color: "#141B22" }
+}
+2061
+~~~
+    }
+    @box {
+~~~notum
+@style(loud) { size: 20pt, face: bold }
+@paragraph(style: loud) { Halley’s Comet }
+~~~
+        @paragraph(space_after: 0pt) { **`@theme`** sets each role once. A named **`@style`** overrides it. A setting on the element wins over both. }
+    }
+}
+
+// Chapter 4. Each slice covers one month. Its area, not its height, shows the death rate.
+@let crimea = [["Apr",1.4,0,7], ["May",6.2,0,4.6], ["Jun",4.7,0,2.5], ["Jul",150,0,9.6], ["Aug",328.5,0.4,11.9], ["Sep",312.2,32.1,27.7], ["Oct",197,51.7,50.1], ["Nov",340.6,115.8,42.8], ["Dec",631.5,41.7,48], ["Jan",1022.8,30.7,120], ["Feb",822.8,16.3,140.1], ["Mar",480.3,12.8,68.6]]
+@pagebreak(widths: [32%, 68%], gap: 8mm)
+@draw(bleed: page, detail: high, alt: "Twelve slices turn round a centre, one for each month from April 1854 to March 1855. The outer blue areas, deaths from disease, dwarf the red areas for wounds.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#F7F0E2", color: none)
+    @for i in 1..5 { @circle((484,300), ${r(10*sqrt(250*i))}, color: "#D9CDB4", stroke: 0.6) }
+    @for i in 0..12 {
+        @let a = (i-9.5)*pi/6
+        @let m = crimea[i]
+        @path("${wedge(484,300,10*sqrt(m[1]),a,a+pi/6)}", fill: "#8FA3F0", color: "#F7F0E2", stroke: 1)
+        @if m[2] > m[3] {
+            @path("${wedge(484,300,10*sqrt(m[2]),a,a+pi/6)}", fill: "#C8401A", color: "#F7F0E2", stroke: 0.6)
+            @path("${wedge(484,300,10*sqrt(m[3]),a,a+pi/6)}", fill: "#141B22", color: "#F7F0E2", stroke: 0.6)
+        } @else {
+            @path("${wedge(484,300,10*sqrt(m[3]),a,a+pi/6)}", fill: "#141B22", color: "#F7F0E2", stroke: 0.6)
+            @if m[2] > 0 { @path("${wedge(484,300,10*sqrt(m[2]),a,a+pi/6)}", fill: "#C8401A", color: "#F7F0E2", stroke: 0.6) }
+        }
+        @let q = max(46, 10*sqrt(m[1])+14)
+        @label((${r(484+q*cos(a+pi/12))},${r(300+q*sin(a+pi/12))}), "${m[0]}", size: 10pt)
+    }
+    @card(27, 33, 270, 200)
+    @foot(20, "#141B22", "#141B22", "1858", 54.4, "Florence Nightingale draws the deaths, and hospitals change.", 194.8)
+}
+@paragraph(style: tag, space_after: 0pt) { MEDICINE   1858 }
+@chapter(id: data) { Data }
+@paragraph(space_after: 10pt) { Keep one set of figures. Print it, chart it or draw it. }
+[Tables](#tables)
+
+[Charts](#charts)
+
+[Your own chart](#own-chart)
+
+// The periodic table is a real table. The tiles behind it are drawn to the same measure.
+@pagebreak(columns: 1)
+@draw(bleed: page, alt: "The periodic table as coloured tiles on a dark page, with one colour for each family. Yellow frames mark scandium, gallium and germanium, the three elements Mendeleev described before anyone had found them.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: "#101A44", color: none)
+    @for p in 0..9 {
+        @let numbers = atoms[p]
+        @let kinds = family[p]
+        @for g in 0..18 {
+            @if numbers[g] > 0 {
+                @rect((${r(46.2+g*41.7)},${r(155.3+p*26.6)}), (${r(85.8+g*41.7)},${r(155.3+p*26.6+26.6-2)}), fill: "${tints[kinds[g]]}", color: none)
+                @label((${r(54.5+g*41.7)},${r(155.3+6+p*26.6)}), "${numbers[g]}", size: 6pt, color: "#3C4A57")
+            }
+        }
+    }
+    @for p in 0..2 {
+        @rect((129.6,${r(155.3+(p+5)*26.6)}), (169.2,${r(155.3+(p+5)*26.6+24.6)}), fill: "${tints[3]}", color: none)
+        @rect((46.2,${r(155.3+(p+7)*26.6)}), (169.2,${r(155.3+(p+7)*26.6+24.6)}), fill: "${tints[3]}", color: none)
+    }
+    @for q in [[2,3], [12,3], [13,3]] { @rect((${r(45.2+q[0]*41.7)},${r(155.3-1+q[1]*26.6)}), (${r(86.8+q[0]*41.7)},${r(155.3+q[1]*26.6+26.6-1)}), color: "#FFE600", stroke: 2.4) }
+    @rect((0,398), (842,596), fill: white, color: none)
+    @foot(21, "#27323C", "#27323C", "1869", 54.4, "Dmitri Mendeleev leaves gaps for elements that nobody has found.", 206.1)
+}
+@section(id: tables, color: white) { Tables }
+@paragraph(style: paleintro, space_after: 6pt) { Rows and columns can do more than hold numbers. A table like this one foretold the three elements framed in yellow. }
+@table(rules: none, header_color: "#B9C8FF", cell_color: "#141B22", padding: 7.8pt, widths: [41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt, 41.7pt], align: [center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center, center]) {
+    1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18
+    H | @span(16) { $\,$ } | He
+    Li | Be | @span(10) { $\,$ } | B | C | N | O | F | Ne
+    Na | Mg | @span(10) { $\,$ } | Al | Si | P | S | Cl | Ar
+    K | Ca | Sc | Ti | V | Cr | Mn | Fe | Co | Ni | Cu | Zn | Ga | Ge | As | Se | Br | Kr
+    Rb | Sr | Y | Zr | Nb | Mo | Tc | Ru | Rh | Pd | Ag | Cd | In | Sn | Sb | Te | I | Xe
+    Cs | Ba | 57–71 | Hf | Ta | W | Re | Os | Ir | Pt | Au | Hg | Tl | Pb | Bi | Po | At | Rn
+    Fr | Ra | 89–103 | Rf | Db | Sg | Bh | Hs | Mt | Ds | Rg | Cn | Nh | Fl | Mc | Lv | Ts | Og
+    @span(3) { 57–71 } | La | Ce | Pr | Nd | Pm | Sm | Eu | Gd | Tb | Dy | Ho | Er | Tm | Yb | Lu
+    @span(3) { 89–103 } | Ac | Th | Pa | U | Np | Pu | Am | Cm | Bk | Cf | Es | Fm | Md | No | Lr
+}
+@drop(8)
+@row(gap: 9mm) {
+    @box(width: 40%) {
+~~~notum
+@table(caption: "Foretold", widths: [40%, auto]) {
+    Element | Found
+    @for e in [["Gallium", 1875], ["Scandium", 1879]] {
+        ${e[0]} | ${e[1]}
+    }
+    @span(2) { Both gaps filled }
+}
+~~~
+    }
+    @box(width: 26%) {
+        Bars make a quick table. **`@table`** adds a caption, widths and rules.
+
+        **`@span(2)`** joins columns, as in the gap above. **`@rows(2)`** joins rows. A loop can write the rows for you.
+    }
+    @box {
+        @table(widths: [34%, 33%, auto]) {
+            Germanium | Foretold, 1871 | Found, 1886
+            Atomic mass | 72 | 72.6
+            Density | 5.5 | 5.3
+            Oxygen per atom | 2 | 2
+        }
+    }
+}
+
+// Six discoveries, six charts. The figures come from the people named under each one.
+@pagebreak(widths: [27%, 73%], gap: 10mm)
+@draw(bleed: page, alt: "A dark panel holds the source of one chart. Six white tiles hold six charts of famous measurements.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: "#FFE3D6", color: none)
+    @rect((0,0), (250,596), fill: "#C8401A", color: none)
+    @for i in 0..6 { @rect((${r(259.7+(i % 2)*275.2)},${r(43+floor(i/2)*161.9)}), (${r(530.3+(i % 2)*275.2)},${r(200+floor(i/2)*161.9)}), fill: white, color: none) }
+    @foot(22, "#27323C", "#FFFFFF", "1854", 54.4, "John Snow maps a cholera outbreak.", 145.0)
+}
+@data(id: decay) {
+    Day | Iodine-131 | Radon-222
+    0 | 100 | 100
+    4 | 70.8 | 48.4
+    8 | 50.1 | 23.4
+    12 | 35.4 | 11.3
+    16 | 25.1 | 5.5
+}
+@data(id: cholera) {
+    Day | Attacks
+    31 Aug | 56
+    1 Sep | 143
+    2 Sep | 116
+    3 Sep | 54
+    4 Sep | 46
+    5 Sep | 36
+    6 Sep | 20
+    7 Sep | 28
+    8 Sep | 12
+}
+@data(id: peas) {
+    Trait | Common | Rare
+    Coat | 705 | 224
+    Pod | 882 | 299
+    Colour | 428 | 152
+    Stem | 787 | 277
+}
+@data(id: planets) {
+    Year | Planets
+    1700 | 6
+    1781 | 7
+    1846 | 8
+    1930 | 9
+    2006 | 8
+}
+@data(id: weight) {
+    Planet | Gravity
+    Me | 3.7
+    V | 8.9
+    E | 9.8
+    Ma | 3.7
+    J | 23.1
+    S | 9.0
+    U | 8.7
+    N | 11.0
+}
+@data(id: nebulae) {
+    Distance | Speed
+    0.032 | 170
+    0.034 | 290
+    0.214 | -130
+    0.263 | -70
+    0.275 | -185
+    0.275 | -220
+    0.45 | 200
+    0.5 | 290
+    0.5 | 270
+    0.63 | 200
+    0.8 | 300
+    0.9 | -30
+    0.9 | 650
+    0.9 | 150
+    0.9 | 500
+    1.0 | 920
+    1.1 | 450
+    1.1 | 500
+    1.4 | 500
+    1.7 | 960
+    2.0 | 500
+    2.0 | 850
+    2.0 | 800
+    2.0 | 1090
+}
+@section(id: charts, color: white) { Charts }
+@paragraph(style: paleintro, space_after: 20pt) { Six questions that changed a science. }
+~~~notum
+@data(id: cholera) {
+    Day | Attacks
+    31 Aug | 56
+    1 Sep | 143
+    2 Sep | 116
+    3 Sep | 54
+    4 Sep | 46
+    5 Sep | 36
+}
+@chart(data: cholera, type: area,
+  height: 34mm, caption: "Soho")
+~~~
+@drop(26)
+@with(color: white) {
+Name a column to choose it. **`@line("Speed")`** and **`@bar("Speed")`** in one body mix two marks.
+
+**`@reference(y: 0, label: "Still")`** rules a level across.
+
+**stacked** piles parts into a total.
+}
+@columnbreak
+@define ask(question: string, type: string) { @paragraph(style: name, space_after: 2pt) { ${question} }
+@paragraph(style: tag, space_after: 0pt) { type: ${type} } }
+@grid(columns: 2, gap: 8mm) {
+    @cell { @ask("How does it change?", "line")
+        @chart(data: decay, type: line, height: 34mm, legend: off, caption: "Rutherford: percent left after each day", alt: "Two falling curves. Iodine-131 halves every eight days and radon-222 in under four.") { @line("Iodine-131", color: blue) @line("Radon-222", color: orange) }
+        @drop(0)
+    }
+    @cell { @ask("How much is there?", "area")
+        @chart(data: cholera, type: area, height: 34mm, legend: off, caption: "Snow: cholera attacks a day around one pump, 1854", alt: "Attacks leap to 143 on 1 September and fall away over a week.") { @area("Attacks", color: blue) }
+        @drop(0)
+    }
+    @cell { @ask("Which is larger?", "bar")
+        @chart(data: peas, type: bar, height: 34mm, legend: off, caption: "Mendel: three to one for every trait", alt: "Paired bars for four pea traits. The common form is about three times the rare one each time.") { @bar("Common", color: blue) @bar("Rare", color: orange) }
+        @drop(0)
+    }
+    @cell { @ask("When does it switch?", "step")
+        @chart(data: planets, type: step, height: 34mm, legend: off, caption: "Planets known, as we count them now", alt: "Steps rise from six to seven in 1781, eight in 1846 and nine in 1930, then fall to eight in 2006.") { @step("Planets", color: blue) }
+        @drop(0)
+    }
+    @cell { @ask("Where does each one sit?", "lollipop")
+        @chart(data: weight, type: lollipop, height: 34mm, legend: off, caption: "Gravity on each planet, in m/s²", alt: "Eight stems, one for each planet. Jupiter stands far above the rest.") { @lollipop("Gravity", color: blue) }
+        @drop(0)
+    }
+    @cell { @ask("Do two things go together?", "scatter")
+        @chart(data: nebulae, type: scatter, height: 34mm, legend: off, caption: "Hubble: distant galaxies recede faster, 1929", alt: "Twenty-four dots climb to the right. Distance runs along the foot and speed up the side.") { @x("Distance", scale: linear) @scatter("Speed", color: orange) }
+        @drop(0)
+    }
+}
+
+// Forty-two pulses from a dead star. The shapes are computed, not measured.
+@fn wild(d: number, k: number) = abs(sin(d*12.9898+k*78.233)*43.7585) % 1
+@fn bump(x: number, c: number, w: number) = 2.718^(0-((x-c)/w)*((x-c)/w))
+// Each pulse has three humps with heights a, b, c and centres p, q, s.
+@fn dot(y: number, x: number, a: number, p: number, b: number, q: number, c: number, s: number) = " L " + str(x) + " " + str(r(y-a*bump(x,p,15)-b*bump(x,q,17)-c*bump(x,s,20)-sin(x*0.21+y)))
+@fn dots(y: number, x: number, a: number, p: number, b: number, q: number, c: number, s: number) = (dot(y,x,a,p,b,q,c,s) + dot(y,x+5,a,p,b,q,c,s)) + (dot(y,x+10,a,p,b,q,c,s) + dot(y,x+15,a,p,b,q,c,s))
+@pagebreak(widths: [41%, 59%], gap: 8mm)
+@draw(bleed: page, detail: high, alt: "Forty-two white lines stacked on black, one for each pulse of a star. Every line is flat at its ends and jagged in the middle, so the stack looks like a range of mountains.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#050608", color: none)
+    @for d in 0..42 {
+        @let y = 74+d*11.4
+        @let a = 22*wild(d,1)+8
+        @let p = 548+16*wild(d,2)
+        @let b = 34*wild(d,3)+6
+        @let q = 588+22*wild(d,4)
+        @let c = 26*wild(d,5)+4
+        @let s = 636+18*wild(d,6)
+        @let left = dots(y,480,a,p,b,q,c,s) + dots(y,500,a,p,b,q,c,s) + dots(y,520,a,p,b,q,c,s) + dots(y,540,a,p,b,q,c,s)
+        @let mid = dots(y,560,a,p,b,q,c,s) + dots(y,580,a,p,b,q,c,s) + dots(y,600,a,p,b,q,c,s) + dots(y,620,a,p,b,q,c,s)
+        @let right = dots(y,640,a,p,b,q,c,s) + dots(y,660,a,p,b,q,c,s) + dots(y,680,a,p,b,q,c,s)
+        @path("M 380 ${r(y)}${left}${mid}${right} L 800 ${r(y)}", fill: "#050608", color: white, stroke: 1.1)
+    }
+    @foot(23, "#FFFFFF", "#FFFFFF", "1967", 54.4, "Jocelyn Bell Burnell notices a star that ticks every 1.34 seconds.", 196.8)
+}
+@section(id: own-chart, color: white) { Your own chart }
+@paragraph(style: paleintro, space_after: 56pt) { Some data wants a picture of its own. Each line here is one pulse, drawn over the last. The shapes are invented in the style of the first pulsar ever found. }
+~~~notum
+@draw(color: white, fill: "#050608", alt: "Six pulses") {
+  @canvas(width: 120, height: 90)
+  @rect((0,0), (120,90), color: none)
+  @for d in 0..6 {
+    @let y = 34 + d*9
+    @let a = 14 + 12*sin(d*2.4)
+    @polyline((8,${y}), (40,${y}), (50,${y-a}),
+      (60,${y-5}), (70,${y-28+a}), (82,${y}), (112,${y}))
+  }
+}
+~~~
+@drop(30)
+@draw(color: white, fill: "#050608", alt: "Six pulses") {
+  @canvas(width: 120, height: 90)
+  @rect((0,0), (120,90), color: none)
+  @for d in 0..6 {
+    @let y = 34 + d*9
+    @let a = 14 + 12*sin(d*2.4)
+    @polyline((8,${y}), (40,${y}), (50,${y-a}), (60,${y-5}), (70,${y-28+a}), (82,${y}), (112,${y}))
+  }
+}
+
+// Chapter 5. Count round a circle of 480 points and join each number to its double.
+@pagebreak(widths: [32%, 68%], gap: 8mm)
+@draw(bleed: page, detail: high, alt: "Hundreds of chords cross a circle. Together they outline a heart shaped curve with colours running round the rim.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#160A2E", color: none)
+    @for j in 0..60 {
+        @let shade = hex(mix(light(0.08+0.8*abs(1-j/30)), [255,255,255], 0.2))
+        @for k in 0..8 {
+            @let a = (j*8+k)*pi/240+pi
+            @let b = (j*8+k)*pi/120+pi
+            @line((${r(560+272*cos(a))},${r(298+272*sin(a))}), (${r(560+272*cos(b))},${r(298+272*sin(b))}), color: "${shade}", stroke: 0.5)
+        }
+    }
+    @circle((560,298), 272, color: white, stroke: 1.2)
+    @card(27, 33, 270, 246)
+    @foot(24, "#FFFFFF", "#FFFFFF", "1801", 54.4, "Carl Friedrich Gauss publishes arithmetic that runs in circles.", 194.0)
+}
+@paragraph(style: tag, space_after: 0pt) { NUMBERS   1801 }
+@chapter(id: maths) { Mathematics }
+@paragraph(space_after: 10pt) { Write a formula the way TeX does [@knuth]. It prints, searches and links like the words around it. }
+[Formulas](#formulas)
+
+[Symbols and arrays](#specimen)
+
+[Statements](#notation)
+
+// The law of gravity, taken apart. The Earth and Moon are drawn to one scale. The gap is not.
+@pagebreak(columns: 1)
+@draw(bleed: page, alt: "The formula for gravity in very large type, with each letter in its own colour. Below it the Earth and the Moon pull on each other across a gap marked r.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#101A44", color: none)
+    @for i in 0..70 { @circle((${(i*i*37+i*113) % 842},${(i*i*53+i*29) % 595}), ${0.4+(i % 3)*0.3}, fill: "#8FA3F0", color: none) }
+    @label((76,198), $F$, size: 64pt, color: "#FF7A4D")
+    @label((146,198), $=$, size: 64pt, color: white)
+    @label((222,198), $G$, size: 64pt, color: "#FFD27A")
+    @line((272,198), (456,198), color: white, stroke: 3)
+    @label((320,162), $m_1$, size: 60pt, color: "#8FA3F0")
+    @label((410,162), $m_2$, size: 60pt, color: "#8FE3C8")
+    @label((364,232), $r^2$, size: 60pt, color: white)
+    @for i in 0..14 { @circle((${600-i*1.6},${430-i*1.6}), ${84-i*6}, fill: "${hex(mix([26,54,176], [110,150,255], i/13))}", color: none) }
+    @for i in 0..8 { @circle((${780-i*0.4},${430-i*0.4}), ${23-i*2.8}, fill: "${hex(mix([70,150,128], [200,250,232], i/7))}", color: none) }
+    @arrow((684,430), (716,430), color: "#FF7A4D", stroke: 3)
+    @arrow((757,430), (725,430), color: "#FF7A4D", stroke: 3)
+    @with(color: white, stroke: 0.8) {
+        @line((600,430), (600,540), dash: dashed)
+        @line((780,430), (780,540), dash: dashed)
+        @arrow((600,532), (780,532), arrows: both)
+    }
+    @label((690,520), $r$, size: 20pt, color: white)
+    @label((600,376), $m_1$, size: 20pt, color: white)
+    @label((780,392), $m_2$, size: 20pt, color: "#8FE3C8")
+    @label((721,410), $F$, size: 20pt, color: "#FFB59A")
+    @label((605.5,162), "the pull between any two things", size: 12pt, color: "#FFB59A")
+    @label((621.1,186), "a number that is the same everywhere", size: 12pt, color: "#FFD27A")
+    @label((552.7,210), "their masses", size: 12pt, color: "#B9C8FF")
+    @label((615.2,234), "the distance between them, squared", size: 12pt, color: white)
+    @foot(25, "#FFFFFF", "#FFFFFF", "1798", 54.4, "Henry Cavendish weighs the Earth with four lead balls and a wire.", 205.5)
+}
+@section(id: formulas, color: white) { Formulas }
+@paragraph(style: paleintro) { Four letters and a line hold the planets in place. }
+@drop(144)
+@drop(80)
+@row(gap: 14mm) {
+    @box(width: 42%) {
+~~~notum
+@equation(id: gravity) {
+    F = G \, \frac{m_1 m_2}{r^2}
+}
+~~~
+        @drop(26)
+        @with(style: made, color: white) {
+            Dollar signs set maths in a line. **`@equation`** gives it a line of its own, a number and a name to link to.
+        }
+    }
+    @box { @drop(0) }
+}
+
+// Nine formulas worth knowing by sight.
+@pagebreak
+@draw(bleed: page, alt: "Nine pale tiles. Each holds a famous formula in large type, the name of the person behind it and the source that sets it.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: "#FFFFFF", color: none)
+    @for i in 0..9 {
+        @let x = 36.4+(i % 3)*257.1
+        @let y = 125+138*floor(i/3)
+        @rect((${r(x)},${y}), (${r(x+252)},${y+132}), fill: "${["#E9EDFC","#FFE3D6","#FFF1CC","#DDF3EA"][(i*3+floor(i/3)) % 4]}", color: none)
+    }
+    @label((162.4,138), "Leonhard Euler, 1735", size: 8pt, color: "#4A5763")
+    @label((162.4,180), $\displaystyle\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}$, size: 22pt)
+    @label((419.5,138), "Jacob Bernoulli, 1683", size: 8pt, color: "#4A5763")
+    @label((419.5,180), $\displaystyle e = \lim_{n \to \infty} \, \left(1 + \frac{1}{n}\right)^n$, size: 22pt)
+    @label((676.6,138), "The bell curve", size: 8pt, color: "#4A5763")
+    @label((676.6,180), $\displaystyle\int_{-\infty}^{\infty} e^{-x^2} \, dx = \sqrt{\pi}$, size: 23pt)
+    @label((162.4,276), "al-Khwarizmi, about 820, in modern form", size: 8pt, color: "#4A5763")
+    @label((162.4,318), $\displaystyle x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$, size: 22pt)
+    @label((419.5,276), "Erwin Schrödinger, 1926", size: 8pt, color: "#4A5763")
+    @label((419.5,318), $\displaystyle i \hbar \, \frac{\partial \psi}{\partial t} = \hat{H} \psi$, size: 25pt)
+    @label((676.6,276), "Fibonacci’s numbers, 1202", size: 8pt, color: "#4A5763")
+    @label((676.6,318), $\begin{pmatrix} 1 & 1 \\ 1 & 0 \end{pmatrix}^n$, size: 22pt)
+    @label((162.4,414), "Lothar Collatz, 1937, still unproved", size: 8pt, color: "#4A5763")
+    @label((162.4,456), $\begin{cases} n/2 & \text{even} \\ 3n+1 & \text{odd} \end{cases}$, size: 20pt)
+    @label((419.5,414), "James Clerk Maxwell, in later notation", size: 8pt, color: "#4A5763")
+    @label((419.5,451), $\begin{aligned} \nabla \cdot \mathbf{E} &= 4 \pi \rho \\ \nabla \cdot \mathbf{B} &= 0 \end{aligned}$, size: 19pt)
+    @label((676.6,414), "Thomas Bayes, 1763", size: 8pt, color: "#4A5763")
+    @label((676.6,451), $\displaystyle P(A \mid B) = \frac{\overbrace{P(B \mid A)}^{\text{evidence}} \, P(A)}{P(B)}$, size: 15pt)
+    @foot(26, "#27323C", "#27323C", "1557", 54.4, "Robert Recorde grows tired of writing “is equal to” and draws two lines.", 216.8)
+}
+@section(id: specimen) { Symbols and arrays }
+@paragraph(style: intro, space_after: 8pt) { Each tile shows a formula that changed something, and the words that make it. }
+@grid(columns: 3, gap: 7mm) {
+    @cell { @drop(79)
+~~~notum
+$\displaystyle\sum_{n=1}^{\infty}
+    \frac{1}{n^2} = \frac{\pi^2}{6}$
+~~~
+    }
+    @cell { @drop(79)
+~~~notum
+$\displaystyle e = \lim_{n \to \infty} \,
+    \left(1 + \frac{1}{n}\right)^n$
+~~~
+    }
+    @cell { @drop(79)
+~~~notum
+$\displaystyle\int_{-\infty}^{\infty}
+    e^{-x^2} \, dx = \sqrt{\pi}$
+~~~
+    }
+    @cell { @drop(89)
+~~~notum
+$\displaystyle x =
+    \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$
+~~~
+    }
+    @cell { @drop(89)
+~~~notum
+$\displaystyle i \hbar \, \frac{\partial \psi}
+    {\partial t} = \hat{H} \psi$
+~~~
+    }
+    @cell { @drop(89)
+~~~notum
+$\begin{pmatrix}
+    1 & 1 \\ 1 & 0 \end{pmatrix}^n$
+~~~
+    }
+    @cell { @drop(89)
+~~~notum
+$\begin{cases} n/2 & \text{even} \\
+    3n+1 & \text{odd} \end{cases}$
+~~~
+    }
+    @cell { @drop(78)
+~~~notum
+$\begin{aligned}
+    \nabla \cdot \mathbf{E} &= 4\pi\rho \\
+    \nabla \cdot \mathbf{B} &= 0 \end{aligned}$
+~~~
+    }
+    @cell { @drop(78)
+~~~notum
+$\displaystyle P(A \mid B) =
+    \frac{\overbrace{P(B \mid A)}
+    ^{\text{evidence}} \, P(A)}{P(B)}$
+~~~
+    }
+}
+
+// Euclid's book, open at a proof that is still taught as he wrote it.
+@pagebreak(widths: [50%, 50%], gap: 24mm)
+@draw(bleed: page, alt: "An open book on a dark desk. The finished page is on the left and its source is on the right.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: "#3A2418", color: none)
+    @for i in 0..5 { @rect((${10-i*1.6},${26+i*2}), (${832+i*1.6},${576+i*2}), fill: "${["#E6D9BE","#CFBF9F"][i % 2]}", color: none) }
+    @rect((14,20), (828,574), fill: "#FBF5E7", color: none)
+    @for i in 0..26 { @rect((${r(371+i*1.92)},20), (${r(471-i*1.92)},574), fill: "${hex(mix([251,245,231], [176,158,126], (i/25)^2.2))}", color: none) }
+    @foot(27, "#6B5A44", "#6B5A44", "300 BC", 59.2, "Euclid proves that the primes never run out.", 170.2)
+}
+@section(id: notation, text_align: center) { Statements }
+@with(size: 13pt, leading: 20pt) {
+@theorem(name: "Definition", id: prime) {
+    A prime is a whole number above $1$ that only $1$ and itself divide.
+}
+
+@theorem(name: "Theorem", id: endless) {
+    No list of primes is complete.
+}
+@proof { Multiply the primes in the list and add $1$. None of them divides the result, so some other prime does. }
+
+By [#endless] the search never ends.
+
+@math {
+    @define list(n) { p_1 \, p_2 \cdots p_{${n}} }
+}
+@equation(id: next) { N = \list{k} + 1 }
+
+Emmy Noether split any map into what it forgets and what it keeps.
+
+@equation {
+    \begin{tikzcd}
+        G \arrow[r, "f"] \arrow[d, "q"'] & f(G) \\
+        G / K \arrow[ur, "i"'] &
+    \end{tikzcd}
+}
+}
+@drop(10)
+@draw(alt: "Two circles pass through each other’s centres. Where they meet above, three coloured lines close an equal-sided triangle.") {
+    @canvas(width: 330, height: 124)
+    @circle((132,68), 54, color: "#2348E0", stroke: 2.4)
+    @circle((186,68), 54, color: "#C8401A", stroke: 2.4)
+    @polygon((132,68), (186,68), (159,21.2), fill: "#FFD27A", color: none)
+    @line((132,68), (186,68), color: "#141B22", stroke: 3)
+    @line((132,68), (159,21.2), color: "#2348E0", stroke: 3)
+    @line((186,68), (159,21.2), color: "#C8401A", stroke: 3)
+    @label((288,56), "Book I, 1,", size: 9pt)
+    @label((288,68), "in the colours", size: 9pt)
+    @label((288,80), "of Byrne, 1847", size: 9pt)
+}
+@columnbreak
+@drop(34)
+~~~notum
+@theorem(name: "Definition", id: prime) {
+    A prime is a whole number above $1$ that only $1$ and itself
+    divide.
+}
+
+@theorem(name: "Theorem", id: endless) {
+    No list of primes is complete.
+}
+@proof { Multiply the primes in the list and add $1$. None of them
+    divides the result, so some other prime does. }
+
+By [#endless] the search never ends.
+
+@math {
+    @define list(n) { p_1 \, p_2 \cdots p_{${n}} }
+}
+@equation(id: next) { N = \list{k} + 1 }
+
+Emmy Noether split any map into what it forgets and what it keeps.
+
+@equation {
+    \begin{tikzcd}
+        G \arrow[r, "f"] \arrow[d, "q"'] & f(G) \\
+        G / K \arrow[ur, "i"'] &
+    \end{tikzcd}
+}
+~~~
+@drop(20)
+@with(size: 13pt, leading: 20pt) {
+Statements count on their own and take a name. Write **`[#endless]`** and the link prints itself.
+
+**`@math`** defines a symbol once. Change it there and each formula follows.
+}
+
+// Chapter 6. Four sine waves, one for each moon. Days run down the page.
+@let moons = [["Io",1.769,5.9,"#FFD27A"], ["Europa",3.551,9.4,"#F4F1EA"], ["Ganymede",7.155,15,"#8FE3C8"], ["Callisto",16.689,26.3,"#FF9A73"]]
+@fn sway(day: number, period: number, far: number) = r(572+9.2*far*sin(2*pi*day/period))
+@pagebreak(widths: [32%, 68%], gap: 8mm)
+@draw(bleed: page, detail: high, alt: "Jupiter fills the lower left corner. Beside it four coloured waves weave down the page, one for each moon, crossing the planet at the centre line.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#0B1030", color: none)
+    @for i in 0..70 { @circle((${(i*i*37+i*113) % 842},${(i*i*53+i*29) % 595}), ${0.5+(i % 3)*0.3}, fill: white, color: none) }
+    @for i in 0..24 {
+        @let y = 330+i*11.1
+        @let w = sqrt(max(0, 230*230-(y-560)*(y-560)))
+        @let v = sqrt(max(0, 230*230-(y-548.6)*(y-548.6)))
+        @polygon((${r(max(0,130-w))},${y}), (${r(130+w)},${y}), (${r(130+v)},${y+11.4}), (${r(max(0,130-v))},${y+11.4}), fill: "${["#D9A679","#F0D9B8","#C98A5E","#F6E7CF","#E3B98C","#B8744C"][[1,3,1,0,2,5,2,0,1,3,3,1,0,2,2,5,2,0,1,3,1,3,3,1][i]]}", color: none)
+    }
+    @ellipse((210,512), 44, 19, fill: "#C8401A", color: "#F0D9B8", stroke: 3)
+    @rect((562,0), (582,595), fill: "#E3B98C", color: none)
+    @rect((568,0), (573,595), fill: "#C98A5E", color: none)
+    @for d in 0..17 {
+        @line((384,${22+d*34}), (816,${22+d*34}), color: "#2A3568", stroke: 0.5)
+        @label((828,${22+d*34}), "${d}", size: 8pt, color: "#8FA3F0")
+    }
+    @for m in moons {
+        @let days = m[1]
+        @let far = m[2]
+        @let ink = m[3]
+        @for i in 0..140 { @line((${sway(i/8-0.7,days,far)},${r(4.25*i-1.8)}), (${sway(i/8-0.575,days,far)},${r(4.25*i+2.45)}), color: "${ink}", stroke: 1.5) }
+        @for d in 0..17 { @circle((${sway(d,days,far)},${22+d*34}), 3.4, fill: "${ink}", color: "#0B1030", stroke: 1) }
+    }
+    @card(27, 33, 270, 246)
+    @foot(28, "#FFFFFF", "#141B22", "1610", 54.4, "Galileo Galilei watches four moons circle Jupiter.", 169.7)
+}
+@paragraph(style: tag, space_after: 0pt) { ASTRONOMY   1610 }
+@chapter(id: figures) { Figures }
+@paragraph(space_after: 10pt) { Connect things, measure them or plot them. Every figure is text you can edit. }
+[Networks](#networks)
+
+[Drawings](#drawings)
+
+[Plots](#plots)
+
+// The winter sky as a graph. Each star sits at its catalogue position, 8.2 points to a degree.
+@pagebreak(widths: [30%, 70%], gap: 12mm)
+@draw(bleed: page, alt: "A night sky chart. A dashed line marks the path of the Sun through Taurus and Gemini.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: "#0B1030", color: none)
+    @rect((0,0), (270,596), fill: white, color: none)
+    @for i in 0..120 { @circle((${276+(i*i*37+i*113) % 566},${(i*i*53+i*29) % 595}), ${0.4+(i % 4)*0.25}, fill: "#8FA3F0", color: none) }
+    @path("M 270 152 C 420 96 640 110 842 178", color: "#FFD27A", stroke: 0.8, dash: dashed)
+    @label((742,330), "ORION", size: 22pt, color: "#3A4A94")
+    @label((738,108), "TAURUS", size: 22pt, color: "#3A4A94")
+    @label((470,64), "GEMINI", size: 22pt, color: "#3A4A94")
+    @label((312,160), "path of the Sun", size: 9pt, color: "#FFD27A")
+    @foot(29, "#FFFFFF", "#27323C", "1603", 54.4, "Johann Bayer names the stars by letter.", 149.6)
+}
+@section(id: networks) { Networks }
+@paragraph(style: intro, space_after: 8pt) { List the stars and join them up. Notum draws the lines. }
+~~~notum
+@graph(direction: down) {
+    @node(giant, label: "Red giant",
+          shape: pill, fill: "#FF9A73")
+    cloud -> star -> giant
+    giant -> dwarf [label: "small star"]
+    giant -> supernova [label: "large"]
+}
+~~~
+@drop(4)
+@graph(direction: down, alt: "The life of a star. A cloud becomes a star and then a red giant. A small star ends as a dwarf and a large one as a supernova.") {
+    @node(giant, label: "Red giant", shape: pill, fill: "#FF9A73")
+    cloud -> star -> giant
+    giant -> dwarf [label: "small star"]
+    giant -> supernova [label: "large"]
+}
+@paragraph(space_after: 4pt) { Write **->** for an arrow and **--** for a plain line. A name becomes a node the first time you use it. }
+**layout** can be tree, circular, grid or force. With **manual**, as in the sky, you place each star.
+@columnbreak
+@drop(8)
+@with(size: 9pt) {
+    @graph(layout: manual, edge_color: "#8FA3F0", edge_stroke: 1.2pt, node_color: "#FFFFFF", height: 460pt, alt: "Orion, Taurus and Gemini with Sirius and Procyon below them. Lines join the stars of each constellation.") {
+        @node(betelgeuse, label: "Betelgeuse", shape: pill, x: 266pt, y: 222pt, fill: "#FF9A73")
+        @node(bellatrix, label: $\,$, shape: circle, x: 328pt, y: 230pt)
+        @node(alnitak, label: $\,$, shape: circle, x: 296pt, y: 298pt)
+        @node(alnilam, label: $\,$, shape: circle, x: 305pt, y: 292pt)
+        @node(mintaka, label: $\,$, shape: circle, x: 314pt, y: 285pt)
+        @node(rigel, label: "Rigel", shape: pill, x: 350pt, y: 350pt, fill: "#B9C8FF")
+        @node(saiph, label: $\,$, shape: circle, x: 282pt, y: 362pt)
+        @node(aldebaran, label: "Aldebaran", shape: pill, x: 429pt, y: 147pt, fill: "#FF9A73")
+        @node(elnath, label: "Elnath", shape: pill, x: 326pt, y: 48pt)
+        @node(tianguan, label: $\,$, shape: circle, x: 302pt, y: 109pt)
+        @node(ain, label: $\,$, shape: circle, x: 444pt, y: 125pt)
+        @node(lambda, label: $\,$, shape: circle, x: 501pt, y: 180pt)
+        @node(castor, label: "Castor", shape: pill, x: 63pt, y: 21pt)
+        @node(pollux, label: "Pollux", shape: pill, x: 41pt, y: 53pt)
+        @node(alhena, label: $\,$, shape: circle, x: 179pt, y: 148pt)
+        @node(mebsuta, label: $\,$, shape: circle, x: 166pt, y: 76pt)
+        @node(tejat, label: $\,$, shape: circle, x: 209pt, y: 98pt)
+        @node(wasat, label: $\,$, shape: circle, x: 92pt, y: 102pt)
+        @node(mekbuda, label: $\,$, shape: circle, x: 125pt, y: 114pt)
+        @node(procyon, label: "Procyon", shape: pill, x: 53pt, y: 240pt)
+        @node(gomeisa, label: $\,$, shape: circle, x: 78pt, y: 214pt)
+        @node(sirius, label: "Sirius", shape: pill, x: 164pt, y: 420pt, fill: "#B9C8FF")
+        betelgeuse -- alnitak -- saiph -- rigel -- mintaka -- bellatrix -- betelgeuse
+        alnitak -- alnilam -- mintaka
+        tianguan -- aldebaran -- ain -- elnath
+        aldebaran -- lambda
+        castor -- mebsuta -- tejat
+        pollux -- wasat -- mekbuda -- alhena
+        castor -- pollux
+        procyon -- gomeisa
+    }
+}
+
+// One cell, one of each command. The grid is the canvas itself.
+@pagebreak(widths: [37%, 63%], gap: 10mm)
+@draw(bleed: page, detail: high, alt: "An animal cell on graph paper. Lines lead from each part to its name and to the command that drew it.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: white, color: none)
+    @rect((320,0), (842,595), fill: "#E9F4EE", color: none)
+    @grid((320,0), (840,595), step: 20, color: "#CFE6DA", stroke: 0.4)
+    @grid((320,0), (820,595), step: 100, color: "#A9D2BE", stroke: 0.7)
+    @for i in 4..9 { @label((${i*100+11},8), "${i*100}", size: 7pt, color: "#0E7C6B") }
+    @for i in 1..6 { @label((330,${i*100-6}), "${i*100}", size: 7pt, color: "#0E7C6B") }
+    @path("M 402 300 C 384 190 470 104 590 108 C 712 112 792 190 780 304 C 770 418 690 486 580 482 C 476 478 416 404 402 300 Z", fill: "#FFE3D6", color: "#FF7A4D", stroke: 6)
+    @for i in 0..5 { @bezier((${656+i*13},${212+i*4}), (${640+i*13},${262+i*3}), (${684+i*13},${306+i*2}), (${660+i*13},${362-i*3}), color: "#0E7C6B", stroke: 3.4) }
+    @for i in 0..34 { @dot((${430+(i*47) % 320},${r(296+168*sin(i*1.7)*0.86)}), radius: 2.2, fill: "#141B22", color: none) }
+    @circle((560,286), 82, fill: "#B9C8FF", color: "#2348E0", stroke: 3)
+    @circle((582,268), 26, fill: "#2348E0", color: none)
+    @for m in [[474,182,-28], [668,160,18], [486,412,34], [640,430,-14]] {
+        @let c = cos(m[2]*pi/180)
+        @let s = sin(m[2]*pi/180)
+        @ellipse((${m[0]},${m[1]}), 34, 17, rotate: ${m[2]}, fill: "#FF7A4D", color: "#C8401A", stroke: 2)
+        @polyline((${r(m[0]-25*c)},${r(m[1]-25*s)}), (${r(m[0]-17*c-8*s)},${r(m[1]-17*s+8*c)}), (${r(m[0]-9*c+8*s)},${r(m[1]-9*s-8*c)}), (${r(m[0]-1*c-9*s)},${r(m[1]-1*s+9*c)}), (${r(m[0]+7*c+9*s)},${r(m[1]+7*s-9*c)}), (${r(m[0]+15*c-8*s)},${r(m[1]+15*s+8*c)}), (${r(m[0]+24*c)},${r(m[1]+24*s)}), color: "#FFE3D6", stroke: 1.8)
+    }
+    @for i in 0..4 { @arc((450,316), ${22+i*8}, 110, 250, color: "#D99A1E", stroke: 4) }
+    @for i in 0..6 { @polygon((${566+5*cos(i*pi/3)},${430+5*sin(i*pi/3)}), (${566+15*cos(i*pi/3-0.25)},${430+15*sin(i*pi/3-0.25)}), (${566+15*cos(i*pi/3+0.25)},${430+15*sin(i*pi/3+0.25)}), fill: "#6B4AB0", color: none) }
+    @dimension((402,482), (781,482), label: "about 20 µm", offset: 62, color: "#C8401A")
+    @with(color: "#141B22", stroke: 0.7) {
+        @line((452,148), (398,92))
+        @line((520,226), (520,74))
+        @line((582,268), (640,74))
+        @line((690,152), (752,84))
+        @line((718,262), (800,214))
+        @line((421,316), (372,360))
+        @line((568,446), (628,494))
+        @line((724,372), (796,404))
+    }
+    @for t in [[388,70,"membrane","@path"], [514,52,"nucleus","@circle"], [642,52,"nucleolus","@circle"], [764,62,"mitochondrion","@ellipse"], [803,192,"folded sheets","@bezier"], [362,372,"Golgi body","@arc"], [642,502,"centriole","@polygon"], [798,416,"ribosome","@dot"]] {
+        @rect((${t[0]-34},${t[1]-10}), (${t[0]+34},${t[1]+22}), fill: "#E9F4EE", color: none)
+        @label((${t[0]},${t[1]}), "${t[2]}", size: 9pt)
+        @label((${t[0]},${t[1]+14}), "${t[3]}", size: 11pt, color: "#2348E0")
+    }
+    @foot(30, "#27323C", "#27323C", "1665", 54.4, "Robert Hooke looks at cork and names the cell.", 165.8)
+}
+@section(id: drawings) { Drawings }
+@paragraph(style: intro, space_after: 8pt) { Set a canvas in points and place shapes on it. The origin is the top left corner. Each label names a part and the command that drew it. }
+~~~notum
+@draw(fill: light-teal, color: teal, alt: "Cells") {
+  @canvas(width: 240, height: 100)
+  @path("M 9 40 C 9 0 99 0 99 40 C 99 80 9 80 9 40 Z",
+        name: cell)
+  @usepath(cell, dx: 122, fill: light-orange)
+  @circle((54,40), 14, fill: teal)
+  @circle((176,40), 14, fill: orange)
+  @dimension((9,78), (99,78), label: "20", color: ink)
+}
+~~~
+@draw(fill: light-teal, color: teal, width: 78%, alt: "Two cells. The second is a copy in another colour.") {
+  @canvas(width: 240, height: 100)
+  @path("M 9 40 C 9 0 99 0 99 40 C 99 80 9 80 9 40 Z", name: cell)
+  @usepath(cell, dx: 122, fill: light-orange)
+  @circle((54,40), 14, fill: teal)
+  @circle((176,40), 14, fill: orange)
+  @dimension((9,78), (99,78), label: "20", color: ink)
+}
+In a path, M moves, L draws a line, Q and C curve and Z closes. Name a path and **`@usepath`** stamps it again.
+
+A picture file goes in with one line.
+~~~text
+![Cork under a lens](cork.svg "Cells in cork")
+~~~
+
+// Planck's curves above, five famous curves below.
+@pagebreak(columns: 1)
+@draw(bleed: page, alt: "A yellow page. One wide white panel sits above five smaller plots of famous curves.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: "#FFD27A", color: none)
+    @rect((27,126), (815,322), fill: white, color: none)
+    @foot(31, "#141B22", "#141B22", "1900", 54.4, "Max Planck fits the glow of hot things with one formula, and quantum physics begins.", 244.1)
+}
+@section(id: plots) { Plots }
+@paragraph(style: intro, space_after: 22pt) { Type a function to see its curve. Hotter stars shine brighter and bluer. }
+@row(gap: 9mm) {
+    @box(width: 38%) {
+~~~notum
+@plot(domain: 0.1..2.5, range: 0..1, height: 56mm) {
+  @area(3.5/(x^5*(e^(2.4/x)-1)), color: light-orange)
+  @function(3.5/(x^5*(e^(2.4/x)-1)), color: orange)
+  @function(3.5/(x^5*(e^(2.88/x)-1)), color: blue)
+  @function(3.5/(x^5*(e^(3.6/x)-1)), color: ink)
+  @guide(x: 0.48, dash: dashed)
+  @point(0.48, 0.94)
+  @label(0.95, 0.9, "The Sun, 6,000 K")
+}
+~~~
+        Wavelength runs along the foot in thousandths of a millimetre. Write every multiplication sign. Marks draw in order, so put areas first.
+    }
+    @box {
+        @plot(domain: 0.1..2.5, range: 0..1, height: 56mm, alt: "Three humps of light. The hottest, for the Sun at 6,000 kelvin, is tallest and peaks at the shortest wavelength.") {
+            @area(3.5/(x^5*(e^(2.4/x)-1)), color: light-orange)
+            @function(3.5/(x^5*(e^(2.4/x)-1)), color: orange)
+            @function(3.5/(x^5*(e^(2.88/x)-1)), color: blue)
+            @function(3.5/(x^5*(e^(3.6/x)-1)), color: ink)
+            @guide(x: 0.48, dash: dashed)
+            @point(0.48, 0.94)
+            @label(0.95, 0.9, "The Sun, 6,000 K")
+        }
+    }
+}
+@drop(6)
+@grid(columns: 5, gap: 6mm) {
+    @cell { @plot(domain: -1.1..1.1, range: -1.1..1.1, height: 38mm, grid: off, alt: "A spiral that opens steadily outwards.") { @polar(t/6.3, color: "#C8401A", thickness: 1.4) }
+        @paragraph(space_after: 1pt) { **Archimedes**, 225 BC }
+        `@polar(t/6.3)` }
+    @cell { @plot(domain: -1.1..1.1, range: -1.1..1.1, height: 38mm, grid: off, alt: "A rose with four petals.") { @polar(cos(2*t), color: "#2348E0", thickness: 1.4) }
+        @paragraph(space_after: 1pt) { **Guido Grandi**, 1723 }
+        `@polar(cos(2*t))` }
+    @cell { @plot(domain: -1.1..1.1, range: -1.1..1.1, height: 38mm, grid: off, alt: "A heart shaped curve.") { @polar(0.5 + 0.5*sin(t), color: "#C8401A", thickness: 1.4) }
+        @paragraph(space_after: 1pt) { **The cardioid**, a heart }
+        `@polar(0.5 + 0.5*sin(t))` }
+    @cell { @plot(domain: -1.1..1.1, range: -1.1..1.1, height: 38mm, grid: off, alt: "A looped curve that crosses itself.") { @parametric(sin(3*t), cos(4*t), color: "#2348E0", thickness: 1.4) }
+        @paragraph(space_after: 1pt) { **Jules Lissajous**, 1857 }
+        `@parametric(sin(3*t), cos(4*t))` }
+    @cell { @plot(domain: -1.1..1.1, range: -1.1..1.1, height: 38mm, grid: off, alt: "A curve with four wings, like a butterfly.") { @polar((e^sin(t) - 2*cos(4*t))/4.4, color: "#C8401A", thickness: 1.4) }
+        @paragraph(space_after: 1pt) { **Temple Fay**, 1989 }
+        `@polar((e^sin(t) - 2*cos(4*t))/4.4)` }
+}
+
+// Chapter 7. Gears and number wheels. One component cuts every gear.
+@fn tx(x: number, q: number, a: number) = r(x+q*cos(a))
+@fn ty(y: number, q: number, a: number) = r(y+q*sin(a))
+@define gear(x: number, y: number, q: number, n: int, t: number, metal: string, dark: string) {
+    @for i in 0..n {
+        @let a = t+2*pi*i/n
+        @polygon((${tx(x,q-2,a-0.62*pi/n)},${ty(y,q-2,a-0.62*pi/n)}), (${tx(x,q+9,a-0.3*pi/n)},${ty(y,q+9,a-0.3*pi/n)}), (${tx(x,q+9,a+0.3*pi/n)},${ty(y,q+9,a+0.3*pi/n)}), (${tx(x,q-2,a+0.62*pi/n)},${ty(y,q-2,a+0.62*pi/n)}), fill: "${metal}", color: none)
+    }
+    @circle((${x},${y}), ${q}, fill: "${metal}", color: none)
+    @circle((${x},${y}), ${r(q*0.86)}, color: "${dark}", stroke: 1.2)
+    @for i in 0..6 { @circle((${r(x+q*0.52*cos(t+i*pi/3))},${r(y+q*0.52*sin(t+i*pi/3))}), ${r(q*0.2)}, fill: "${dark}", color: none) }
+    @circle((${x},${y}), ${r(q*0.17)}, fill: "${dark}", color: none)
+    @circle((${x},${y}), ${r(q*0.08)}, fill: "#FFF1CC", color: none)
+}
+@pagebreak(widths: [32%, 68%], gap: 8mm)
+@draw(bleed: page, detail: high, alt: "Brass gears of many sizes mesh across a dark page. Six number wheels in front of them read 1 8 1 5 1 2, a year and a month.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#1E1410", color: none)
+    @gear(400, 470, 150, 48, 0, "#6E4A28", "#1E1410")
+    @gear(760, 110, 170, 54, 0.02, "#6E4A28", "#1E1410")
+    @gear(130, 450, 96, 30, 0.05, "#8A5C2E", "#1E1410")
+    @gear(560, 240, 118, 36, 0.04, "#C98A3E", "#4A2E16")
+    @gear(398, 118, 74, 24, 0.1, "#E3B25C", "#5E3C1A")
+    @gear(716, 372, 84, 26, 0.02, "#E3B25C", "#5E3C1A")
+    @gear(560, 440, 74, 24, 0.13, "#A8703A", "#3A2412")
+    @gear(806, 520, 60, 20, 0.05, "#C98A3E", "#4A2E16")
+    @card(27, 33, 270, 264)
+    @circle((807,568), 13, fill: "#2B1A0B", color: none)
+    @foot(32, "#FFFFFF", "#FFFFFF", "1843", 54.4, "Ada Lovelace writes a program for a machine that was never finished.", 212.0)
+}
+@paragraph(style: tag, space_after: 0pt) { COMPUTING   1843 }
+@chapter(id: programs) { Programs }
+@paragraph(space_after: 10pt) { Name a value, wrap a pattern and let a loop do the rest. }
+[Values](#values)
+
+[Components](#components)
+
+[Loops](#loops)
+
+[A finished bulletin](#bulletin)
+
+// Three bands. The giant answers are computed from the values beside them.
+@pagebreak(widths: [46%, 54%], gap: 12mm)
+@let gap = 150
+@let speed = 0.3
+@fn around(angle: number, walk: number) = 360/angle*walk
+@let found = [{name: "Radium", sign: "Ra", year: 1898}, {name: "Polonium", sign: "Po", year: 1898}]
+@draw(bleed: page, alt: "Three wide bands of colour. Each holds a large computed answer: 500 seconds, 250000 stadia and Ra, the sign for radium.") {
+    @canvas(width: 421, height: 297.65)
+    @rect((0,0), (421,99), fill: "#FFD27A", color: none)
+    @for i in 0..7 { @circle((421,0), ${150-i*18}, fill: "${hex(mix([255,210,122], [255,150,70], i/6))}", color: none) }
+    @rect((0,99), (421,198), fill: "#14236F", color: none)
+    @rect((0,198), (421,298), fill: "#0E3B2E", color: none)
+    @for i in 0..9 { @circle((310,248), ${48-i*2.4}, fill: "${hex(mix([14,59,46], [120,235,160], (i/9)^1.6))}", color: none) }
+    @label((310,52), "${gap / speed} s", size: 60pt, color: "#141B22")
+    @label((310,150), "${around(7.2, 5000)}", size: 52pt, color: white)
+    @label((310,248), "${found[0].sign}", size: 54pt, color: "#0E3B2E")
+}
+@section(id: values) { Values }
+@paragraph(style: intro, color: "#141B22", space_after: 14pt) { **`@let`** names a number once. Braces print it anywhere. }
+~~~notum
+@let gap = 150
+@let speed = 0.3
+Sunlight is ${gap / speed} seconds old.
+~~~
+@drop(40)
+@paragraph(style: name, color: white) { Functions }
+@paragraph(style: made, color: white) { **`@fn`** takes values and returns another. Two shadows and a walk gave Eratosthenes the size of the Earth. }
+~~~notum
+@fn around(angle: number, walk: number) = 360/angle*walk
+The Earth is ${around(7.2, 5000)} stadia round.
+~~~
+@drop(60)
+@paragraph(style: name, color: white) { Records and lists }
+@paragraph(style: made, color: white) { Reach in with a dot or a position. Count from zero. }
+~~~notum
+@let found = [{name: "Radium", year: 1898}]
+${found[0].name} was announced in ${found[0].year}.
+~~~
+@drop(30)
+@paragraph(size: 9pt, leading: 11pt, color: white, space_after: 0pt) { 1898   Marie and Pierre Curie find an element that glows. }
+@columnbreak
+@drop(144)
+@drop(144)
+@drop(144)
+@drop(20)
+@paragraph(size: 9pt, leading: 11pt, color: white, text_align: right, space_after: 0pt) { 33 }
+
+// Twelve calls to one component, pinned in rows like a collector's drawer.
+@pagebreak(widths: [37%, 63%], gap: 8mm)
+@let drawer = [[392,124,0.8,"#2F8F5B",0], [508,124,0.7,"#C8401A",3], [624,124,0.9,"#2348E0",0], [746,124,0.75,"#D99A1E",4], [392,290,0.95,"#D99A1E",2], [508,290,0.85,"#2348E0",4], [624,290,0.7,"#2F8F5B",0], [746,290,1,"#C8401A",3], [392,456,0.75,"#C8401A",0], [508,456,1,"#2F8F5B",4], [624,456,0.85,"#D99A1E",0], [746,456,0.8,"#6B4AB0",2]]
+@draw(bleed: page, detail: high, alt: "Twelve beetles of one design pinned in a collector’s drawer. Size, colour and spots differ. The call that drew each beetle is written on a card under it.") {
+    @canvas(width: 842, height: 595)
+    @rect((0,0), (842,595), fill: "#5E3C1A", color: none)
+    @rect((334,30), (806,552), fill: "#3A2412", color: none)
+    @rect((340,36), (800,546), fill: "#FBF5E7", color: none)
+    @for b in drawer {
+        @ellipse((${b[0]+5},${b[1]+14}), ${r(30*b[2])}, ${r(42*b[2])}, fill: "#E6D9BE", color: none)
+        @beetle(b[0], b[1], b[2], b[3], b[4])
+        @rect((${b[0]-52},${b[1]+62}), (${b[0]+52},${b[1]+79}), fill: white, color: "#CFBF9F", stroke: 0.6)
+        @label((${b[0]},${b[1]+70.5}), "@beetle(${b[0]}, ${b[1]}, ${b[2]})", size: 7.5pt)
+    }
+    @card(27, 33, 299, 506)
+    @foot(34, "#FFFFFF", "#FFFFFF", "1828", 54.4, "Charles Darwin, a student at Cambridge, would rather collect beetles.", 211.1)
+}
+@section(id: components) { Components }
+@paragraph(style: intro, space_after: 8pt) { Draw a beetle once. Call it twelve times. }
+~~~notum
+@define beetle(x: number, y: number, s: number,
+               shell: string) {
+  @circle((${x},${y-28*s}), ${9*s}, fill: ink)
+  @ellipse((${x},${y}), ${17*s}, ${24*s},
+           fill: "${shell}")
+  @line((${x},${y-24*s}), (${x},${y+24*s}))
+}
+@draw(alt: "Two beetles") {
+  @canvas(width: 300, height: 80)
+  @beetle(90, 46, 1, "#2F8F5B")
+  @beetle(200, 46, 0.8, "#C8401A")
+}
+~~~
+@draw(width: 76%, alt: "The two beetles this sample draws, one green and one smaller and red.") {
+  @canvas(width: 300, height: 80)
+  @circle((90,18), 9, fill: ink)
+  @ellipse((90,46), 17, 24, fill: "#2F8F5B")
+  @line((90,22), (90,70))
+  @circle((200,23.6), 7.2, fill: ink)
+  @ellipse((200,46), 13.6, 19.2, fill: "#C8401A")
+  @line((200,26.8), (200,65.2))
+}
+**`@define`** names the pattern. Its inputs go in parentheses.
+
+Put **`@content`** inside to leave a place for the caller’s own text.
+~~~notum
+@define card(title: string) {
+    @paragraph(face: bold) { ${title} }
+    @content
+}
+@card("Rose chafer") { Found on a rose in June. }
+~~~
+@paragraph(style: small) { The dark shield behind a beetle’s head is its pronotum. That notum is Greek, for back. Ours is Latin, for known. }
+
+// July 1969. One loop, one test for the side that is lit and one for the landing.
+@pagebreak(columns: 1)
+@draw(bleed: page, detail: high, alt: "A calendar of the Moon for July 1969, five rows of seven days. It wanes to new on the 14th and is a waxing crescent on the 20th, which is marked in coral as the day of the first landing.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: "#0B1030", color: none)
+    @for d in 0..7 { @label((${79+d*68},134), "${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][d]}", size: 9pt, color: "#8FA3F0") }
+    @for day in 1..32 {
+        @let x = 79+(day % 7)*68
+        @let y = 180+floor(day/7)*80
+        @if day == 20 {
+            @rect((${x-32},${y-32}), (${x+32},${y+44}), fill: "#C8401A", color: none)
+            @label((${x},${y+35}), "20  Landing", size: 8.5pt, color: white)
+        } @else {
+            @label((${x},${y+35}), "${day}", size: 8.5pt, color: white)
+        }
+        @moon(x, y, 23, day)
+    }
+    @card(537, 120, 274, 330)
+    @foot(35, "#FFFFFF", "#FFFFFF", "1969", 54.4, "Software from Margaret Hamilton’s team guides Apollo 11 to the Moon.", 216.3)
+}
+@section(id: loops, color: white) { Loops and conditions }
+@paragraph(style: paleintro, space_after: 8pt) { One moon, drawn thirty-one times. Landing day changes colour. }
+@row(gap: 9mm) {
+    @box(width: 66%) { @drop(0) }
+    @box {
+~~~notum
+@draw(alt: "The light of each day") {
+  @canvas(width: 240, height: 44)
+  @for day in 1..32 {
+    @let k = cos(2*pi*(day-14.6)/29.53)
+    @let y = 38 - 15*(1-k)
+    @line((${day*7.5},40), (${day*7.5},${y}))
+    @if day == 20 {
+      @circle((${day*7.5},${y}), 3, fill: orange)
+    }
+  }
+}
+~~~
+        **`@for`** runs once for each number or each item in a list. The last number is left out.
+
+        **`@if`** needs a test. Write **`@else`** straight after its closing brace.
+
+        Loops work in text, tables and drawings alike.
+
+        @draw(alt: "A line for the light of each day. The 20th carries an orange dot.") {
+            @canvas(width: 240, height: 44)
+            @for day in 1..32 {
+                @let k = cos(2*pi*(day-14.6)/29.53)
+                @let y = 38 - 15*(1-k)
+                @line((${day*7.5},40), (${day*7.5},${y}))
+                @if day == 20 { @circle((${day*7.5},${y}), 3, fill: orange) }
+            }
+        }
+    }
+}
+
+// The finished page. A portrait sheet in the same document.
+@pagebreak(A4, orientation: portrait, columns: 1)
+@let worlds = [{name: "Mercury", far: 0.387, year: 0.241, ink: "#9AA7B2", size: 3}, {name: "Venus", far: 0.723, year: 0.615, ink: "#FFD27A", size: 5}, {name: "Earth", far: 1, year: 1, ink: "#4F7BFF", size: 5.4}, {name: "Mars", far: 1.524, year: 1.881, ink: "#FF7A4D", size: 4}, {name: "Jupiter", far: 5.203, year: 11.86, ink: "#E3B98C", size: 15}, {name: "Saturn", far: 9.54, year: 29.46, ink: "#FFE3B0", size: 12}, {name: "Uranus", far: 19.19, year: 84.01, ink: "#8FE3C8", size: 9}, {name: "Neptune", far: 30.07, year: 164.8, ink: "#8FA3F0", size: 9}]
+@fn tidy(x: number) = [round(1000*x)/1000, round(10*x)/10, round(x)][min(2, floor(max(0, x)^0.25))]
+@draw(bleed: page, detail: high, alt: "The Sun at the lower left of a night sky with eight curved orbits around it, one for each planet. A white sheet begins below.") {
+    @canvas(width: 595.3, height: 841.9)
+    @rect((0,0), (596,842), fill: "#0B1030", color: none)
+    @for i in 0..90 { @circle((${(i*i*37+i*113) % 596},${(i*i*53+i*29) % 330}), ${0.4+(i % 3)*0.3}, fill: white, color: none) }
+    @for i in 0..12 { @circle((0,330), ${118-i*7}, fill: "${hex(mix([20,20,52], [255,190,90], (i/11)^1.4))}", color: none) }
+    @for i in 0..8 {
+        @let w = worlds[i]
+        @let q = 60+90*sqrt(w.far)
+        @let a = -[0.18,0.62,0.3,0.86,0.5,0.24,0.6,0.42][i]
+        @circle((0,330), ${r(q)}, color: "#4A5AA8", stroke: 0.7)
+        @circle((${r(q*cos(a))},${r(330+q*sin(a))}), ${w.size}, fill: "${w.ink}", color: none)
+        @if w.name == "Saturn" { @ellipse((${r(q*cos(a))},${r(330+q*sin(a))}), 21, 5, rotate: -18, color: "#FFE3B0", stroke: 1.6) }
+    }
+    @rect((0,330), (596,842), fill: white, color: none)
+    @label((54.4,816), "1619", size: 9pt, color: "#27323C")
+    @label((206.7,816), "Johannes Kepler publishes the rule after seventeen years of looking.", size: 9pt, color: "#27323C")
+    @label((546,816), "36", size: 9pt, color: "#27323C")
+}
+@section(id: bulletin, color: white) { A finished bulletin }
+@row(gap: 0mm) {
+    @box(width: 82%) { @paragraph(style: pale, space_after: 14pt) { Everything on this sheet comes from the pages before it. One list of eight planets fills the sky, the table, the curve and the dial. } }
+    @box { @drop(0) }
+}
+@paragraph(size: 40pt, leading: 46pt, color: white, space_after: 120pt) { The harmony of worlds }
+@drop(30)
+@grid(columns: 4, gap: 6mm) {
+    @for i in [0, 2, 4, 7] {
+        @cell {
+            @paragraph(size: 26pt, leading: 32pt, face: bold, color: "#141B22", space_after: 1pt) { ${tidy(worlds[i].year)} }
+            @if worlds[i].far > 1 {
+                @paragraph(size: 11pt, color: "#2348E0", face: bold, space_after: 12pt) { years for ${worlds[i].name} }
+            } @else {
+                @paragraph(size: 11pt, color: "#C8401A", face: bold, space_after: 12pt) { years for ${worlds[i].name} }
+            }
+        }
+    }
+}
+@row(gap: 7mm) {
+    @box(width: 53%) {
+        @paragraph(style: tag) { FARTHER OUT, SLOWER ROUND }
+        @plot(domain: 0..32, range: 0..180, height: 42mm, alt: "A curve climbs through eight dots. Distance runs along the foot and the length of the year up the side.") {
+            @function(x^1.5, color: "#2348E0", thickness: 1.4)
+            @for w in worlds { @point(${w.far}, ${w.year}) }
+            @label(24.5, 160, "Neptune")
+            @label(13.5, 92, "Uranus")
+        }
+        Distance along the foot, in Earth’s. Years up the side.
+    }
+    @box {
+        @paragraph(style: tag) { THE PROOF }
+        @table(widths: [31%, auto, auto], align: [left, right, right], padding: 2.6pt) {
+            Planet | Distance³ | Year²
+            @for w in worlds {
+                ${w.name} | ${tidy(w.far^3)} | ${tidy(w.year^2)}
+            }
+        }
+    }
+}
+@row(gap: 7mm) {
+    @box(width: 38%) {
+        @paragraph(style: tag) { ONE EARTH YEAR LATER }
+        @draw(alt: "Eight rings. A coloured arc on each shows how far that planet travels in one Earth year. The inner rings are complete and the outer arcs are slivers.") {
+            @canvas(width: 190, height: 160)
+            @circle((95,80), 6, fill: "#FFD27A", color: none)
+            @for i in 0..8 {
+                @let w = worlds[i]
+                @circle((95,80), ${14+i*8.8}, color: "#DDE3EA", stroke: 3.4)
+                @if w.year > 1 { @arc((95,80), ${14+i*8.8}, ${r(270-360/w.year)}, 270, color: "#2348E0", stroke: 3.4) } @else { @circle((95,80), ${14+i*8.8}, color: "#FF7A4D", stroke: 3.4) }
+            }
+        }
+    }
+    @box {
+        @paragraph(style: tag) { THE RULE }
+        Square the year. Cube the distance. For every planet the two agree to better than one percent.
+        @equation(id: harmony) { T^2 = a^3 }
+        Newton later showed that [gravity](#formulas) makes it so.
+
+        @paragraph(style: tag) { MADE WITH }
+        [#grids] for the years. [#plots] for the curve. [#tables] for the proof. [#loops] for the dial. [#drawings] for the sky.
+    }
+}
+
+// Reference. One real message, taken apart, and one real bug.
+@pagebreak(A4, orientation: landscape, columns: 1)
+@draw(bleed: page, alt: "One error message split into five coloured blocks: the file, the line, the column, the fault and its code.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: white, color: none)
+    @rect((0,0), (842,242), fill: "#141B22", color: none)
+    @rect((45.4,128), (221,168), fill: "#8FA3F0", color: none)
+    @rect((227,128), (271,168), fill: "#FFD27A", color: none)
+    @rect((277,128), (321,168), fill: "#FFD27A", color: none)
+    @rect((327,128), (631,168), fill: "#FF7A4D", color: none)
+    @rect((637,128), (796.5,168), fill: white, color: none)
+    @label((133,148), "falling.notum", size: 22pt, color: "#141B22")
+    @label((249,148), "3", size: 22pt, color: "#141B22")
+    @label((299,148), "2", size: 22pt, color: "#141B22")
+    @label((479,148), "unknown command @tabel", size: 22pt, color: "#141B22")
+    @label((717,148), "error F0201", size: 22pt, color: "#141B22")
+    @label((133,184), "the file", size: 10pt, color: "#B9C8FF")
+    @label((249,184), "line", size: 10pt, color: "#FFD27A")
+    @label((299,184), "column", size: 10pt, color: "#FFD27A")
+    @label((479,184), "what went wrong", size: 10pt, color: "#FFB59A")
+    @label((717,184), "a code to search for", size: 10pt, color: white)
+    @path("M 742 66 C 716 34 676 30 662 40 C 666 62 694 80 738 78 Z", fill: "#C9B48A", color: "#7A6440", stroke: 1.2)
+    @path("M 742 66 C 768 34 808 30 822 40 C 818 62 790 80 746 78 Z", fill: "#C9B48A", color: "#7A6440", stroke: 1.2)
+    @path("M 740 76 C 712 78 694 92 698 104 C 718 108 736 96 741 82 Z", fill: "#E3D3AE", color: "#7A6440", stroke: 1.2)
+    @path("M 744 76 C 772 78 790 92 786 104 C 766 108 748 96 743 82 Z", fill: "#E3D3AE", color: "#7A6440", stroke: 1.2)
+    @circle((700,52), 5, fill: "#7A6440", color: none)
+    @circle((784,52), 5, fill: "#7A6440", color: none)
+    @ellipse((742,76), 5.5, 20, fill: "#7A6440", color: none)
+    @quadratic((740,56), (732,38), (716,30), color: "#C9B48A", stroke: 1.2)
+    @quadratic((744,56), (752,38), (768,30), color: "#C9B48A", stroke: 1.2)
+    @foot(37, "#27323C", "#27323C", "1947", 54.4, "A moth jams a computer at Harvard. Grace Hopper’s team tapes it into the log.", 229.7)
+}
+@appendix(id: trouble, color: white) { Troubleshooting }
+@paragraph(style: paleintro, space_after: 76pt) { Each message says where to look and what to change. }
+@with(color: white) {
+Under the message Notum prints the line itself. Go to the line, then count along to the column. The last good build stays in place until the fault is fixed.
+}
+@drop(20)
+@table(widths: [35%, 27%, auto], padding: 3.2pt) {
+    Message | What happened | What to do
+    missing closing brace | A body opened and never closed | Count the braces from that line. Fence any code with odd braces.
+    unknown command @tabel | The name is misspelt | Check the spelling. Put a backslash before an at sign you want printed.
+    unknown option papr for @page | The command has no such option | Compare it with the signature in the specification.
+    size expected 6pt to 64pt | The value is outside its limits | Use a value in the range given.
+    unknown Label ‘orbits’ | A link points to nothing | Give the heading or figure an id, or fix the link.
+    unknown Dataset ‘orbits’ | The data is missing or comes later | Move the dataset above the chart that uses it.
+    ambiguous heading Mars | Two headings share a title | Give each one its own label in braces.
+    ... requires a preceding @section | A heading level was skipped | Start with one hash before you use two.
+    @page belongs before the body | Text or a figure comes first | Move theme, page, sources and title to the top.
+    cannot combine length and number | A unit is missing | Give both values a unit, or neither.
+    box widths must total 100% | A row is too full or too empty | Leave one box without a width and it takes the rest.
+}
+
+// The Pale Blue Dot. Sunlight scattered in the camera makes the bands.
+@pagebreak
+@draw(bleed: page, alt: "A white page ends in a strip of black space. Faint bands of sunlight cross it, and one of them holds a single pale blue dot.") {
+    @canvas(width: 841.9, height: 595.3)
+    @rect((0,0), (842,596), fill: white, color: none)
+    @rect((0,506), (842,596), fill: "#0A0806", color: none)
+    @for b in [[90,70,24], [250,46,20], [470,120,30], [690,58,56], [800,60,22]] {
+        @for i in 0..8 { @polygon((${b[0]-b[1]/2+i*b[1]/20},506), (${b[0]+b[1]/2-i*b[1]/20},506), (${b[0]+b[1]/2-i*b[1]/20-26},596), (${b[0]-b[1]/2+i*b[1]/20-26},596), fill: "${hex(mix([10,8,6], [30+b[2]*2,22+b[2]*1.4,14+b[2]], (i+1)/8))}", color: none) }
+    }
+    @circle((676,540), 1.7, fill: "#CFE2FF", color: none)
+    @foot(38, "#FFFFFF", "#FFFFFF", "1990", 54.4, "Voyager 1 looks back from six billion kilometres. Everyone in this index lived on that dot.", 250.4)
+}
+@paragraph(size: 28pt, leading: 34pt, face: bold, color: "#141B22", space_after: 2pt) { Look it up }
+@paragraph(style: intro, space_after: 6pt) { Commands, topics and people. The exact rules for each command are in the specification, language.notum. }
+@entry("@area", target: plots)
+@entry("@arrow", target: drawings)
+@entry("@bibliography", target: links)
+@entry("@box", target: columns)
+@entry("@cell", target: grids)
+@entry("@chart", target: charts)
+@entry("@circle", target: drawings)
+@entry("@columnbreak", target: columns)
+@entry("@columns", target: columns)
+@entry("@content", target: components)
+@entry("@data", target: charts)
+@entry("@define", target: components)
+@entry("@dimension", target: drawings)
+@entry("@draw", target: drawings)
+@entry("@draw", target: loops)
+@entry("@else", target: loops)
+@entry("@equation", target: formulas)
+@entry("@figure", target: drawings)
+@entry("@fn", target: values)
+@entry("@footnote", target: links)
+@entry("@for", target: loops)
+@entry("@function", target: plots)
+@entry("@graph", target: networks)
+@entry("@grid", target: grids)
+@entry("@group", target: networks)
+@entry("@if", target: loops)
+@entry("@let", target: values)
+@entry("@list", target: structure)
+@entry("@math", target: notation)
+@entry("@node", target: networks)
+@entry("@outline", target: structure)
+@entry("@page", target: paper)
+@entry("@pagebreak", target: sheets)
+@entry("@paragraph", target: text)
+@entry("@parametric", target: plots)
+@entry("@path", target: drawings)
+@entry("@plot", target: plots)
+@entry("@polar", target: plots)
+@entry("@proof", target: notation)
+@entry("@ref", target: links)
+@entry("@reference", target: charts)
+@entry("@region", target: grids)
+@entry("@row", target: columns)
+@entry("@section", target: structure)
+@entry("@sources", target: links)
+@entry("@span", target: tables)
+@entry("@style", target: styles)
+@entry("@table", target: tables)
+@entry("@theme", target: styles)
+@entry("@theorem", target: notation)
+@entry("@title", target: first)
+@entry("@usepath", target: drawings)
+@entry("Alignment, formulas", target: specimen)
+@entry("Alignment, tables", target: tables)
+@entry("Bold and italic", target: text)
+@entry("Captions", target: tables)
+@entry("Cases", target: specimen)
+@entry("Citations", target: links)
+@entry("Colours", target: colour)
+@entry("Command line", target: build)
+@entry("Contents list", target: structure)
+@entry("Contrast", target: colour)
+@entry("CSV files", target: charts)
+@entry("Errors", target: build)
+@entry("Errors", target: trouble)
+@entry("Escapes", target: text)
+@entry("Headers and footers", target: paper)
+@entry("HTML export", target: build)
+@entry("Images", target: drawings)
+@entry("Landscape pages", target: paper)
+@entry("Languages", target: text)
+@entry("Links", target: links)
+@entry("Lists", target: structure)
+@entry("Margins", target: paper)
+@entry("Matrices", target: specimen)
+@entry("Overrides", target: styles)
+@entry("Paper sizes", target: sheets)
+@entry("PDF export", target: build)
+@entry("Records", target: values)
+@entry("Shortcuts", target: commands)
+@entry("Symbols", target: specimen)
+@entry("Units", target: commands)
+@entry("al-Khwarizmi", target: specimen)
+@entry("al-Sufi, Abd al-Rahman", target: text)
+@entry("Archimedes", target: plots)
+@entry("Bayer, Johann", target: networks)
+@entry("Bayes, Thomas", target: specimen)
+@entry("Bell Burnell, Jocelyn", target: own-chart)
+@entry("Bernoulli, Jacob", target: specimen)
+@entry("Byrne, Oliver", target: notation)
+@entry("Cavendish, Henry", target: formulas)
+@entry("Collatz, Lothar", target: specimen)
+@entry("Curie, Marie and Pierre", target: values)
+@entry("Darwin, Charles", target: components)
+@entry("Eddington, Arthur", target: columns)
+@entry("Einstein, Albert", target: columns)
+@entry("Eratosthenes", target: values)
+@entry("Euclid", target: notation)
+@entry("Euler, Leonhard", target: specimen)
+@entry("Fay, Temple", target: plots)
+@entry("Fibonacci", target: specimen)
+@entry("Franklin, Rosalind", target: writing)
+@entry("Galilei, Galileo", target: first)
+@entry("Galilei, Galileo", target: figures)
+@entry("Gauss, Carl Friedrich", target: maths)
+@entry("Grandi, Guido", target: plots)
+@entry("Halley, Edmond", target: styles)
+@entry("Hamilton, Margaret", target: loops)
+@entry("Hooke, Robert", target: drawings)
+@entry("Hopper, Grace", target: trouble)
+@entry("Hubble, Edwin", target: charts)
+@entry("Kepler, Johannes", target: pages)
+@entry("Kepler, Johannes", target: bulletin)
+@entry("Lichtenberg, Georg", target: sheets)
+@entry("Linnaeus, Carl", target: structure)
+@entry("Lissajous, Jules", target: plots)
+@entry("Lovelace, Ada", target: programs)
+@entry("Maxwell, James Clerk", target: colour)
+@entry("Mendel, Gregor", target: grids)
+@entry("Mendeleev, Dmitri", target: tables)
+@entry("Newton, Isaac", target: foundations)
+@entry("Newton, Isaac", target: links)
+@entry("Nightingale, Florence", target: data)
+@entry("Noether, Emmy", target: notation)
+@entry("Planck, Max", target: plots)
+@entry("Recorde, Robert", target: specimen)
+@entry("Rutherford, Ernest", target: charts)
+@entry("Schrödinger, Erwin", target: specimen)
+@entry("Smith, William", target: build)
+@entry("Snow, John", target: charts)
+@columns(5, gap: 6mm) {
+    @index
+}
+
+@bibliography(style: ieee)

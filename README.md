@@ -22,7 +22,7 @@
 
 ## Try Notum
 
-**[Open Notum in your browser](https://robertpitt.github.io/notum/)** to edit Kitchen Sync without an account. Your manuscript stays in the browser. Use **Download** to save your changes before you leave.
+**[Open Notum in your browser](https://robertpitt.github.io/notum/)** to read and edit the 38-page [documentation](docs/documentation.notum) without an account. Your manuscript stays in the browser. Use **Download** to save your changes before you leave.
 
 Download for **[macOS · Apple Silicon](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.0-aarch64-apple-darwin.tar.gz)** or **[Linux · x86-64](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.0-x86_64-unknown-linux-gnu.tar.gz)**.
 Unpack it and run this in the extracted folder. The fonts and example are included, so you can work offline without installing Rust or TeX.
@@ -119,8 +119,8 @@ cargo install wasm-bindgen-cli --version 0.2.131 --locked --root build/wasm-tool
 ./notum web
 ```
 
-Open [Notum on localhost](http://127.0.0.1:8080/) in a desktop browser with WebGPU or WebGL2. Kitchen Sync runs entirely in the browser. Use **Open** for a self-contained Notum or Markdown file and **Download** to keep a copy of your edits before reloading. The web editor has an Outline sidebar and cannot read neighbouring project files. Use `./notum web --build` to generate just the static files under `build/web/`.
+Open [Notum on localhost](http://127.0.0.1:8080/) in a desktop browser with WebGPU or WebGL2. The documentation opens first and everything runs in the browser. Use **Open** for a self-contained Notum or Markdown file and **Download** to keep a copy of your edits before reloading. The web editor has an Outline sidebar and cannot read neighbouring project files. Use `./notum web --build` to generate just the static files under `build/web/`.
 
 </details>
 
-[Read the v0.1 language specification](docs/language.notum) · [Explore the examples](examples/) · [View releases and checksums](https://github.com/robertpitt/notum/releases)
+[Read the documentation source](docs/documentation.notum) · [Read the v0.1 language specification](docs/language.notum) · [Explore the examples](examples/) · [View releases and checksums](https://github.com/robertpitt/notum/releases)

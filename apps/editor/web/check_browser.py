@@ -60,16 +60,16 @@ def check(page, url, revision=None):
     page.wait_for_function("builds.length > 0")
     if revision:
         assert page.evaluate("document.baseURI") == f"{url}{revision}/"
-    assert page.evaluate("builds[0].changed") == 24
+    assert page.evaluate("builds[0].changed") == 38
     assert page.evaluate("builds[0].rows.length > 0")
     # Allow the first visible page to finish rasterising. The compiler worker
     # completes before GPUI uploads its texture.
     page.wait_for_timeout(1000)
-    title = dict(x=744, y=108, width=500, height=45)
+    title = dict(x=766, y=60, width=500, height=45)
     original = page.screenshot(clip=title)
-    page.mouse.click(874, 126)
+    page.mouse.click(1016, 83)
     page.wait_for_timeout(300)
-    # Click-to-source puts the caret at the start of @title { Kitchen Sync }.
+    # Click-to-source puts the caret at the start of @title { Notum Documentation }.
     for _ in "@title { ":
         page.keyboard.press("ArrowRight")
     page.keyboard.insert_text("Fresh ")
@@ -78,9 +78,9 @@ def check(page, url, revision=None):
     assert page.screenshot(clip=title) != original
     with page.expect_download() as pending:
         page.mouse.click(1285, 22)
-    source = (ROOT / "examples/kitchen-sync.notum").read_bytes()
+    source = (ROOT / "docs/documentation.notum").read_bytes()
     assert pending.value.path().read_bytes() == source.replace(
-        b"@title { Kitchen Sync }", b"@title { Fresh Kitchen Sync }", 1
+        b"@title { Notum Documentation }", b"@title { Fresh Notum Documentation }", 1
     )
     edited = page.screenshot(clip=title)
     # A malformed revision must leave the previous pages in place.
@@ -106,7 +106,7 @@ def check(page, url, revision=None):
     assert all(request.startswith(url) for request in requests), requests
     assert len([url for url in requests if url.endswith(".wasm")]) == 1
     assert not errors, errors
-    print("Kitchen Sync rendered, edited, downloaded and recovered. Waves opened locally.")
+    print("Documentation rendered, edited, downloaded and recovered. Waves opened locally.")
 
 
 parser = argparse.ArgumentParser(description=__doc__)

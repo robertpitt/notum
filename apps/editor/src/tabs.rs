@@ -50,7 +50,8 @@ pub(super) fn quit(cx: &mut App) {
 }
 
 pub(super) const MARKDOWN: usize = 6;
-const NAMES: [&str; 7] = [
+pub(super) const DOCUMENTATION: usize = 7;
+const NAMES: [&str; 8] = [
     "untitled",
     "article",
     "paper",
@@ -58,6 +59,7 @@ const NAMES: [&str; 7] = [
     "fold",
     "graphics",
     "untitled",
+    "documentation",
 ];
 
 impl Tabs {
@@ -176,8 +178,9 @@ impl Tabs {
                     include_str!("../../../examples/fold.notum"),
                     include_str!("../../../examples/graphics.notum"),
                     "",
+                    super::DOCUMENTATION,
                 ];
-                if (3..=5).contains(n)
+                if matches!(*n, 3..=5 | DOCUMENTATION)
                     && let Some(i) = self.documents.iter().position(|doc| {
                         let app = doc.read(cx);
                         app.path.is_none() && app.untitled == format!("{}.notum", NAMES[*n])

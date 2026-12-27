@@ -50,6 +50,8 @@ use std::{
 };
 
 const EXAMPLE: &str = include_str!("../../../examples/kitchen-sync.notum");
+// The browser opens this first. The desktop app starts with Kitchen Sync.
+const DOCUMENTATION: &str = include_str!("../../../docs/documentation.notum");
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
     Write,
@@ -839,7 +841,7 @@ fn main() {
                 initialize(cx, true);
                 Theme::global_mut(cx).font_family = "Noto Sans".into();
                 Theme::global_mut(cx).mono_font_family = "Fira Mono".into();
-                launch(None, EXAMPLE.to_owned(), 3, cx);
+                launch(None, DOCUMENTATION.to_owned(), tabs::DOCUMENTATION, cx);
             });
     }
 }

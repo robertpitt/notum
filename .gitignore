@@ -11,6 +11,7 @@ __pycache__/
 /*.notum
 /docs/*
 !/docs/language.notum
+!/docs/documentation.notum
 
 # Cargo discovers these local tests only alongside the private inputs.
 /apps/cli/tests/navier_stokes.rs

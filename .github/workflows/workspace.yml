@@ -170,7 +170,7 @@ jobs:
           (cd apps/editor/web/fonts && sha256sum -c SHA256SUMS)
           python3 apps/cli/tools/release.py --web
           echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - name: Verify Kitchen Sync under the Pages project path
+      - name: Verify the documentation under the Pages project path
         run: |
           python3 -m pip install playwright==1.66.1
           export CHROMIUM="$(command -v google-chrome)"
