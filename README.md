@@ -39,7 +39,7 @@ For sharper text, choose **1080p** or higher under **Settings → Quality** in Y
 
 **[Open Notum in your browser](https://robertpitt.github.io/notum/)** to read and edit the 39-page [documentation](docs/documentation.notum) without an account. The compiler runs locally using WebAssembly, so your manuscript stays in the browser. Use **Download** to save your changes before you leave.
 
-Download for **[macOS · Apple Silicon](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.0-aarch64-apple-darwin.tar.gz)** or **[Linux · x86-64](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.0-x86_64-unknown-linux-gnu.tar.gz)**.
+Download for **[macOS · Apple Silicon](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.1-aarch64-apple-darwin.tar.gz)** or **[Linux · x86-64](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.1-x86_64-unknown-linux-gnu.tar.gz)**.
 Unpack it and run this in the extracted folder. The fonts and example are included, so you can work offline without installing Rust or TeX.
 
 ```sh
@@ -48,7 +48,7 @@ Unpack it and run this in the extracted folder. The fonts and example are includ
 
 You’ll see [Kitchen Sync](examples/kitchen-sync.notum), an editable 24-page guide. **Click the title in the preview** to jump to its source. Change `@title { Kitchen Sync }` to `@title { My Cookbook }` and watch the page update.
 
-You can also [build the Android prototype](apps/android/README.md#run) for an ARM64 phone or emulator. Native Windows and iOS apps are planned.
+You can also build the [Android](apps/android/README.md#run) and [iOS](apps/ios/README.md) prototypes for ARM64. A native Windows app is planned.
 
 > [!NOTE]
 > **Notum 0.1 is a work in progress.** The language and page layout may change between builds. [Report a problem](https://github.com/robertpitt/notum/issues) with a small example of what you tried.
@@ -82,7 +82,7 @@ The table includes standard packages. The app and live preview rows cover offici
 <details>
 <summary>Feature notes and third-party options</summary>
 
-- **Apps.** Notum runs on macOS and Linux. The [web editor](https://robertpitt.github.io/notum/) is experimental and the [Android app](apps/android/README.md) is a prototype. Typst provides a [web editor with live preview](https://typst.app/docs/web-app/).
+- **Apps.** Notum runs on macOS and Linux. The [web editor](https://robertpitt.github.io/notum/) is experimental and the [Android](apps/android/README.md) and [iOS](apps/ios/README.md) apps are prototypes. Typst provides a [web editor with live preview](https://typst.app/docs/web-app/).
 - **Third-party editors.** For Typst, options include [Tinymist for VS Code](https://marketplace.visualstudio.com/items?itemName=myriad-dreamin.tinymist) and [Typtic](https://play.google.com/store/apps/details?id=verbosus.typtic). For LaTeX, examples include [TeXstudio](https://www.texstudio.org/), [Overleaf](https://www.overleaf.com/) and [VerbTeX](https://play.google.com/store/apps/details?id=verbosus.verbtex).
 - **Typography.** Notum ships with [11 font faces](crates/notum-fonts/assets/), including Arabic and Simplified Chinese fallbacks. All three accept UTF-8 input. Glyph coverage depends on the fonts. The fontspec package requires XeLaTeX or LuaLaTeX.
 - **Markdown.** Notum opens Markdown files directly. The Typst and LaTeX packages let you include Markdown in a document. The [Typst web app](https://typst.app/pricing/) can also convert Markdown to Typst.
@@ -172,7 +172,9 @@ Both files land in `build/supper/`. Already have a Markdown file? Open it with `
 
 With Rust installed through rustup and the native build tools for your platform, run `./notum editor` from the repository root. The first run downloads dependencies and compiles the editor. The [workflow](.github/workflows/workspace.yml) lists the Linux development libraries.
 
-The experimental [ARM64 Android editor](apps/android/README.md) opens and saves self-contained Notum and Markdown documents through Android's system picker. Run `./apps/launch-android.sh` with a connected device after setting up the Android toolchain. The mobile, browser and desktop editors compose their interfaces from [the shared GPUI components](crates/notem-ui/README.md).
+The experimental [ARM64 Android editor](apps/android/README.md) opens and saves self-contained Notum and Markdown documents through Android's system picker. Run `./apps/launch-android.sh` with a connected device after setting up the Android toolchain. The Android, browser and desktop editors compose their interfaces from [the shared GPUI components](crates/notem-ui/README.md).
+
+The [iPhone and iPad prototype](apps/ios/README.md) uses SwiftUI for editing self-contained `.notum` documents and PDFKit for preview. It links the same Rust compiler and PDF writer as the CLI.
 
 For the experimental browser editor, install the Wasm target and the binding generator once, then start the local server.
 

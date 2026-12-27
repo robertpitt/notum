@@ -2,26 +2,7 @@
 use gpui::{FontStyle, FontWeight, HighlightStyle, rgb};
 use notum_syntax::highlight::Ink;
 
-/// Style information usable by both GPUI and a platform text input.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct SyntaxStyle {
-    /// Packed opaque sRGB (0xRRGGBB).
-    pub rgb: u32,
-    /// Use a heavier weight for structural tokens.
-    pub bold: bool,
-    /// Use an italic face for commentary.
-    pub italic: bool,
-}
-
-/// Match Notum's printed syntax colours and give structural tokens extra weight.
-#[must_use]
-pub fn syntax_style(ink: Ink) -> SyntaxStyle {
-    SyntaxStyle {
-        rgb: ink.rgb(),
-        bold: matches!(ink, Ink::Command | Ink::Keyword | Ink::Heading),
-        italic: ink == Ink::Comment,
-    }
-}
+pub use notum_syntax::highlight::{SyntaxStyle, syntax_style};
 
 /// Convert a syntax token to its GPUI highlight style.
 #[must_use]

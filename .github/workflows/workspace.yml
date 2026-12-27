@@ -79,6 +79,16 @@ jobs:
         run: |
           cargo test --workspace --offline --locked --release --all-targets
           cargo test --workspace --offline --locked --release --doc
+      - name: Check Swift bindings and build unsigned iOS apps
+        if: runner.os == 'macOS'
+        env:
+          MARKETING_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          cargo fetch --locked --target aarch64-apple-ios --target aarch64-apple-ios-sim
+          apps/ios/smoke.sh
+          apps/ios/build.sh device
+          apps/ios/build.sh simulator
       - name: Exercise native package and verify HTML in Chrome
         if: needs.plan.outputs.publish == 'true'
         run: |

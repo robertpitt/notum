@@ -22,6 +22,27 @@ pub enum Ink {
     Heading,
 }
 
+/// Style information usable by both GPUI and a platform text input.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SyntaxStyle {
+    /// Packed opaque sRGB (0xRRGGBB).
+    pub rgb: u32,
+    /// Use a heavier weight for structural tokens.
+    pub bold: bool,
+    /// Use an italic face for commentary.
+    pub italic: bool,
+}
+
+/// Match Notum's printed syntax colours and give structural tokens extra weight.
+#[must_use]
+pub fn syntax_style(ink: Ink) -> SyntaxStyle {
+    SyntaxStyle {
+        rgb: ink.rgb(),
+        bold: matches!(ink, Ink::Command | Ink::Keyword | Ink::Heading),
+        italic: ink == Ink::Comment,
+    }
+}
+
 pub type Run = (Range<usize>, Ink);
 
 impl Ink {

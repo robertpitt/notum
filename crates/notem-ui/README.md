@@ -17,6 +17,11 @@ The desktop and browser host in `apps/editor` places the mode switch in a title 
 
 `Preferences::parse` accepts the host's supported formats in preference order. Persistence stays with the host. Keep the indices in `TEMPLATES` stable because saved shortcut identifiers include them.
 
+The [iOS build](../../apps/ios/shared-ui.rs) reads the platform-independent
+[icon paths](src/icon_paths.rs) and [light palette](src/color.rs) directly.
+Keep these modules free of GPUI imports. SwiftUI and the GPUI painter both
+draw the same 24-point paths with a 1.8-point stroke.
+
 ## Checks
 
 ```sh

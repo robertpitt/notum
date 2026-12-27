@@ -1,13 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/cli", "apps/editor"]
+members = ["crates/*", "apps/cli", "apps/editor", "apps/ios"]
 # Built and locked with the Android application, independently of desktop GPUI.
 exclude = ["crates/gpui-android"]
 
 [workspace.package]
 edition = "2024"
 # Increasing this on main publishes vX.Y.Z. Prepare with python3 .github/scripts/version.py bump X.Y.Z
-version = "0.1.0"
+version = "0.1.1"
 publish = false
 
 [workspace.dependencies]
