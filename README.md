@@ -20,7 +20,7 @@
   <a href="docs/language.notum">Language specification</a>
 </p>
 
-![Kitchen Sync open in Notum on macOS, Windows (mockup), the web, iPad, iPhone and Android. Desktop and web show the source beside the page. Mobile devices show Read view.](.github/images/editor.png)
+![Kitchen Sync open in Notum on macOS, Windows (mockup), the web, iPad, iPhone and Android. Desktop and web show the source beside the page. Mobile devices show Read view.](.github/images/editor-family.png)
 
 <p align="center">
   One manuscript on six platforms ·
