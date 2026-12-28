@@ -269,14 +269,19 @@ fn acm_prints_the_corresponding_mark_before_guarding_the_metadata_pass() {
     let tex = project(STUDY, &style).source;
     let (before, after) = tex.split_once(r"\maketitle").unwrap();
     assert!(before.contains(r"\authornote{Corresponding author.}"));
-    assert!(after.contains(r"\@ifclasslater{acmart}{2022/02/19}"));
-    assert!(after.contains(r"\@ifpackagelater{hyperxmp}{2020/11/22}"));
-    assert!(after.contains(r"\let\@authornotemark\relax"));
+    assert!(!before.contains("authornotemark"));
+    assert!(after.contains(r"\@ifundefined{hyxmp@parse@acmart}"));
+    assert!(after.contains(r"\patchcmd{\hyxmp@parse@acmart}{\hbox{\addresses}}"));
+    assert!(after.contains(r"\hbox{\let\@authornotemark\relax\addresses}"));
+    assert_eq!(tex.matches("authornotemark").count(), 1);
     assert!(!tex.contains(r"\hfuzz"));
 
     let ordinary = STUDY.replace(", corresponding: true", "");
     assert!(!project(&ordinary, &style).source.contains("authornotemark"));
     style.anonymous = true;
+    assert!(!project(STUDY, &style).source.contains("authornotemark"));
+    style.anonymous = false;
+    style.options.body_only = true;
     assert!(!project(STUDY, &style).source.contains("authornotemark"));
 }
 

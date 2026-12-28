@@ -93,18 +93,15 @@ const ELSEVIER_PREAMBLE: &str = r"% elsarticle 3.3 appends a space after the ful
 \pdfstringdefDisableCommands{\def\corref#1{}}
 ";
 
-// hyperxmp replays \addresses inside an invisible box at the end of the file.
-// The class would typeset the corresponding author's footnote mark a second
-// time, in a zero-width column. Leave the original mark and metadata intact.
-const ACM_AFTER_TITLE: &str = r"% Avoid replaying author note marks in acmart 1.83 + hyperxmp 5.9 metadata.
+// hyperxmp replays \addresses for contact metadata. In both acmart 1.83 and
+// 2.03 this can typeset another footnote mark in a zero-width column. Match
+// the replay itself and keep the change local to its scratch box.
+const ACM_AFTER_TITLE: &str = r"% Skip duplicate author note marks only inside hyperxmp's address scan.
 \makeatletter
-\@ifclasslater{acmart}{2022/02/19}{%
-  \@ifclasslater{acmart}{2022/02/20}{}{%
-    \@ifpackagelater{hyperxmp}{2020/11/22}{%
-      \@ifpackagelater{hyperxmp}{2020/11/23}{}{\let\@authornotemark\relax}%
-    }{}%
-  }%
-}{}
+\@ifundefined{hyxmp@parse@acmart}{}{%
+  \patchcmd{\hyxmp@parse@acmart}{\hbox{\addresses}}%
+    {\hbox{\let\@authornotemark\relax\addresses}}{}{}%
+}
 \makeatother
 ";
 
