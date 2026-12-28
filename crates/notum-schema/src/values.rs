@@ -57,6 +57,7 @@ pub(crate) fn metadata(name: &str) -> bool {
             | "email"
             | "orcid"
             | "keywords"
+            | "short_title"
             | "conference"
             | "date"
             | "location"

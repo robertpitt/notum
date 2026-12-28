@@ -6,13 +6,15 @@ use std::sync::{Arc, OnceLock};
 
 pub(super) struct Document {
     pages: Vec<Arc<String>>,
+    base: std::path::PathBuf,
     bytes: OnceLock<Result<Vec<u8>, String>>,
 }
 
 impl Document {
-    pub(super) fn new(pages: &[Page]) -> Arc<Self> {
+    pub(super) fn new(pages: &[Page], base: &std::path::Path) -> Arc<Self> {
         Arc::new(Self {
             pages: pages.iter().map(|p| p.svg.clone()).collect(),
+            base: base.to_owned(),
             bytes: OnceLock::new(),
         })
     }
@@ -22,7 +24,13 @@ impl Document {
             .bytes
             .get_or_init(|| {
                 let pages = self.pages.iter().map(|p| p.as_str()).collect::<Vec<_>>();
-                notum_pdf::export_svg(&pages, &notum_svg::font_dir()).map_err(|e| e.to_string())
+                notum_pdf::export_svg_in(
+                    &pages,
+                    &notum_svg::font_dir(),
+                    notum_pdf::Profile::Standard,
+                    &self.base,
+                )
+                .map_err(|e| e.to_string())
             })
             .as_ref()
             .map_err(|e| anyhow::anyhow!("{e}"))?;

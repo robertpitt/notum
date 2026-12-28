@@ -130,6 +130,7 @@ pub(super) struct Painter<'a, 'f, 'src> {
     text: Option<TextLine>,
     pub content: String,
     pub images: Dictionary,
+    pub graphics_states: Dictionary,
     image_cache: &'a mut ImageCache<'src>,
     pub links: Vec<(LinkRegion, ObjectId)>,
     pub owner: Option<ObjectId>,
@@ -149,6 +150,7 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
             text: None,
             content: String::new(),
             images: Dictionary::new(),
+            graphics_states: Dictionary::new(),
             image_cache,
             links: Vec::new(),
             owner: None,
@@ -300,7 +302,7 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
         let tree = resvg::usvg::Tree::from_str(data, &Default::default())?;
         let w = f64::from(tree.size().width()) * p.sx;
         let h = f64::from(tree.size().height()) * p.sy;
-        if crate::vector::opaque(tree.root()) {
+        if crate::vector::supported(tree.root()) {
             writeln!(
                 self.content,
                 "q {:.8} 0 0 {:.8} {:.6} {:.6} cm 0 0 {:.6} {:.6} re W n",
@@ -311,7 +313,7 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
                 tree.size().width(),
                 tree.size().height()
             )?;
-            crate::vector::draw(tree.root(), &mut self.content)?;
+            crate::vector::draw(tree.root(), &mut self.content, &mut self.graphics_states)?;
             self.content.push_str("Q\n");
         } else {
             let (width, height) = ((w * 3.).ceil() as u32, (h * 3.).ceil() as u32);
@@ -711,7 +713,10 @@ mod tests {
 
     #[test]
     fn vector_raster_reuse_respects_pixel_size() -> Result<()> {
-        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"><rect width="2" height="3" opacity=".5"/></svg>"#;
+        // A pair of overlapping shapes requires true group compositing.
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3">
+            <g opacity=".5"><rect width="2" height="3"/><circle cx="1" cy="1" r="1"/></g>
+        </svg>"#;
         let mut doc = Document::with_version("1.7");
         let mut cache = ImageCache::default();
         let mut painter = Painter::new(&mut doc, &mut [], &mut cache, 100.);

@@ -349,12 +349,15 @@ pub struct FigureFonts {
 }
 impl FigureFonts {
     pub fn for_families(text: &str, math: &str) -> Result<Self> {
+        Self::for_project(text, math, &notum_assets::ProjectFonts::default())
+    }
+    pub fn for_project(text: &str, math: &str, fonts: &notum_assets::ProjectFonts) -> Result<Self> {
         let faces = std::env::var_os("NOTUM_FONT_DIR")
             .map(std::path::PathBuf::from)
             .unwrap_or_default();
         Ok(Self {
-            data: notum_fonts::family_faces(&faces, text)?,
-            math: notum_fonts::family_math(&faces, math)?,
+            data: fonts.text(&faces, text)?,
+            math: fonts.math(&faces, math)?,
         })
     }
 
@@ -378,6 +381,7 @@ impl FigureFonts {
         let mut ink = Drawing::default();
         ink.put(-bounds.x, -bounds.y, graphic);
         Ok(FixedPage {
+            project_fonts: resources.fonts.identity().map(str::to_owned),
             font: paper.font.clone(),
             math_font: paper.math_font.clone(),
             width: bounds.width,

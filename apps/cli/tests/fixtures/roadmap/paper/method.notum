@@ -1,0 +1,7 @@
+@section(id: method) { Method }
+We follow the sampling convention of [@Smith_2020, p. 3]. Start a timer and record each completed interval. The two schedules in @ref(timeline) share the same clock [@Smith_2020; @Jones].
+
+@equation(id: rate) { f(t)=\frac{1}{t} }
+
+@theorem(id: half) { For positive $t$, doubling the interval halves the rate. }
+@proof { By @ref(rate), $f(2t)=1/(2t)=f(t)/2$. The identity holds for every positive interval length. }

@@ -71,10 +71,17 @@ impl Ink {
 #[must_use]
 pub fn runs(source: &str) -> Vec<Run> {
     let tree = parse(FileId(0), source);
+    runs_for(source, &tree)
+}
+
+/// Classify the same source revision as an existing parse. Editors can
+/// reuse that tree for syntax-based operations such as folding.
+#[must_use]
+pub fn runs_for(source: &str, tree: &Tree) -> Vec<Run> {
     let mut out = Vec::new();
-    collect(&mut out, source, &tree, 0, true);
+    collect(&mut out, source, tree, 0, true);
     let mut marks = Vec::new();
-    prose(&mut marks, source, &tree);
+    prose(&mut marks, source, tree);
     // Structural tokens win. Keep only marks in the gaps between them.
     marks.retain(|(mark, _)| {
         let next = out.partition_point(|(run, _)| run.end <= mark.start);

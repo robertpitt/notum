@@ -205,7 +205,7 @@ def stage_web(site, source, revision, meta, target):
     # Only ship browser runtime files from a clean staging directory.
     assets = site / revision
     assets.mkdir()
-    for name in ("notum-editor.js", "notum-editor_bg.wasm", "compiler.js", "raster.js"):
+    for name in ("notum-editor.js", "notum-editor_bg.wasm", "compiler.js", "raster.js", "tex-worker.js"):
         shutil.copy(source / name, assets)
     shutil.copytree(source / "snippets", assets / "snippets")
     licenses = assets / "notices"
@@ -217,6 +217,7 @@ def stage_web(site, source, revision, meta, target):
     (site / "index.html").write_text(
         index.replace('<base href="./">', f'<base href="./{revision}/">')
     )
+    subprocess.run(["python3", ROOT / "apps/editor/web/offline.py", site, assets], check=True)
 
 
 def main():

@@ -293,9 +293,11 @@ pub(super) fn publisher_title(
     title: &str,
     authors: &[(String, Option<&Author>)],
     summary: &str,
-    keywords: Option<&str>,
+    publication: &Publication,
 ) -> Result<()> {
-    let terms: Vec<_> = keywords
+    let terms: Vec<_> = publication
+        .keywords
+        .as_deref()
         .into_iter()
         .flat_map(|s| s.split(','))
         .map(|s| escape(s.trim()))
@@ -306,6 +308,9 @@ pub(super) fn publisher_title(
         tex.push_str("\\begin{frontmatter}\n");
     }
     writeln!(tex, "\\title{{{title}}}")?;
+    if lncs && let Some(short) = &publication.short_title {
+        writeln!(tex, "\\titlerunning{{{}}}", escape(short))?;
+    }
     publisher_authors(tex, template, authors)?;
     if lncs {
         tex.push_str("\\maketitle\n");

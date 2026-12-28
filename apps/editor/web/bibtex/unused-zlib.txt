@@ -1,0 +1,8 @@
+deflate
+deflateEnd
+deflateInit2_
+inflate
+inflateEnd
+inflateInit2_
+inflateReset2
+zlibVersion

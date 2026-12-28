@@ -1,0 +1,17 @@
+@theme(article-v1)
+@page(A5, margin: 12mm, font: pagella, language: en)
+@include("lesson.notum")
+@title(size: 24pt, color: teal) { From circles to waves }
+
+@grid(columns: 2) {
+    @cell {
+        @paragraph(style: kicker) { One turn, one cycle }
+        A point on the rim starts at the right and runs counterclockwise. Measure its angle in radians. The point rises and falls as the wheel turns.
+        @model()
+    }
+    @cell { @wheel() }
+}
+@waveplot()
+@paragraph(style: prompt) { Each horizontal step measures an angle. The vertical scale measures centimetres above or below the centre. A larger wheel changes the height without changing the angle of a full turn. }
+@paragraph(style: kicker) { Check your understanding }
+@questions(11, 15)

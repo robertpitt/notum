@@ -102,6 +102,40 @@ jobs:
           apps/ios/smoke.sh
           apps/ios/build.sh device
           apps/ios/build.sh simulator
+      - name: Package iOS device and simulator apps
+        if: runner.os == 'macOS' && needs.plan.outputs.publish == 'true'
+        env:
+          version: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd build/ios
+          for sdk in iphoneos iphonesimulator; do
+            app="Build/Products/Release-$sdk/Notum.app"
+            test -x "$app/Notum"
+            [[ $(plutil -extract CFBundleShortVersionString raw "$app/Info.plist") == "$version" ]]
+            [[ $(plutil -extract DTPlatformName raw "$app/Info.plist") == "$sdk" ]]
+            lipo "$app/Notum" -verify_arch arm64
+          done
+          ipa="notum-$version-ios-arm64-unsigned.ipa"
+          sim="notum-$version-ios-simulator-arm64.zip"
+          mkdir dist Payload
+          ditto Build/Products/Release-iphoneos/Notum.app Payload/Notum.app
+          zip -qry "dist/$ipa" Payload
+          ditto -c -k --keepParent Build/Products/Release-iphonesimulator/Notum.app "dist/$sim"
+          cd dist
+          unzip -tqq "$ipa" Payload/Notum.app/Info.plist Payload/Notum.app/Notum
+          unzip -tqq "$sim" Notum.app/Info.plist Notum.app/Notum
+          shasum -a 256 "$ipa" > "$ipa.sha256"
+          shasum -a 256 "$sim" > "$sim.sha256"
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'macOS' && needs.plan.outputs.publish == 'true'
+        with:
+          name: notum-ios-arm64
+          path: build/ios/dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
       - name: Exercise native package and verify HTML in Chrome
         if: needs.plan.outputs.publish == 'true'
         run: |
@@ -320,10 +354,14 @@ jobs:
             ' "$base.evidence.json" >/dev/null
             assets+=("$archive" "$archive.sha256" "$base.evidence.json")
           done
-          apk="notum-$version-android-arm64-v8a-unsigned.apk"
-          digest=$(sha256sum "$apk")
-          [[ $(cat "$apk.sha256") == "$digest" ]]
-          assets+=("$apk" "$apk.sha256")
+          for package in "notum-$version-android-arm64-v8a-unsigned.apk" \
+                         "notum-$version-ios-arm64-unsigned.ipa" \
+                         "notum-$version-ios-simulator-arm64.zip" \
+                         "notum-$version-web.zip"; do
+            digest=$(sha256sum "$package")
+            [[ $(cat "$package.sha256") == "$digest" ]]
+            assets+=("$package" "$package.sha256")
+          done
 
           # A slower build or rerun must never take Latest from a newer version.
           repo="repos/$GH_REPO"
@@ -420,6 +458,28 @@ jobs:
           python3 -m pip install playwright==1.66.1
           export CHROMIUM="$(command -v google-chrome)"
           python3 apps/editor/web/check_browser.py --pages
+      - name: Package and verify the tested browser editor
+        env:
+          version: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          archive="notum-$version-web.zip"
+          mkdir build/web-dist
+          (cd build/pages && zip -qr "../web-dist/$archive" notum)
+          zip -qj "build/web-dist/$archive" apps/editor/web/README.md
+          unzip -q "build/web-dist/$archive" -d build/web-check
+          diff -r build/pages/notum build/web-check/notum
+          cmp apps/editor/web/README.md build/web-check/README.md
+          cd build/web-dist
+          sha256sum "$archive" > "$archive.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notum-web
+          path: build/web-dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
       - uses: actions/upload-pages-artifact@v5
         with:
           name: ${{ steps.bundle.outputs.name }}

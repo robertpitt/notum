@@ -6,12 +6,16 @@ use notum_ide::authoring::{BLOCKS, TEXT};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Panel {
     All,
+    #[cfg(target_family = "wasm")]
+    Projects,
     Outline,
     Line,
     Problems,
     Insert,
     Export,
     Latex,
+    #[cfg(not(target_family = "wasm"))]
+    Publication(publication::Field),
     Tools,
 }
 
@@ -20,7 +24,18 @@ pub(super) enum Panel {
 pub(super) enum Cmd {
     New(usize),
     Open,
+    OpenProject,
+    DownloadProject,
+    PdfProfile,
+    #[cfg(not(target_family = "wasm"))]
+    ReplayProject,
+    #[cfg(not(target_family = "wasm"))]
+    CompareProjects,
+    #[cfg(target_family = "wasm")]
+    ProjectAction(browser::Action),
     Save(bool),
+    #[cfg(not(target_family = "wasm"))]
+    Recover,
     Close,
     CycleTab(bool),
     Settings,
@@ -74,15 +89,56 @@ const FILE: Groups = &[
     ],
     &[
         ("Open…", Open),
+        ("Open project (.notum-project)…", OpenProject),
         template(ui::DOCUMENTATION),
         template(ui::KITCHEN_SYNC),
         template(ui::FOLD),
         template(ui::GRAPHICS),
     ],
     #[cfg(not(target_family = "wasm"))]
-    &[("Save", Save(false)), ("Save As…", Save(true))],
+    &[
+        ("Save", Save(false)),
+        ("Save As…", Save(true)),
+        ("Recover draft…", Recover),
+    ],
     #[cfg(target_family = "wasm")]
-    &[("Download source", Save(false))],
+    &[
+        (
+            "Open project folder…",
+            ProjectAction(browser::Action::Folder),
+        ),
+        (
+            "Open offline project…",
+            ProjectAction(browser::Action::Restore),
+        ),
+        (
+            "Save project offline",
+            ProjectAction(browser::Action::Store),
+        ),
+        ("Edit project file…", ProjectAction(browser::Action::Edit)),
+        ("Download source", Save(false)),
+    ],
+    #[cfg(target_family = "wasm")]
+    &[
+        ("Download project…", DownloadProject),
+        (
+            "Compare project changes…",
+            ProjectAction(browser::Action::Compare),
+        ),
+        (
+            "Build from project settings…",
+            ProjectAction(browser::Action::Replay),
+        ),
+        (
+            "Compile LaTeX offline…",
+            ProjectAction(browser::Action::Typeset),
+        ),
+    ],
+    #[cfg(not(target_family = "wasm"))]
+    &[
+        ("Export project…", DownloadProject),
+        ("Compare project changes…", CompareProjects),
+    ],
     &[("Close Tab", Close)],
 ];
 const VIEW: Groups = &[
@@ -168,6 +224,9 @@ use files::ExportTarget::{File, Project};
 use notum_latex::Template;
 const EXPORT: &[(&str, Cmd)] = &[
     ("Export PDF…", Export(File("pdf"))),
+    ("Export PDF profile…", PdfProfile),
+    #[cfg(not(target_family = "wasm"))]
+    ("Build from project settings…", ReplayProject),
     ("Export HTML…", Export(File("html"))),
     (
         "Export LaTeX project (.zip)…",
@@ -199,6 +258,15 @@ fn insertions() -> impl Iterator<Item = (&'static str, Cmd)> {
 pub(super) fn list(panel: Panel) -> Vec<(String, Cmd)> {
     let mut entries = vec![];
     let all = panel == Panel::All;
+    #[cfg(target_family = "wasm")]
+    if panel == Panel::Projects {
+        entries.extend(FILE.concat().into_iter().filter(|(_, cmd)| {
+            matches!(
+                cmd,
+                Open | OpenProject | ProjectAction(_) | DownloadProject | Save(_)
+            )
+        }));
+    }
     if all {
         entries.extend(FILE.concat());
         entries.push(("References and citations…", Palette(Panel::Insert)));
@@ -452,6 +520,17 @@ impl Workspace {
         match *cmd {
             New(n) => self.open_template(n, cx),
             Open => self.open(cx),
+            #[cfg(not(target_family = "wasm"))]
+            Recover => self.recover(window, cx),
+            OpenProject => self.open_project(cx),
+            DownloadProject => self.share_project(cx),
+            PdfProfile => self.export_profile(window, cx),
+            #[cfg(not(target_family = "wasm"))]
+            ReplayProject => self.replay_project(window, cx),
+            #[cfg(not(target_family = "wasm"))]
+            CompareProjects => self.compare_projects(window, cx),
+            #[cfg(target_family = "wasm")]
+            ProjectAction(action) => self.browser_action(action, window, cx),
             Save(choose) => self.save(choose, window, cx).detach(),
             Close => cx.emit(TabRequest::Close(cx.entity_id())),
             CycleTab(previous) => cx.emit(TabRequest::Cycle(previous)),

@@ -6,10 +6,12 @@ pub use notum_fonts::{ShapeCache, ShapeStats};
 pub use notum_layout::{Output, ParagraphCache, ParagraphStats, Prepared, Report};
 mod encode;
 mod raster;
+mod transfer;
 use encode::encode;
 #[cfg(feature = "raster-images")]
 pub use raster::PreviewFrame;
 pub use raster::Raster;
+pub use transfer::{decode_project, pack_project, unpack_project};
 
 use resvg::{
     tiny_skia::{Color, Pixmap},

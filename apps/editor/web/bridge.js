@@ -6,28 +6,12 @@ export function compiler(module) {
     return worker;
 }
 
-export function compile(worker, source, markdown) {
+export function compile(worker, source, markdown, files) {
     return new Promise((resolve, reject) => {
         worker.onmessage = ({ data }) => data.error ? reject(data.error) : resolve(data.output);
         worker.onerror = event => reject(event.message || "Could not start the compiler");
-        worker.postMessage({ source, markdown });
+        worker.postMessage({ source, markdown, files });
     });
-}
-
-export async function pick(limit) {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".notum,.md,.markdown";
-    const file = await new Promise(resolve => {
-        input.onchange = () => resolve(input.files[0]);
-        input.oncancel = () => resolve(null);
-        input.click();
-    });
-    if (!file) return null;
-    if (!/\.(notum|md|markdown)$/i.test(file.name)) throw Error("Choose a Notum or Markdown file");
-    if (file.size > limit) throw Error("Source exceeds 16 MiB");
-    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
-    return JSON.stringify([file.name, text]);
 }
 
 export function download(name, bytes) {

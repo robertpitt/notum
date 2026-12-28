@@ -3,7 +3,10 @@ package dev.notum.android;
 import android.app.AlertDialog;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.os.Build;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.Layout;
@@ -18,6 +21,9 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
+import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
+import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -32,7 +38,8 @@ import java.util.concurrent.Executors;
 
 /**
  * Native input connection for the source pane. Android handles the composing
- * region, selection handles, undo history, clipboard and touch scrolling.
+ * region, selection handles, clipboard and touch scrolling. Undo belongs
+ * to each document and survives replacing this view or changing tabs.
  * GPUI owns the surrounding chrome and positions this view in logical pixels.
  */
 final class SourceEditor extends EditText {
@@ -48,7 +55,7 @@ final class SourceEditor extends EditText {
     // Mirrors the process-lived GPUI window across Activity recreation.
     private static String source = "";
     private static int cursor, buffer;
-    private static long revision;
+    private static long revision, tabId;
     private int loadedBuffer;
     private boolean loaded;
     private int[] colors;
@@ -64,13 +71,22 @@ final class SourceEditor extends EditText {
     private final Paint gutter = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int[] lineStarts = {0};
     private int gutterWidth;
+    private int gutterRow = -1;
+    private final SourceFolds folds = new SourceFolds();
+    private EditHistory history = new EditHistory();
+    private boolean replaying, loadingHistory, interacted;
+    private SourceTools tools;
+    private int paneBottom;
+    private final ViewTreeObserver.OnGlobalLayoutListener keyboard = this::placeTools;
 
     SourceEditor(MainActivity activity) {
-        super(activity);
+        super(activity, null, 0, R.style.NotumSource);
+        HistoryStore.init(activity);
         gestures = ViewConfiguration.get(activity);
         fling = new OverScroller(activity);
         setSaveEnabled(false);
         setContentDescription("Notum source");
+        setCustomSelectionActionModeCallback(SourceTools.selection(this));
         setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
@@ -80,14 +96,23 @@ final class SourceEditor extends EditText {
         setGravity(Gravity.TOP | Gravity.START);
         gutter.setTypeface(Typeface.MONOSPACE);
         gutter.setTextAlign(Paint.Align.RIGHT);
-        setLineSpacing(dp(3), 1f);
+        // A folded line has zero height. An additive gap would still leave
+        // a visible strip for each hidden row.
+        setLineSpacing(0, 1.14f);
         setVerticalScrollBarEnabled(true);
         setHorizontallyScrolling(false);
         addTextChangedListener(new TextWatcher() {
             private boolean splitPair;
+            private int anchor, caret;
+            private String removed;
 
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
                 splitPair = loaded && (splitsPair(s, start) || splitsPair(s, start + count));
+                if (!loaded || replaying) return;
+                anchor = Math.max(0, getSelectionStart());
+                caret = Math.max(0, getSelectionEnd());
+                removed = count > EditHistory.MAX_UNITS || splitPair ? null
+                        : android.text.TextUtils.substring(s, start, start + count);
             }
 
             public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -96,7 +121,14 @@ final class SourceEditor extends EditText {
                     revision++;
                     String inserted = android.text.TextUtils.substring(s, start, start + count);
                     reindex(start, before, inserted);
-                    if (splitPair || splitsPair(s, start) || splitsPair(s, start + count)) {
+                    folds.edited(getText(), lineStarts, start, count);
+                    boolean malformed = splitPair || splitsPair(s, start) || splitsPair(s, start + count);
+                    if (!replaying) {
+                        history.record(start, malformed ? null : removed, inserted, anchor, caret,
+                                SystemClock.uptimeMillis());
+                        removed = null;
+                    }
+                    if (malformed) {
                         nativeEdit(buffer, revision, -1, 0, snapshot());
                     } else {
                         nativeEdit(buffer, revision, start, before, inserted);
@@ -116,6 +148,10 @@ final class SourceEditor extends EditText {
 
             public void afterTextChanged(Editable text) {
                 if (!loaded) return;
+                interacted = true;
+                loadingHistory = false;
+                if (tools != null) tools.update(history);
+                scheduleHistory();
                 stopFling();
                 scheduleParse();
             }
@@ -134,10 +170,34 @@ final class SourceEditor extends EditText {
     }
 
     void saveForRecreation() {
+        removeCallbacks(saveHistory);
         if (loaded && loadedBuffer == buffer) {
             snapshot();
             cursor = Math.max(0, getSelectionEnd());
+            if (tabId != 0 && !loadingHistory) {
+                history.anchor = Math.max(0, getSelectionStart());
+                history.caret = cursor;
+                history.scrollY = Math.max(0, getScrollY());
+                HistoryStore.save(tabId, source, history);
+            }
         }
+    }
+
+    private final Runnable saveHistory = this::saveForRecreation;
+
+    private void scheduleHistory() {
+        if (tabId == 0 || loadingHistory) return;
+        removeCallbacks(saveHistory);
+        postDelayed(saveHistory, 650);
+    }
+
+    static void forget(long id) {
+        if (tabId == id) tabId = 0;
+        HistoryStore.forget(id);
+    }
+
+    static void retain(long[] ids) {
+        HistoryStore.retain(ids);
     }
 
     private int dp(float value) {
@@ -146,6 +206,7 @@ final class SourceEditor extends EditText {
 
     void place(boolean visible, float top, float bottom, float width, float fontSize) {
         if (!visible) {
+            if (tools != null) tools.setVisibility(GONE);
             if (getVisibility() == VISIBLE) {
                 stopMotion();
                 getContext().getSystemService(InputMethodManager.class)
@@ -157,10 +218,10 @@ final class SourceEditor extends EditText {
         }
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) getLayoutParams();
         int w = Math.max(1, dp(width)), t = dp(top), b = dp(bottom);
-        if (params.width != w || params.topMargin != t || params.bottomMargin != b) {
+        paneBottom = b;
+        if (params.width != w || params.topMargin != t) {
             params.width = w;
             params.topMargin = t;
-            params.bottomMargin = b;
             params.gravity = Gravity.TOP | Gravity.LEFT;
             setLayoutParams(params);
         }
@@ -170,19 +231,63 @@ final class SourceEditor extends EditText {
             updateGutter();
         }
         setVisibility(VISIBLE);
+        placeTools();
         ensureLoaded();
         if (colors == null && !parsing && !queued) scheduleParse();
     }
 
-    void load(String value, int id) {
+    private void placeTools() {
+        if (getVisibility() != VISIBLE || !(getParent() instanceof FrameLayout)) return;
+        FrameLayout parent = (FrameLayout) getParent();
+        FrameLayout.LayoutParams pane = (FrameLayout.LayoutParams) getLayoutParams();
+        int height = dp(48);
+        boolean show = hasFocus() && keyboardVisible()
+                && parent.getHeight() - pane.topMargin - paneBottom >= height + dp(40);
+        int bottom = paneBottom + (show ? height : 0);
+        if (pane.bottomMargin != bottom) {
+            pane.bottomMargin = bottom;
+            setLayoutParams(pane);
+        }
+        if (!show) {
+            if (tools != null) tools.setVisibility(GONE);
+            return;
+        }
+        if (tools == null) {
+            tools = new SourceTools(this);
+            parent.addView(tools, new FrameLayout.LayoutParams(pane.width, height,
+                    Gravity.BOTTOM | Gravity.LEFT));
+            tools.update(history);
+        }
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) tools.getLayoutParams();
+        if (params.width != pane.width || params.bottomMargin != paneBottom) {
+            params.width = pane.width;
+            params.bottomMargin = paneBottom;
+            tools.setLayoutParams(params);
+        }
+        tools.setVisibility(VISIBLE);
+    }
+
+    private boolean keyboardVisible() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsets insets = getRootWindowInsets();
+            return insets != null && insets.isVisible(WindowInsets.Type.ime());
+        }
+        Rect visible = new Rect();
+        getWindowVisibleDisplayFrame(visible);
+        return getRootView().getHeight() - visible.bottom > dp(100);
+    }
+
+    void load(String value, int id, long tab, int cursorByte) {
+        saveForRecreation();
         buffer = id;
+        tabId = tab;
         revision = 0;
         loaded = false;
         removeCallbacks(reportCursor);
         stopMotion();
         fields = null;
         source = value;
-        cursor = 0;
+        cursor = cursorByte > 0 ? nativePosition(value, cursorByte) : 0;
         needle = "";
         colors = null;
         if (getVisibility() == VISIBLE) ensureLoaded();
@@ -191,11 +296,35 @@ final class SourceEditor extends EditText {
     private void ensureLoaded() {
         if (loaded) return;
         loadedBuffer = buffer;
+        folds.reset();
+        history = new EditHistory();
+        if (tools != null) tools.update(history);
         setText(source);
         indexLines();
         setSelection(Math.min(cursor, length()));
         scrollTo(0, 0);
         loaded = true;
+        interacted = false;
+        loadingHistory = tabId != 0;
+        if (loadingHistory) {
+            int id = buffer;
+            HistoryStore.load(tabId, source, restored -> {
+                if (buffer != id || !loadingHistory || !loaded) return;
+                loadingHistory = false;
+                if (restored == null) return;
+                history = restored;
+                if (tools != null) tools.update(history);
+                if (interacted) return;
+                setSelection(restored.anchor, restored.caret);
+                postOnAnimation(() -> {
+                    if (loaded && id == buffer && !interacted && getLayout() != null) {
+                        followingPreview = true;
+                        scrollTo(0, Math.min(maxScrollY(), restored.scrollY));
+                        followingPreview = false;
+                    }
+                });
+            });
+        }
         scheduleParse();
     }
 
@@ -239,7 +368,7 @@ final class SourceEditor extends EditText {
     private void updateGutter() {
         gutter.setTextSize(Math.min(dp(13), getTextSize() * .8f));
         int digits = Math.max(2, Integer.toString(lineStarts.length).length());
-        int width = Math.round(digits * gutter.measureText("0")) + dp(14);
+        int width = Math.round(digits * gutter.measureText("0")) + dp(30);
         if (gutterWidth == width) return;
         gutterWidth = width;
         setPadding(width + dp(9), dp(12), dp(12), dp(28));
@@ -257,18 +386,26 @@ final class SourceEditor extends EditText {
         int last = layout.getLineForVertical(y + getHeight());
         int cursorLine = layout.getLineForOffset(Math.max(0, getSelectionEnd()));
         for (int i = layout.getLineForVertical(y); i <= last; i++) {
+            if (layout.getLineBottom(i) == layout.getLineTop(i)) continue;
             // A soft-wrapped continuation has no new source line number.
             int logical = Arrays.binarySearch(lineStarts, layout.getLineStart(i));
             if (logical < 0) continue;
-            gutter.setColor(i == cursorLine ? 0xff5139bd : 0xff666880);
-            canvas.drawText(Integer.toString(logical + 1), x - dp(7),
-                    getTotalPaddingTop() + layout.getLineBaseline(i), gutter);
+            boolean folded = folds.folded(logical);
+            gutter.setColor(i == cursorLine || folded ? 0xff5139bd : 0xff666880);
+            int baseline = getTotalPaddingTop() + layout.getLineBaseline(i);
+            canvas.drawText(Integer.toString(logical + 1), x - dp(19), baseline, gutter);
+            if (folds.candidate(logical)) {
+                canvas.drawText(folded ? "▶" : "▼", x - dp(3), baseline, gutter);
+            }
         }
     }
 
     private final Runnable reportCursor = () -> {
         if (loaded && loadedBuffer == buffer && getSelectionEnd() >= 0) {
             cursor = getSelectionEnd();
+            folds.reveal(getText(), cursor);
+            folds.reveal(getText(), getSelectionStart());
+            scheduleHistory();
             nativeCursor(buffer, revision, cursor);
         }
     };
@@ -289,10 +426,18 @@ final class SourceEditor extends EditText {
     public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            interacted = true;
             interruptedFling = !fling.isFinished();
             stopFling();
             forgetVelocity();
             downScroll = getScrollY();
+            gutterRow = -1;
+            if (event.getX() < gutterWidth && getLayout() != null) {
+                int y = (int)event.getY() + downScroll - getTotalPaddingTop();
+                int line = getLayout().getLineForVertical(y);
+                int row = Arrays.binarySearch(lineStarts, getLayout().getLineStart(line));
+                if (folds.candidate(row)) gutterRow = row;
+            }
             velocity = VelocityTracker.obtain();
         }
         if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() > 1) {
@@ -309,12 +454,14 @@ final class SourceEditor extends EditText {
         forgetVelocity();
         int distance = getScrollY() - downScroll;
         boolean dragged = Math.abs(distance) > gestures.getScaledTouchSlop();
-        if (interruptedFling && !dragged) {
+        boolean toggle = gutterRow >= 0 && event.getX() < gutterWidth;
+        if ((interruptedFling || toggle) && !dragged) {
             // Tap to brake without moving the caret or opening the keyboard.
             MotionEvent cancel = MotionEvent.obtain(event);
             cancel.setAction(MotionEvent.ACTION_CANCEL);
             super.onTouchEvent(cancel);
             cancel.recycle();
+            if (!interruptedFling) toggleFold(gutterRow);
             return true;
         }
         boolean handled = super.onTouchEvent(event);
@@ -361,10 +508,19 @@ final class SourceEditor extends EditText {
     }
 
     @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        getViewTreeObserver().addOnGlobalLayoutListener(keyboard);
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
         saveForRecreation();
+        getViewTreeObserver().removeOnGlobalLayoutListener(keyboard);
         removeCallbacks(reportCursor);
         removeCallbacks(parse);
+        removeCallbacks(paint);
+        loaded = false;
         stopMotion();
         super.onDetachedFromWindow();
     }
@@ -393,6 +549,7 @@ final class SourceEditor extends EditText {
     protected void onScrollChanged(int x, int y, int oldX, int oldY) {
         super.onScrollChanged(x, y, oldX, oldY);
         if (!loaded) return;
+        scheduleHistory();
         if (!followingPreview && !scrollQueued) {
             scrollQueued = true;
             postOnAnimation(reportScroll);
@@ -427,11 +584,13 @@ final class SourceEditor extends EditText {
             int[] runs = nativeHighlight(snapshot);
             post(() -> {
                 parsing = false;
+                if (!loaded) return;
                 if (source != snapshot) {
                     scheduleParse();
                     return;
                 }
-                colors = runs;
+                colors = folds.parse(runs);
+                invalidate();
                 paintedFrom = paintedTo = -1;
                 schedulePaint();
             });
@@ -532,6 +691,25 @@ final class SourceEditor extends EditText {
             case "scroll": scrollToLine(Double.parseDouble(arg)); return;
             case "wrap": case "snippet": nativeExpand(snapshot(), a, b, action, arg); return;
             case "nextField": nextField(); return;
+            case "tab":
+                if (!nextField()) replace(a, b, "    ");
+                return;
+            case "pair":
+                if (arg.length() == 2) {
+                    String selected = snapshot().substring(a, b);
+                    replace(a, b, arg.charAt(0) + selected + arg.charAt(1));
+                    select(a + 1, b + 1);
+                }
+                return;
+            case "fold":
+                int row = folds.enclosing(firstLineAfter(a) - 1);
+                if (row >= 0) toggleFold(row);
+                else Toast.makeText(getContext(), "No multiline block here", Toast.LENGTH_SHORT).show();
+                return;
+            case "unfoldAll":
+                folds.unfoldAll(getText());
+                invalidate();
+                return;
             case "insert": replace(a, b, arg); return;
             case "replaceRange":
                 replace(nativePosition(snapshot(), start), nativePosition(snapshot(), end), arg);
@@ -540,7 +718,62 @@ final class SourceEditor extends EditText {
         }
     }
 
+    private void toggleFold(int row) {
+        Editable text = getText();
+        if (!folds.folded(row)) {
+            // Finish composition before hiding the active cursor or its IME text.
+            finishComposition();
+            if (getSelectionEnd() >= lineStarts[row + 1] || getSelectionStart() >= lineStarts[row + 1]) {
+                setSelection(lineStarts[row]);
+            }
+        }
+        folds.toggle(text, lineStarts, row);
+        invalidate();
+        schedulePaint();
+    }
+
+    private void finishComposition() {
+        Editable text = getText();
+        if (BaseInputConnection.getComposingSpanStart(text) < 0) return;
+        BaseInputConnection.removeComposingSpans(text);
+        getContext().getSystemService(InputMethodManager.class).restartInput(this);
+    }
+
+    @Override
+    public boolean onTextContextMenuItem(int id) {
+        if (id != android.R.id.undo && id != android.R.id.redo) return super.onTextContextMenuItem(id);
+        if (!loaded) return false;
+        finishComposition();
+        EditHistory.Change change = history.take(id == android.R.id.redo, snapshot(),
+                Math.max(0, getSelectionStart()), Math.max(0, getSelectionEnd()));
+        if (change == null) return false;
+        fields = null;
+        replaying = true;
+        try {
+            getText().replace(change.at, change.at + change.expected.length(), change.replacement);
+            select(Math.min(change.anchor, length()), Math.min(change.caret, length()));
+        } finally {
+            replaying = false;
+        }
+        return true;
+    }
+
+    @Override
+    public boolean onKeyShortcut(int keyCode, KeyEvent event) {
+        if (historyKey(keyCode, event)) return true;
+        return super.onKeyShortcut(keyCode, event);
+    }
+
+    private boolean historyKey(int code, KeyEvent event) {
+        if (!(event.isCtrlPressed() || event.isMetaPressed()) || event.isAltPressed()) return false;
+        if (code != KeyEvent.KEYCODE_Z && code != KeyEvent.KEYCODE_Y) return false;
+        boolean forward = code == KeyEvent.KEYCODE_Y || event.isShiftPressed();
+        onTextContextMenuItem(forward ? android.R.id.redo : android.R.id.undo);
+        return true;
+    }
+
     private void replace(int a, int b, String value) {
+        finishComposition();
         getText().replace(a, b, value);
         select(a + value.length());
     }
@@ -550,6 +783,9 @@ final class SourceEditor extends EditText {
     }
 
     private void select(int start, int end) {
+        interacted = true;
+        folds.reveal(getText(), start);
+        folds.reveal(getText(), end);
         requestFocus();
         setSelection(start, end);
         post(() -> {
@@ -577,12 +813,16 @@ final class SourceEditor extends EditText {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        interacted = true;
+        if (historyKey(keyCode, event)) return true;
         if (keyCode == KeyEvent.KEYCODE_TAB && nextField()) return true;
         String action = null;
         if (event.isCtrlPressed() || event.isMetaPressed()) {
             if (keyCode == KeyEvent.KEYCODE_SLASH) action = "toggleComment";
             if (keyCode == KeyEvent.KEYCODE_L) action = "selectLine";
             if (keyCode == KeyEvent.KEYCODE_K && event.isShiftPressed()) action = "deleteLine";
+            if (keyCode == KeyEvent.KEYCODE_LEFT_BRACKET && event.isShiftPressed()) action = "fold";
+            if (keyCode == KeyEvent.KEYCODE_RIGHT_BRACKET && event.isShiftPressed()) action = "unfoldAll";
         }
         if (event.isAltPressed()) {
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) action = event.isShiftPressed() ? "duplicateUp" : "moveUp";

@@ -57,6 +57,12 @@ fn pinned_fonts() -> bool {
 }
 
 fn self_contained(paper: &Paper) -> bool {
+    if [&paper.font, &paper.math_font]
+        .iter()
+        .any(|name| !matches!(name.as_str(), "" | "pagella" | "latin-modern"))
+    {
+        return false;
+    }
     !matches!(paper.sources, Some(Sources::File(_)))
         && paper.blocks.iter().all(|b| {
             b.graph.as_ref().is_none_or(|graph| graph.is_inline())

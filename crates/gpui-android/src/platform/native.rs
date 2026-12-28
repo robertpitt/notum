@@ -6,7 +6,7 @@ use jni::{EnvUnowned, errors::ThrowRuntimeExAndDefault};
 use ndk::{
     asset::AssetManager,
     configuration::Configuration,
-    event::{InputEvent, MotionEvent},
+    event::{Axis, InputEvent, MotionEvent, ToolType},
     input_queue::InputQueue,
     looper::ForeignLooper,
 };
@@ -69,8 +69,28 @@ pub(super) fn bind_looper() {
 
 fn motion(event: &MotionEvent) -> Option<Sample> {
     let action = i32::from(event.action());
-    if !matches!(action, DOWN | UP | ADD | REMOVE | MOVE | CANCEL) {
+    if !matches!(
+        action,
+        DOWN | UP | ADD | REMOVE | MOVE | CANCEL | HOVER_ENTER | HOVER_MOVE | HOVER_EXIT | SCROLL
+    ) {
         return None;
+    }
+    let mut pointer = Pointer::default();
+    if let Some(p) = event.pointers().next() {
+        if action == DOWN
+            && p.tool_type() == ToolType::Mouse
+            && event.button_state().0 != 0
+            && !event.button_state().primary()
+        {
+            return None;
+        }
+        if matches!(p.tool_type(), ToolType::Stylus | ToolType::Eraser) {
+            pointer.pressure = Some(p.pressure());
+        }
+        if action == SCROLL {
+            pointer.wheel = [p.axis_value(Axis::Hscroll), p.axis_value(Axis::Vscroll)];
+        }
+        pointer.modifiers = event.meta_state().0 as i32;
     }
     let mut contacts = [Contact::default(); MAX];
     for (dst, p) in contacts.iter_mut().zip(event.pointers()) {
@@ -88,6 +108,7 @@ fn motion(event: &MotionEvent) -> Option<Sample> {
         flags: event.flags().0 as i32,
         count: event.pointer_count(),
         contacts,
+        pointer,
     })
 }
 

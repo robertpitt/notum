@@ -1197,8 +1197,8 @@ fn compose_pages<T>(
         }
     }
 
-    let data = notum_fonts::family_faces(faces, &paper.font)?;
-    let math_font = notum_fonts::family_math(faces, &paper.math_font)?;
+    let data = resources.fonts.text(faces, &paper.font)?;
+    let math_font = resources.fonts.math(faces, &paper.math_font)?;
     let mut equations = match previous_math {
         Some(engine)
             if std::ptr::eq(engine.font(), math_font.as_ref())
@@ -1842,6 +1842,7 @@ fn compose_pages<T>(
             }
             if print {
                 report.pages.push(FixedPage {
+                    project_fonts: resources.fonts.identity().map(str::to_owned),
                     font: paper.font.clone(),
                     math_font: paper.math_font.clone(),
                     width: layout.width,
@@ -1867,6 +1868,9 @@ fn compose_pages<T>(
             })
             .collect();
         let mut metadata = context.metadata(page, &fragments);
+        if let Some(identity) = resources.fonts.identity() {
+            metadata["project_fonts"] = serde_json::json!(identity);
+        }
         if !paper.font.is_empty() {
             metadata["font"] = serde_json::json!(paper.font);
         }

@@ -25,6 +25,12 @@ pub fn shorthand_commands() -> impl Iterator<Item = (&'static str, usize)> {
         .map(|(name, cmd)| (name.as_str(), cmd.args))
 }
 
+/// Default replacement for a bare shorthand name, for migration diagnostics.
+/// This ignores lexical overrides. Use [Definitions::expand] to resolve a use.
+pub fn shorthand_expansion(name: &str) -> Option<&'static str> {
+    shorthand::SYMBOLS.get(name).map(|cmd| cmd.body.as_str())
+}
+
 const MAX_BYTES: usize = 64 << 10;
 const MAX_DEFS: usize = 512;
 const MAX_WORK: usize = 1 << 20;

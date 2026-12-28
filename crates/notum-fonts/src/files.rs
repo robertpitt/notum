@@ -61,6 +61,27 @@ fn selected(dir: &Path, family: &str, index: usize) -> Result<Cow<'static, [u8]>
     Ok(Cow::Owned(bytes))
 }
 
+/// Identity of the complete bundled text, maths, mono and fallback set.
+/// Lengths are little endian u64 so native and Wasm builds agree.
+pub fn bundle_fingerprint() -> Result<&'static str> {
+    use sha2::{Digest, Sha256};
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if let Some(id) = ID.get() {
+        return Ok(id);
+    }
+    let mut hash = Sha256::new();
+    for bytes in EMBEDDED
+        .into_iter()
+        .chain(PAGELLA)
+        .chain([MONO])
+        .chain(fallbacks()?)
+    {
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    }
+    Ok(ID.get_or_init(|| format!("{:x}", hash.finalize())))
+}
+
 /// The fixed face used when converting text in imported vector graphics.
 pub fn regular_face() -> &'static [u8] {
     EMBEDDED[0]
@@ -194,9 +215,17 @@ pub fn family_math(dir: &Path, name: &str) -> Result<Cow<'static, [u8]>> {
 /// Resolve regular, bold and italic faces followed by the usual text fallbacks.
 /// The fixed-width code face is always last.
 pub fn family_faces(dir: &Path, name: &str) -> Result<Vec<Cow<'static, [u8]>>> {
-    let mut bytes = (0..3)
+    let bytes = (0..3)
         .map(|i| selected(dir, name, i))
         .collect::<Result<Vec<_>>>()?;
+    with_fallbacks(bytes)
+}
+
+/// Append configured fallbacks and the code face to a prepared family.
+pub fn with_fallbacks(mut bytes: Vec<Cow<'static, [u8]>>) -> Result<Vec<Cow<'static, [u8]>>> {
+    if bytes.len() != 3 {
+        return Err("expected regular, bold and italic text faces".into());
+    }
     let paths = fallback_paths();
     if paths.len() > 16 {
         return Err("at most 16 fallback fonts".into());

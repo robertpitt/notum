@@ -52,7 +52,7 @@ impl Key {
                 text(&mut inputs, link);
             }
         }
-        // Includes the selected text and maths families, page totals and destinations.
+        // Includes the selected text and maths families, project font digest, page totals and destinations.
         // Running regions are in page.footer, link ink and display settings in row SVG.
         serde_json::to_writer(&mut inputs, &page.metadata)?;
         // Resolved colours, indent, heading spacing and table backgrounds

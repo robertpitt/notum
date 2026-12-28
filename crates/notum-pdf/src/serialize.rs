@@ -24,6 +24,37 @@ fn encode(object: Object) -> Result<Vec<u8>> {
     .encode()?)
 }
 
+/// One print rendition is a standalone publication. Identify it by the
+/// complete object graph before adding its self-referential XMP identifier.
+pub(super) fn rendition_id(doc: &Document, title: &str) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(title.as_bytes());
+    for ((id, _), object) in &doc.objects {
+        hash.update(id.to_be_bytes());
+        match object {
+            Object::Stream(stream) => {
+                hash.update(encode(stream.dict.clone().into())?);
+                hash.update(&stream.content);
+            }
+            other => hash.update(encode(other.clone())?),
+        }
+    }
+    // RFC 9562 UUIDv8 with a content-derived payload.
+    let mut bytes = hash.finalize();
+    bytes[6] = (bytes[6] & 0x0f) | 0x80;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let id = format!("{bytes:x}");
+    Ok(format!(
+        "uuid:{}-{}-{}-{}-{}",
+        &id[..8],
+        &id[8..12],
+        &id[12..16],
+        &id[16..20],
+        &id[20..32]
+    ))
+}
+
 pub(super) fn pack(doc: &mut Document) -> Result<Vec<Entry>> {
     let mut entries = vec![entry(0, 0, u16::MAX); doc.max_id as usize + 1];
     let mut objects = std::mem::take(&mut doc.objects).into_iter().peekable();
@@ -69,7 +100,7 @@ fn write_stream(out: &mut Vec<u8>, id: u32, stream: Stream) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn finish(doc: Document, mut entries: Vec<Entry>) -> Result<Vec<u8>> {
+pub(super) fn finish(doc: Document, mut entries: Vec<Entry>, identify: bool) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     writeln!(out, "%PDF-{}", doc.version)?;
     out.extend_from_slice(b"%\xe2\xe3\xcf\xd3\n");
@@ -83,6 +114,15 @@ pub(super) fn finish(doc: Document, mut entries: Vec<Entry>) -> Result<Vec<u8>> 
     let offset = u32::try_from(out.len())?;
     entries.push(entry(1, offset, 0));
     let mut trailer = doc.trailer;
+    if identify {
+        use sha2::{Digest, Sha256};
+        // A repeatable identifier for the final, compressed object set.
+        let id = Object::String(
+            Sha256::digest(&out)[..16].to_vec(),
+            lopdf::StringFormat::Hexadecimal,
+        );
+        trailer.set("ID", vec![id.clone(), id]);
+    }
     trailer.set("Type", "XRef");
     trailer.set("Size", entries.len() as i64);
     trailer.set("W", vec![1.into(), 4.into(), 2.into()]);
@@ -112,7 +152,7 @@ mod tests {
         let entries = pack(&mut doc)?;
         assert_eq!(doc.objects.len(), 9);
         crate::compress_streams(&mut doc)?;
-        let bytes = finish(doc, entries)?;
+        let bytes = finish(doc, entries, false)?;
         let parsed = Document::load_mem(&bytes)?;
         assert_eq!(parsed.trailer.get(b"Root")?.as_reference()?, root);
         for (id, object) in original {

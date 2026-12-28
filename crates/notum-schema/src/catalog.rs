@@ -475,6 +475,11 @@ pub(super) const BLOCKS: &[Cmd] = &[
             String,
             "Comma-separated terms describing the paper"
         ),
+        arg(
+            "short_title",
+            String,
+            "Short running title for LNCS submissions"
+        ),
         arg("conference", String, "Conference name"),
         arg("date", String, "Conference or publication date"),
         arg("location", String, "Conference location"),
@@ -714,6 +719,7 @@ pub(super) const BLOCKS: &[Cmd] = &[
         "Typeset a numbered display equation",
         " { ${1:x^2} }",
         ID,
+        SPAN,
         arg("tag", String, "Override the automatic equation number"),
         NAMED_STYLE,
         SIZE,

@@ -1,0 +1,63 @@
+// Each division opens on a right-hand page, followed by twelve facing studies and a summary.
+@theme(article-v1)
+@page(custom, width: 114.3mm, height: 158.75mm, margin_x: 14mm, margin_y: 15mm, font: pagella, math_font: pagella, language: en, footer_center: off)
+@style(guide) { size: 11pt, leading: 15pt, text_align: left, space_after: 10pt }
+@style(band) { size: 12pt, leading: 17pt, face: bold, color: "#006856", space_after: 9pt }
+@include("plates.notum")
+@sources {
+    @book{field, author={Hill, Anna}, title={Drawing on the circle}, publisher={Example Press}, year={2026}}
+}
+@title(size: 28pt, color: teal) { The chord atlas }
+@author { Geometry workshop }
+
+@draw(alt: "Successive chords form a ring around a smaller circle.", width: 77%) {
+    @canvas(width: 220, height: 220)
+    @net(29,10)
+}
+@paragraph(style: band) { A field guide to star polygons }
+@paragraph(style: guide) { Pick a point. Step clockwise by a fixed number of places and repeat. When do you reach the start again? }
+
+@pagebreak(header_left: "{page}", header_right: "The chord atlas")
+@outline(sections, pages: on, depth: 1)
+@paragraph(style: band) { How to read a plate }
+@paragraph(style: guide) { Begin at the top, at position zero. The orange arrow follows the first step [@field]. Each fine line repeats that step from another starting point. }
+@paragraph(style: guide) { The two numbers at the head of a plate give the ring size and the step. Compare matching steps across chapters and use the facing tables to reverse direction. }
+@paragraph(style: guide) { Try @ref(prime) and @ref(square) side by side. The [calculation guide](#calculation) explains why two chords with different directions can have the same length. }
+
+@include("pairs.notum")
+@include("triples.notum")
+@include("square.notum")
+@include("prime.notum")
+
+@pagebreak(header_left: "The chord atlas", header_right: "{page}")
+@appendix(id: calculation) { Measuring chords }
+A ring of $n$ equally spaced points divides a full turn into $n$ equal angles. A jump of $k$ positions subtends a clockwise angle of $2\pi k/n$ radians.
+
+Bisect the angle in a unit circle. A right triangle gives the chord length in radii. For a jump greater than half a turn, use the complementary jump of $n-k$.
+
+@equation(id: length) { L = 2\sin\left(\frac{\pi k}{n}\right) }
+
+@draw(alt: "Two radii and a chord bound an isosceles triangle. A dashed perpendicular bisects the chord.", width: 76%) {
+    @canvas(width: 200, height: 120)
+    @polygon((20,16),(180,16),(100,106), fill: light-teal, color: teal, stroke: 1.6)
+    @line((20,16),(180,16), color: orange, stroke: 2.5)
+    @line((100,16),(100,106), color: teal, dash: dashed)
+    @label((60,10), $L/2$, color: ink)
+    @label((65,48), "1", color: ink)
+}
+
+@paragraph(style: guide) { Compare the thirteen-step diameter in @ref(pairs) with the near diameter in @ref(triples). The former has length two, while the latter falls just short. }
+
+@pagebreak(header_left: "{page}", header_right: "The chord atlas")
+@entry("Chords", target: calculation)
+@entry("Composite rings", target: pairs)
+@entry("Composite rings", target: triples)
+@entry("Composite rings", target: square)
+@entry("Diameters", target: pairs)
+@entry("Diameters", target: square)
+@entry("Prime rings", target: prime)
+@entry("Triangles", target: triples)
+@entry("Squares", target: route28-7)
+@entry("Triangles", target: route27-9)
+@index
+@bibliography(style: ieee)

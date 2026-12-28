@@ -1,49 +1,126 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum Mode: String, CaseIterable {
+    case write = "Write", split = "Split", read = "Read"
+
+    var shortcut: KeyEquivalent {
+        switch self {
+        case .write: "1"
+        case .split: "2"
+        case .read: "3"
+        }
+    }
+}
+
 extension UTType {
     static let notum = UTType(exportedAs: "dev.notum.manuscript", conformingTo: .plainText)
+    static let notumProject = UTType(exportedAs: "dev.notum.project", conformingTo: .data)
+    static let markdownSource = UTType(importedAs: "net.daringfireball.markdown", conformingTo: .plainText)
 }
 
 // UIDocument coordinates writes and autosaves, including edits made through Files.
 final class Manuscript: UIDocument, ObservableObject {
-    @Published var source = ""
+    @Published var source = "" { didSet { refresh() } }
     @Published var dirty = false
     @Published var mode = Mode.write
+    @Published private(set) var revision: UInt64 = 0
+    @Published var project: ProjectFolder? { didSet { version.setProject(project); refresh() } }
+    @Published private(set) var conflict = false
+    @Published private(set) var draftIssue: String?
+    private let version = SourceVersion()
+    private let checkpointID = UUID()
+    private lazy var checkpointName = name
+    private var pending: Task<Void, Never>?
     @MainActor lazy var reader = Reader()
     var name: String { fileURL.lastPathComponent }
+    var title: String { project == nil ? name : fileURL.deletingLastPathComponent().lastPathComponent + " / " + name }
+    var type: UTType { fileURL.isMarkdown ? .markdownSource : .notum }
     var scopedURL: URL?
 
+    func refresh() { revision &+= 1 }
+
     override func load(fromContents contents: Any, ofType typeName: String?) throws {
-        guard let data = contents as? Data, data.count <= 16 << 20,
-              let text = String(data: data, encoding: .utf8) else {
-            throw CocoaError(.fileReadCorruptFile)
+        guard let data = contents as? Data else { throw ProjectError.invalidSource }
+        do {
+            source = try version.load(data, dirty: dirty)
+        } catch {
+            if dirty { conflict = true }
+            throw error
         }
-        source = text
+        conflict = false
         dirty = false
     }
 
     override func contents(forType typeName: String) throws -> Any {
-        guard source.utf8.count <= 16 << 20 else { throw CocoaError(.fileWriteUnknown) }
+        guard !conflict, !documentState.contains(.inConflict) else { throw ProjectError.changed }
+        guard source.utf8.count <= SourceVersion.limit else { throw ProjectError.invalidSource }
         return Data(source.utf8)
+    }
+
+    // UIDocument coordinates this callback for manual saves, autosave and close.
+    // Keep UIKit's safe replacement and check the actual bytes before it starts.
+    override func writeContents(_ contents: Any, andAttributes attributes: [AnyHashable: Any]?,
+                                safelyTo url: URL, for operation: UIDocument.SaveOperation) throws {
+        guard let data = contents as? Data else { throw ProjectError.invalidSource }
+        do {
+            try version.write(data, to: url, creating: operation == .forCreating) {
+                try super.writeContents(contents, andAttributes: attributes, safelyTo: url, for: operation)
+            }
+        } catch ProjectError.changed {
+            Task { @MainActor in self.conflict = true }
+            throw ProjectError.changed
+        }
     }
 
     func edit(_ text: String) {
         source = text
         dirty = true
         updateChangeCount(.done)
+        checkpoint()
+    }
+
+    func checkpoint(immediate: Bool = false) {
+        guard dirty else { return }
+        pending?.cancel()
+        pending = Task { @MainActor [weak self, checkpointID, checkpointName, source] in
+            do {
+                if !immediate { try await Task.sleep(for: .milliseconds(300)) }
+                try await DraftStore.shared.save(id: checkpointID, filename: checkpointName, source: source)
+                self?.draftIssue = nil
+            } catch is CancellationError {} catch {
+                self?.draftIssue = "Could not save a recovery copy. " + error.localizedDescription
+            }
+        }
+    }
+
+    private func clearCheckpoint() {
+        pending?.cancel()
+        pending = Task { @MainActor [weak self, checkpointID] in
+            do {
+                try await DraftStore.shared.clear(id: checkpointID)
+                self?.draftIssue = nil
+            } catch { self?.draftIssue = error.localizedDescription }
+        }
+    }
+
+    func discardChanges() {
+        updateChangeCount(.cleared)
+        dirty = false
+        clearCheckpoint()
     }
 
     override func updateChangeCount(withToken changeCountToken: Any, for saveOperation: UIDocument.SaveOperation) {
         super.updateChangeCount(withToken: changeCountToken, for: saveOperation)
         dirty = hasUnsavedChanges
+        if !dirty { clearCheckpoint() }
     }
 
     deinit { scopedURL?.stopAccessingSecurityScopedResource() }
 }
 
 struct ExportFile: FileDocument {
-    static var readableContentTypes: [UTType] { [.notum, .pdf] }
+    static var readableContentTypes: [UTType] { [.notum, .markdownSource, .notumProject, .pdf, .html, .svg, .png, .zip] }
     let data: Data
     let type: UTType
     let name: String
@@ -67,6 +144,9 @@ final class Workspace: ObservableObject {
     @Published var current: Manuscript?
     @Published var error: String?
     @Published var importing = false
+    @Published private(set) var pickingFolder = false
+    @Published var browsing: ProjectFolder?
+    @Published var drafts: [URL] = []
     @Published var exporting = false
     @Published var output: ExportFile?
     @Published var notice: String?
@@ -78,6 +158,10 @@ final class Workspace: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
+        Task {
+            do { drafts = try await DraftStore.shared.available() }
+            catch { self.error = error.localizedDescription }
+        }
         guard current == nil, opening.isEmpty, error == nil else { return }
         let sample = URL.documentsDirectory.appending(path: "Kitchen Sync.notum")
         if FileManager.default.fileExists(atPath: sample.path) {
@@ -92,25 +176,76 @@ final class Workspace: ObservableObject {
         current = doc
     }
 
-    func open(_ url: URL) {
+    func recover(_ draft: URL) {
+        Task {
+            do {
+                let file = try await DraftStore.shared.recover(draft)
+                drafts.removeAll { $0 == draft }
+                open(file)
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    func pickFile(folder: Bool = false) {
+        pickingFolder = folder
+        importing = true
+    }
+
+    func open(_ url: URL, in project: ProjectFolder? = nil) {
+        if url.isFileURL, project == nil, url.pathExtension == "notum-project" {
+            importProject(url)
+            return
+        }
+        guard url.isFileURL, url.isManuscript else {
+            error = ProjectError.invalidSource.localizedDescription
+            return
+        }
+        if let project {
+            do { try project.validate(url) } catch { self.error = error.localizedDescription; return }
+        }
         if let doc = documents.first(where: { $0.fileURL.standardizedFileURL == url.standardizedFileURL }) {
+            if let project { doc.project = project }
             select(doc)
             return
         }
         guard opening.insert(url).inserted else { return }
         let doc = Manuscript(fileURL: url)
-        if url.startAccessingSecurityScopedResource() { doc.scopedURL = url }
+        doc.project = project
+        if project == nil && url.startAccessingSecurityScopedResource() { doc.scopedURL = url }
         Task { @MainActor in
             let success = await doc.open()
             self.opening.remove(url)
             guard success else {
-                self.error = "Could not open \(url.lastPathComponent). Choose a UTF-8 Notum file up to 16 MiB."
+                self.error = "Could not open \(url.lastPathComponent). \(ProjectError.invalidSource.localizedDescription)"
                 return
             }
             doc.mode = .read
             self.documents.append(doc)
             self.select(doc)
         }
+    }
+
+    private func importProject(_ url: URL) {
+        guard opening.insert(url).inserted else { return }
+        Task {
+            defer { opening.remove(url) }
+            do {
+                let file = try await Compiler().importProject(url)
+                open(file, in: ProjectFolder(file.deletingLastPathComponent()))
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    func canPublish(_ doc: Manuscript) -> Bool {
+        guard doc.project != nil else { return true }
+        let root = doc.fileURL.deletingLastPathComponent().pathComponents
+        if let pending = documents.first(where: {
+            $0 !== doc && ($0.dirty || $0.conflict) && $0.fileURL.pathComponents.starts(with: root)
+        }) {
+            error = "Save or resolve \(pending.name) before exporting the project."
+            return false
+        }
+        return true
     }
 
     func create(example: Bool) {
@@ -143,8 +278,8 @@ final class Workspace: ObservableObject {
     }
 
     func save(_ doc: Manuscript) {
-        guard !doc.documentState.contains(.inConflict) else {
-            error = "The file changed elsewhere. Save a copy to keep your edits."
+        guard !doc.conflict, !doc.documentState.contains(.inConflict) else {
+            error = ProjectError.changed.localizedDescription
             return
         }
         Task { @MainActor in
@@ -175,5 +310,34 @@ final class Workspace: ObservableObject {
                 self.current = self.documents.last
             }
         }
+    }
+}
+
+// Only used to present the manifest of a freshly built transfer. Rust owns
+// encoding, validation and all parsing of incoming packages.
+struct TransferReview: Identifiable {
+    struct Manifest: Decodable {
+        struct Entry: Decodable {
+            let path: String
+            let size: Int64
+            let sha256: String
+        }
+        let root: String
+        let files: [Entry]
+        let fonts: String?
+    }
+
+    let id = UUID()
+    let file: ExportFile
+    let revision: UInt64
+    let manifest: Manifest
+
+    init(data: Data, filename: String, revision: UInt64) throws {
+        guard data.count >= 4 else { throw ProjectError.invalidSource }
+        let length = data.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self))) }
+        guard length <= data.count - 4 else { throw ProjectError.invalidSource }
+        manifest = try JSONDecoder().decode(Manifest.self, from: data[4..<(length + 4)])
+        file = ExportFile(data: data, type: .notumProject, name: filename)
+        self.revision = revision
     }
 }

@@ -8,6 +8,8 @@ mod latex;
 mod line_edit;
 mod palette;
 mod preferences;
+#[cfg(not(target_family = "wasm"))]
+mod publication;
 mod review;
 mod shortcuts;
 mod sidebar;
@@ -23,6 +25,8 @@ use web_time::Instant;
 mod browser;
 mod files;
 mod preview;
+#[cfg(not(target_family = "wasm"))]
+mod recovery;
 #[cfg(not(target_family = "wasm"))]
 mod smoke;
 mod syntax;
@@ -59,9 +63,13 @@ struct Workspace {
     preview: Entity<Preview>,
     minimap: Option<Entity<Preview>>,
     path: Option<PathBuf>,
+    #[cfg(target_family = "wasm")]
+    project: browser::Project,
     saved: String,
     dirty: bool,
     writing: bool,
+    #[cfg(not(target_family = "wasm"))]
+    draft: recovery::Draft,
     mode: Mode,
     sidebar: sidebar::Sidebar,
     sync: sync::ScrollSync,
@@ -69,6 +77,8 @@ struct Workspace {
     shortcuts: shortcuts::Pane,
     palette: Option<palette::Palette>,
     latex: latex::Config,
+    #[cfg(not(target_family = "wasm"))]
+    publication: publication::Settings,
     review: Option<review::Review>,
     // Outlives the review during an edit, so the status bar does not blink.
     summary: review::Summary,
@@ -116,6 +126,7 @@ impl Workspace {
         text: String,
         window: &mut Window,
         cx: &mut Context<Self>,
+        #[cfg(target_family = "wasm")] project: browser::Project,
     ) -> Self {
         let revisions = document::Revisions::default();
         revisions.set_kind(
@@ -213,6 +224,10 @@ impl Workspace {
                     }
                     this.status = "Editing".into();
                     this.error = None;
+                    #[cfg(target_family = "wasm")]
+                    this.schedule_recovery(window, cx);
+                    #[cfg(not(target_family = "wasm"))]
+                    this.checkpoint(cx);
                     this.schedule(cx);
                     cx.notify();
                 }
@@ -286,9 +301,13 @@ impl Workspace {
             preview,
             minimap: None,
             path,
+            #[cfg(target_family = "wasm")]
+            project,
             saved: text,
             dirty: false,
             writing: false,
+            #[cfg(not(target_family = "wasm"))]
+            draft: recovery::Draft::default(),
             mode: Mode::Split,
             sidebar: sidebar::Sidebar::default(),
             sync,
@@ -298,6 +317,8 @@ impl Workspace {
             shortcuts,
             palette: None,
             latex: latex::Config::default(),
+            #[cfg(not(target_family = "wasm"))]
+            publication: publication::Settings::default(),
             problem_index: None,
             analysis_job: None,
             pages: vec![],
@@ -352,7 +373,17 @@ impl Workspace {
         if let Some(map) = &self.minimap {
             map.update(cx, |map, cx| map.replace(pages.clone(), cx));
         }
-        self.preview.update(cx, |view, cx| view.replace(pages, cx));
+        self.preview.update(cx, |view, cx| {
+            #[cfg(target_os = "macos")]
+            {
+                view.project_base = self
+                    .source_path()
+                    .parent()
+                    .unwrap_or(Path::new("."))
+                    .to_owned();
+            }
+            view.replace(pages, cx)
+        });
     }
 
     fn schedule(&mut self, cx: &mut Context<Self>) {
@@ -401,6 +432,8 @@ impl Workspace {
             return;
         }
         let job = Revision {
+            #[cfg(target_family = "wasm")]
+            mount: self.project.mount.clone(),
             kind,
             id: self.revision,
             text,
@@ -517,20 +550,30 @@ impl Workspace {
     }
 
     fn title(&self, cx: &Context<Self>) -> impl IntoElement {
-        let leading = div()
-            .relative()
-            .size_full()
-            .flex()
-            .items_center()
-            .child(
-                ui::kit::tool(
-                    "toggle-sidebar",
-                    shortcuts::tip("Toggle sidebar", Cmd::Sidebar, cx),
-                )
-                .icon(IconName::PanelLeft)
-                .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+        let leading = div().relative().size_full().flex().items_center().child(
+            ui::kit::tool(
+                "toggle-sidebar",
+                shortcuts::tip("Toggle sidebar", Cmd::Sidebar, cx),
             )
-            .children(self.document_name(cx));
+            .icon(IconName::PanelLeft)
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+        );
+        #[cfg(target_family = "wasm")]
+        let leading = leading.child(self.panel_button(
+            "project",
+            "Project",
+            "Open, edit and save projects",
+            Panel::Projects,
+            cx,
+        ));
+        let leading = leading.child(
+            div()
+                .relative()
+                .flex_1()
+                .h_full()
+                .min_w_0()
+                .children(self.document_name(cx)),
+        );
         let modes = ui::segments().children(Mode::ALL.map(|mode| {
             let tip = shortcuts::tip(mode.label(), Cmd::Mode(mode), cx);
             ui::mode_button(mode, self.mode, Compact)
@@ -589,7 +632,7 @@ impl Workspace {
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .left(px(32.))
+                .left(px(4.))
                 .right_0()
                 .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx)),
         )

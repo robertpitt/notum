@@ -18,11 +18,87 @@ fn sample(action: i32, index: usize, xs: &[(i32, f32)]) -> Sample {
         flags: 0,
         count: xs.len(),
         contacts,
+        pointer: Pointer::default(),
     }
 }
 
 fn down() -> Sample {
     sample(DOWN, 0, &[(7, 100.)])
+}
+
+fn wheel(modifiers: i32, ticks: f32) -> Sample {
+    let mut s = sample(SCROLL, 0, &[(0, 110.)]);
+    s.device = 42;
+    s.pointer.wheel = [0., ticks];
+    s.pointer.modifiers = modifiers;
+    s
+}
+
+#[test]
+fn scroll_and_zoom_preserve_pointer_position_and_modifiers() {
+    let events = play(&[
+        wheel(0, -1.),
+        wheel(SHIFT, 1.),
+        wheel(CTRL, 1.),
+        wheel(CTRL, -1.),
+    ]);
+    let point = Contact {
+        id: 0,
+        x: 110.,
+        y: 4.,
+    };
+    assert_eq!(events[0], Wheel(point, [0., -1.], 0));
+    assert_eq!(events[1], Wheel(point, [1., 0.], SHIFT));
+    assert!(matches!(events[2..], [
+        Pinch(Start, 110., 4., 0.),
+        Pinch(Move, 110., 4., up),
+        Pinch(End, 110., 4., 0.),
+        Pinch(Start, 110., 4., 0.),
+        Pinch(Move, 110., 4., down),
+        Pinch(End, 110., 4., 0.),
+    ] if up > 0. && down < 0. && ((1. + up) * (1. + down) - 1.).abs() < 1e-5));
+    assert!(!wheel(0, f32::NAN).valid());
+    let mut events = Vec::new();
+    Recognizer::default().process(&wheel(CTRL, 1.), |_| false, |g| events.push(g));
+    assert_eq!(events, [Wheel(point, [0., 1.], CTRL)]);
+}
+
+#[test]
+fn pointer_events_do_not_steal_a_touch_or_start_a_tap() {
+    let hover = || sample(HOVER_MOVE, 0, &[(0, 10.)]);
+    let exit = sample(HOVER_EXIT, 0, &[(0, 10.)]);
+    let events = play(&[
+        hover(),
+        exit,
+        down(),
+        wheel(CTRL, 0.5),
+        hover(),
+        sample(UP, 0, &[(7, 100.)]),
+    ]);
+    assert!(matches!(
+        events[..],
+        [
+            Hover(_, false, 0),
+            Hover(_, true, 0),
+            Touch(1, Start, _),
+            Touch(1, End, _)
+        ]
+    ));
+}
+
+#[test]
+fn stylus_force_is_normalized_and_never_leaks_to_another_pointer() {
+    let mut s = down();
+    let point = s.contacts[0];
+    assert_eq!(s.force(Start, point), None);
+    s.pointer.pressure = Some(0.25);
+    assert_eq!(s.force(Move, point), Some(0.25));
+    assert_eq!(s.force(Cancel, point), None);
+    assert_eq!(s.force(Move, Contact { id: 1, ..point }), None);
+    s.pointer.pressure = Some(1.5);
+    assert_eq!(s.force(Move, point), Some(1.));
+    s.pointer.pressure = Some(f32::NAN);
+    assert_eq!(s.force(Move, point), None);
 }
 fn pair() -> Sample {
     sample(ADD, 1, &[(7, 100.), (3, 200.)])

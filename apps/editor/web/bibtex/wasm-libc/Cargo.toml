@@ -1,0 +1,9 @@
+[package]
+name = "libc"
+version = "0.2.192"
+edition = "2024"
+publish = false
+description = "C types and constants for the memory-only Notum BibTeX module"
+
+[lib]
+path = "lib.rs"

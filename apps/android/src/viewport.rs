@@ -21,6 +21,7 @@ pub struct Viewport {
     zoom: f32,
     left: f32,
     top: f32,
+    pending_restore: Option<[f64; 3]>,
 }
 
 impl Default for Viewport {
@@ -32,12 +33,14 @@ impl Default for Viewport {
             zoom: MIN_ZOOM,
             left: 0.,
             top: 0.,
+            pending_restore: None,
         }
     }
 }
 
 impl Viewport {
     pub fn set_pages(&mut self, sizes: impl IntoIterator<Item = (f32, f32)>) {
+        self.pending_restore = None;
         self.zoom = MIN_ZOOM;
         self.left = 0.;
         self.top = 0.;
@@ -77,6 +80,33 @@ impl Viewport {
 
     pub fn zoom(&self) -> f32 {
         self.zoom
+    }
+
+    /// Store position in page units and center in paper units so rotation,
+    /// density and moving between split and full screen keep the same text.
+    pub fn snapshot(&self) -> Option<[f64; 3]> {
+        if let Some(state) = self.pending_restore {
+            return Some(state);
+        }
+        if self.width <= 0. || self.height <= 0. {
+            return None;
+        }
+        let center = (self.left + self.width * 0.5 - GAP) / self.paper_width();
+        Some([self.position()?, self.zoom as f64, center as f64])
+    }
+
+    pub fn restore(&mut self, state: [f64; 3]) {
+        let [position, zoom, center] = state;
+        if !state.into_iter().all(f64::is_finite) || self.pages.is_empty() {
+            return;
+        }
+        if self.width == 0. || self.height == 0. {
+            self.pending_restore = Some(state);
+            return;
+        }
+        self.zoom = (zoom as f32).clamp(MIN_ZOOM, MAX_ZOOM);
+        self.left = (center as f32).clamp(0., 1.) * self.paper_width() + GAP - self.width * 0.5;
+        self.follow(position.max(0.));
     }
 
     fn paper_width(&self) -> f32 {
@@ -192,6 +222,9 @@ impl Viewport {
         }
         self.height = height;
         self.clamp_offsets();
+        if let Some(state) = self.pending_restore.take() {
+            self.restore(state);
+        }
     }
 
     /// Multiply the current zoom about a point in the reading area.
@@ -361,6 +394,28 @@ mod tests {
         assert_eq!(v.current_page(), 1);
         check(before.0, after.0);
         check(before.1, after.1);
+    }
+
+    #[test]
+    fn snapshots_survive_resize_and_restore_before_first_layout() {
+        let mut old = viewport();
+        old.zoom_at(2.5, 112., 90.);
+        old.follow(1.35);
+        let state = old.snapshot().unwrap();
+        let mut restored = Viewport::default();
+        restored.set_pages([(600., 900.), (450., 900.), (600., 600.)]);
+        restored.restore(state);
+        assert_eq!(restored.snapshot(), Some(state));
+        restored.resize(421., 600.);
+        for (expected, actual) in state.into_iter().zip(restored.snapshot().unwrap()) {
+            check(expected as f32, actual as f32);
+        }
+        restored.restore([f64::NAN, 2., 0.5]);
+        check(restored.zoom(), 2.5);
+        restored.restore([500., 900., -100.]);
+        check(restored.zoom(), MAX_ZOOM);
+        check(restored.left, 0.);
+        check(restored.top, restored.max_top());
     }
 
     #[test]

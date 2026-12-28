@@ -138,6 +138,14 @@ pub(super) fn install(cx: &mut App, smoke: bool) {
     cx.set_global(Store::open(folder(smoke)));
 }
 
+#[cfg(not(target_family = "wasm"))]
+pub(super) fn recovery_folder(cx: &App) -> Option<PathBuf> {
+    cx.global::<Store>()
+        .folder
+        .as_ref()
+        .map(|path| path.join("Recovery"))
+}
+
 pub(super) fn current(cx: &App) -> Preferences {
     cx.global::<Store>().current
 }
@@ -308,7 +316,8 @@ mod tests {
 
     #[test]
     fn a_session_without_a_folder_stays_in_memory() {
-        let mut store = Store::open(None);
+        let mut store = Store::open(super::folder(true));
+        assert!(store.folder.is_none(), "smoke must disable disk recovery");
         store.change(|p| p.word_count = false);
         store.remember("/a.notum".into());
         assert!(!store.current.word_count);

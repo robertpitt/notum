@@ -1,0 +1,12 @@
+@pagebreak(header_left: "The chord atlas", header_right: "{page}")
+@chapter(id: triples) { Triangles in a ring }
+
+In a ring of 27 points, nine steps take you a third of the way round. Three such jumps draw an equilateral triangle. Begin one position later to find another triangle.@footnote{The nine triangles share a centre but have no vertices in common.}
+
+@draw(alt: "Nine triangles share the centre of the circle.", width: 68%) {
+    @canvas(width: 220, height: 220)
+    @net(27,9)
+}
+
+@paragraph(style: guide) { **Try this.** Start at position zero. Follow jumps of six places until you get back. Does your route visit every vertex? }
+@plates(27,12)

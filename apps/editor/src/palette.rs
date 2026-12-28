@@ -10,6 +10,8 @@ use review::ROOT;
 enum Choice {
     Run(Cmd),
     Latex(latex::Selection),
+    #[cfg(not(target_family = "wasm"))]
+    Publication(publication::Choice),
     Go(Span),
     Reference(String),
     Issue(usize),
@@ -47,7 +49,11 @@ impl Workspace {
             Panel::Insert => ("Insert a block, citation or reference", ""),
             Panel::Problems => ("Search problems and quick fixes", ""),
             Panel::Latex => ("LaTeX export · Select an option or search by name", ""),
+            #[cfg(not(target_family = "wasm"))]
+            Panel::Publication(step) => (step.hint(), ""),
             Panel::Export => ("Choose an output format", ""),
+            #[cfg(target_family = "wasm")]
+            Panel::Projects => ("Open, edit, save offline or download a project", ""),
             Panel::Tools => ("Find, navigate or change text size", ""),
         };
         let input = cx.new(|cx| {
@@ -95,6 +101,13 @@ impl Workspace {
         p.current = 0;
         p.scroll.scroll_to_item(0);
         cx.notify();
+        #[cfg(not(target_family = "wasm"))]
+        if let Panel::Publication(step) = p.panel {
+            for (label, item) in step.choices(p.input.read(cx).value().trim()) {
+                p.items.push((label, Choice::Publication(item)));
+            }
+            return;
+        }
         if p.panel == Panel::Latex {
             for (label, item) in self.latex.choices() {
                 if matches(&label, q) {
@@ -200,6 +213,8 @@ impl Workspace {
         self.hide_palette(w, cx);
         match choice {
             Choice::Run(cmd) => self.run(&cmd, w, cx),
+            #[cfg(not(target_family = "wasm"))]
+            Choice::Publication(choice) => self.choose_publication(choice, w, cx),
             Choice::Latex(latex::Selection::Export) => {
                 self.export(files::ExportTarget::Configured(self.latex), cx)
             }

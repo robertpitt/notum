@@ -1,5 +1,8 @@
 use crate::{input::*, queue::Queue};
-use gpui::{App, PinchEvent, PlatformInput, TouchEvent, TouchId, TouchPhase, Window, point, px};
+use gpui::{
+    App, Modifiers, MouseExitEvent, MouseMoveEvent, PinchEvent, PlatformInput, ScrollDelta,
+    ScrollEvent, TouchEvent, TouchId, TouchPhase, Window, point, px,
+};
 use gpui_mobile::android::host;
 pub use gpui_mobile::android::jni as mobile;
 use jni::{Env, objects::JObject};
@@ -179,13 +182,30 @@ fn dispatch(sample: Option<&Sample>) {
                         phase: phase.into(),
                         position: position(p.x, p.y),
                         predicted_position: None,
-                        force: None,
+                        force: sample.and_then(|s| s.force(phase, p)),
                     }),
                     Gesture::Pinch(phase, x, y, delta) => PlatformInput::Pinch(PinchEvent {
                         phase: phase.into(),
                         position: position(x, y),
                         delta,
                         modifiers: Default::default(),
+                    }),
+                    Gesture::Hover(p, false, keys) => PlatformInput::MouseMove(MouseMoveEvent {
+                        position: position(p.x, p.y),
+                        pressed_button: None,
+                        modifiers: modifiers(keys),
+                    }),
+                    Gesture::Hover(p, true, keys) => PlatformInput::MouseExited(MouseExitEvent {
+                        position: position(p.x, p.y),
+                        pressed_button: None,
+                        modifiers: modifiers(keys),
+                    }),
+                    Gesture::Wheel(p, [dx, dy], keys) => PlatformInput::Scroll(ScrollEvent {
+                        position: position(p.x, p.y),
+                        delta: ScrollDelta::Lines(point(dx, dy)),
+                        modifiers: modifiers(keys),
+                        touch_phase: TouchPhase::Moved,
+                        ..ScrollEvent::default()
                     }),
                 };
                 window.dispatch_event(input, cx);
@@ -196,4 +216,16 @@ fn dispatch(sample: Option<&Sample>) {
             }
         });
     });
+}
+
+fn modifiers(keys: i32) -> Modifiers {
+    // Android MotionEvent.getMetaState and AMotionEvent_getMetaState agree.
+    let state = ndk::event::MetaState(keys as u32);
+    Modifiers {
+        control: state.ctrl_on(),
+        shift: state.shift_on(),
+        alt: state.alt_on(),
+        platform: state.meta_on(),
+        function: state.function_on(),
+    }
 }

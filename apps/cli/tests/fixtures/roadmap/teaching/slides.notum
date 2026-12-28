@@ -1,0 +1,20 @@
+@theme(article-v1) {
+    equation { size: 24pt, tag_size: 14pt, space_before: 12pt }
+}
+@page(custom, width: 224mm, height: 126mm, margin: 11mm, font: pagella, language: en, footer_right: "Waves   /   {page}", footer_center: off)
+@include("lesson.notum")
+@title(size: 30pt, color: teal) { One turn, one cycle }
+@grid(columns: 2) {
+    @cell {
+        @paragraph(size: 20pt, leading: 28pt, text_align: left) { Start at the right edge of a wheel. Turn counterclockwise. Watch the height change as you turn. }
+        @model()
+    }
+    @cell { @wheel() }
+}
+@pagebreak
+@section(size: 26pt, color: teal) { Follow the trace }
+@waveplot()
+@paragraph(size: 19pt, leading: 26pt, text_align: left) { Which point on the curve marks a half turn? }
+@pagebreak
+@section(size: 26pt, color: teal, space_after: 26pt) { Try it in pairs }
+@questions(21, 29)

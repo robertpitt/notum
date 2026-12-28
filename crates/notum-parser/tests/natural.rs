@@ -162,3 +162,17 @@ fn markdown_image_shortcuts_preserve_source_and_do_not_evaluate_alt_text() {
     assert_eq!(doc.paper.blocks[2].text, "Outside");
     assert_eq!(doc.paper.blocks[3].kind, "code");
 }
+
+#[test]
+fn numeric_math_adjacent_to_measurements_does_not_swallow_prices() {
+    for src in [
+        r"Frequency $2\pi \times $7.4 GHz",
+        r"Value $12\alpha$3 and $5 to $10",
+    ] {
+        let paper = parse_spanned(src).unwrap().paper;
+        assert_eq!(paper.blocks[0].math.len(), 1);
+    }
+    for src in [r"$5 to $10", r"$5 or $8.20", r"$4\$8", r"$1 \$2 and $3"] {
+        assert!(parse_spanned(src).unwrap().paper.blocks[0].math.is_empty());
+    }
+}

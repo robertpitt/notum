@@ -12,6 +12,9 @@ echo "$base" > "$work/revision"
 mkdir -p "$work/before"
 git archive "$base" | tar -xf - -C "$work/before"
 cmp examples/kitchen-sync.notum "$work/before/examples/kitchen-sync.notum"
+# Both scratch APKs must remain installable over each other across version bumps.
+version_code=$(awk '$1 == "versionCode" {print $2}' apps/android/platform/android/app/build.gradle)
+[[ $version_code =~ ^[0-9]+$ ]]
 
 build_bridge_apks() {
     local name=$1 root=$2
@@ -36,11 +39,12 @@ build_bridge_apks() {
 
 android {
     defaultConfig.applicationId 'dev.notum.android.bridgebench'
+    defaultConfig.versionCode project.property("benchmarkVersionCode").toInteger()
     buildTypes.release.signingConfig signingConfigs.debug
     testBuildType 'release'
 }
 GRADLE
-    (cd "$project" && ./gradlew -x :app:buildRustRelease :app:assembleRelease :app:assembleReleaseAndroidTest)
+    (cd "$project" && ./gradlew -PbenchmarkVersionCode="$version_code" -x :app:buildRustRelease :app:assembleRelease :app:assembleReleaseAndroidTest)
 }
 
 build_bridge_apks before "$work/before"
@@ -54,6 +58,8 @@ for run in 1 2 3; do
             apk="$work/$side/apps/android/platform/android/app/build/outputs/apk"
             adb install -r "$apk/release/app-release.apk"
             adb install -r "$apk/androidTest/release/app-release-androidTest.apk"
+            # Discard only this benchmark's session so both sides open Kitchen Sync.
+            adb shell pm clear dev.notum.android.bridgebench
             out="$work/$side-$reverse-$run.log"
             adb shell am instrument -w -e bridgeBenchmark true -e reverse "$reverse" \
                 -e class dev.notum.android.BridgeBenchmark \

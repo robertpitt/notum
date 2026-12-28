@@ -59,7 +59,7 @@ impl Raster {
         if rect.is_some()
             && self.article.pending.is_none()
             && self.article.html.is_none()
-            && let Some(doc) = self.document().cloned()
+            && let Some(doc) = self.preview_document().cloned()
         {
             let revision = self.revision;
             let export = cx.background_spawn(async move { doc.export("html", 0) });

@@ -5,9 +5,11 @@ use gpui_kit::component::Icon;
 
 pub(super) enum TabRequest {
     #[cfg(target_family = "wasm")]
-    Import(String, String),
+    Import(browser::Opened),
     #[cfg(not(target_family = "wasm"))]
     Open(PathBuf),
+    #[cfg(not(target_family = "wasm"))]
+    Recovered(PathBuf, String),
     New(usize),
     Activate(EntityId),
     Close(EntityId),
@@ -97,7 +99,15 @@ impl Tabs {
             closing: false,
             _keys: keys,
         };
-        tabs.add(path, source, template, window, cx);
+        tabs.add(
+            path,
+            source,
+            template,
+            window,
+            cx,
+            #[cfg(target_family = "wasm")]
+            Default::default(),
+        );
         tabs
     }
 
@@ -116,6 +126,7 @@ impl Tabs {
         template: usize,
         w: &mut Window,
         cx: &mut Context<Self>,
+        #[cfg(target_family = "wasm")] project: browser::Project,
     ) {
         let parent = cx.weak_entity();
         let template = ui::TEMPLATES[template];
@@ -132,7 +143,16 @@ impl Tabs {
             }
         }
         let doc = cx.new(|cx| {
-            let app = Workspace::new(parent, path, name, text, w, cx);
+            let app = Workspace::new(
+                parent,
+                path,
+                name,
+                text,
+                w,
+                cx,
+                #[cfg(target_family = "wasm")]
+                project,
+            );
             if app.path.is_none()
                 && let Some(title) = template.placeholder
                 && let Some(at) = app.saved.find(title)
@@ -165,13 +185,43 @@ impl Tabs {
                 {
                     self.activate(i, false, w, cx);
                 } else {
-                    self.add(None, template.source.to_owned(), *n, w, cx);
+                    self.add(
+                        None,
+                        template.source.to_owned(),
+                        *n,
+                        w,
+                        cx,
+                        #[cfg(target_family = "wasm")]
+                        Default::default(),
+                    );
                 }
             }
             #[cfg(target_family = "wasm")]
-            TabRequest::Import(name, text) => self.add(Some(name.into()), text.clone(), 0, w, cx),
+            TabRequest::Import(doc) => self.add(
+                Some(doc.path.clone()),
+                doc.text.clone(),
+                0,
+                w,
+                cx,
+                doc.project.clone(),
+            ),
             #[cfg(not(target_family = "wasm"))]
             TabRequest::Open(path) => self.open(path.clone(), w, cx),
+            #[cfg(not(target_family = "wasm"))]
+            TabRequest::Recovered(path, text) => {
+                let template = match notum_assets::SourceKind::for_path(path) {
+                    Some(notum_assets::SourceKind::Markdown) => ui::MARKDOWN,
+                    _ => ui::BLANK,
+                };
+                self.add(None, text.clone(), template, w, cx);
+                self.current().update(cx, |app, cx| {
+                    app.saved.clear();
+                    app.dirty = true;
+                    app.status = "Recovered copy · Save As to keep it".into();
+                    cx.notify();
+                });
+                self.refresh(w, cx);
+            }
             TabRequest::Activate(id) => {
                 if let Some(i) = self.index(*id) {
                     self.activate(i, false, w, cx);
@@ -409,6 +459,12 @@ impl Tabs {
     }
 
     fn close(&mut self, target: Option<EntityId>, w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(not(target_family = "wasm"))]
+        for doc in &self.documents {
+            if target.is_none_or(|id| id == doc.entity_id()) {
+                doc.update(cx, |app, _| app.draft.discard());
+            }
+        }
         let Some(id) = target else {
             w.remove_window();
             return;

@@ -34,7 +34,7 @@ mod syntax;
 pub use syntax::{SyntaxStyle, highlight_style, syntax_style};
 
 mod document;
-pub use document::{Heading, Page, at_byte, export_bytes, on_page, outline};
+pub use document::{Heading, Page, at_byte, export_bytes, export_bytes_in, on_page, outline};
 
 mod icons;
 pub use icons::Icon;

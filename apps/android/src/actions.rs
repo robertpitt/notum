@@ -18,6 +18,7 @@ pub enum Panel {
     Settings,
     Discard,
     Help,
+    Conflict,
 }
 
 #[derive(Clone)]
@@ -27,8 +28,15 @@ pub enum Command {
     Filter,
     Mode(Mode),
     Open,
+    Project,
+    ProofTeX,
+    Merge,
+    Member,
+    Reload,
+    Resize,
     Save(bool),
     Export(&'static str),
+    Share(&'static str),
     New(usize),
     Switch(usize),
     Close,
@@ -57,6 +65,15 @@ pub enum Command {
 }
 
 impl Viewer {
+    fn check_current_file(&self) {
+        if self.pending.is_none() {
+            let tab = self.docs.current();
+            if let Some(uri) = &tab.uri {
+                host::check_external(tab.id, uri, &tab.saved);
+            }
+        }
+    }
+
     fn writing(&mut self) {
         if self.mode() == Mode::Read {
             self.docs.current_mut().mode = Mode::Write;
@@ -81,6 +98,7 @@ impl Viewer {
             return;
         }
         let closing = self.panel == Some(Panel::Discard);
+        self.menu_scroll.set_offset(gpui::point(px(0.), px(0.)));
         self.query.clear();
         self.panel = None;
         self.notice = None;
@@ -88,6 +106,12 @@ impl Viewer {
             && matches!(
                 cmd,
                 C::Open
+                    | C::Project
+                    | C::ProofTeX
+                    | C::Merge
+                    | C::Member
+                    | C::Reload
+                    | C::Share(_)
                     | C::Save(_)
                     | C::Export(_)
                     | C::New(_)
@@ -100,6 +124,7 @@ impl Viewer {
             return;
         }
         let before = self.preferences;
+        self.remember_view();
         match cmd {
             C::Dismiss | C::Filter => {}
             C::Panel(panel) => self.panel = Some(panel),
@@ -115,12 +140,67 @@ impl Viewer {
                 if i < self.docs.tabs.len() && i != self.docs.active {
                     self.docs.active = i;
                     self.activate();
+                    self.check_current_file();
+                }
+                if self.docs.current().external.is_some() {
+                    self.panel = Some(Panel::Conflict);
                 }
             }
             C::Close if self.docs.current().dirty() => self.panel = Some(Panel::Discard),
             C::Discard | C::Close => {
+                host::forget(self.docs.current().id);
                 self.docs.close();
                 self.activate();
+                self.check_current_file();
+            }
+            C::Member => {
+                let name = self.docs.current().name.clone();
+                match self.raster.export("notum-project", 0, name, None, cx) {
+                    Ok(()) => self.pending = Some(Pending::Member(self.docs.snapshot())),
+                    Err(error) => self.notice = Some(error),
+                }
+            }
+            C::Merge => {
+                self.pending = Some(Pending::Export("Combined.notum-project".into(), false));
+                host::publication("merge", "");
+            }
+            C::ProofTeX => {
+                self.pending = Some(Pending::Export("LaTeX-proof.pdf".into(), false));
+                host::publication("tex", "");
+            }
+            C::Project => {
+                self.pending = Some(Pending::Open);
+                host::open_project();
+            }
+            C::Resize => {
+                self.docs.split_ratio = if self.docs.split_ratio < 0.5 {
+                    0.5
+                } else if self.docs.split_ratio < 0.6 {
+                    0.6
+                } else {
+                    0.4
+                };
+                self.docs.current_mut().mode = Mode::Split;
+                self.notice = Some(format!(
+                    "Source {:.0}% · Preview {:.0}%",
+                    self.docs.split_ratio * 100.,
+                    (1. - self.docs.split_ratio) * 100.
+                ));
+            }
+            C::Reload => {
+                let doc = self.docs.current_mut();
+                if !doc.dirty()
+                    && let Some(workspace::External::Changed(source)) = doc.external.take()
+                {
+                    host::forget(doc.id);
+                    doc.cursor = source.floor_char_boundary(doc.cursor.min(source.len()));
+                    doc.words =
+                        unicode_segmentation::UnicodeSegmentation::unicode_words(source.as_str())
+                            .count();
+                    doc.source = source.clone();
+                    doc.saved = source;
+                    self.activate();
+                }
             }
             C::Open => {
                 self.pending = Some(Pending::Open);
@@ -128,12 +208,17 @@ impl Viewer {
             }
             C::Save(as_new) => {
                 let doc = self.docs.current();
+                if !as_new && doc.external.is_some() {
+                    self.panel = Some(Panel::Conflict);
+                    return;
+                }
                 let snapshot = self.docs.snapshot();
                 let uri = if as_new { None } else { doc.uri.as_deref() };
                 host::save(uri, &doc.name, &snapshot.source, &doc.saved);
                 self.pending = Some(Pending::Save(snapshot, closing));
             }
-            C::Export(ext) => {
+            C::Export(ext) | C::Share(ext) => {
+                let share = matches!(cmd, C::Share(_));
                 let doc = self.docs.current();
                 let stem = Path::new(&doc.name)
                     .file_stem()
@@ -142,11 +227,33 @@ impl Viewer {
                 let index = self.viewport.current_page();
                 let name = if matches!(ext, "png" | "svg") {
                     format!("{stem}-{}.{ext}", index + 1)
+                } else if notum_latex::Template::ALL.iter().any(|t| t.name() == ext) {
+                    format!("{stem}.{ext}.zip")
                 } else {
                     format!("{stem}.{ext}")
                 };
-                match self.raster.export(ext, index, cx) {
-                    Ok(()) => self.pending = Some(Pending::Export(name)),
+                if matches!(ext, "ua1.pdf" | "a2u.pdf" | "proof.pdf" | "requested.zip") {
+                    let request = if ext == "requested.zip" {
+                        let Some(current) = self.raster.document() else {
+                            self.notice = Some("Wait for a successful preview first.".into());
+                            return;
+                        };
+                        match current.review(&doc.name) {
+                            Ok(value) => value,
+                            Err(error) => {
+                                self.notice = Some(error);
+                                return;
+                            }
+                        }
+                    } else {
+                        String::new()
+                    };
+                    self.pending = Some(Pending::Publication(self.docs.snapshot(), ext, name));
+                    host::publication(ext, &request);
+                    return;
+                }
+                match self.raster.export(ext, index, doc.name.clone(), None, cx) {
+                    Ok(()) => self.pending = Some(Pending::Export(name, share)),
                     Err(error) => self.notice = Some(error),
                 }
             }
@@ -295,6 +402,7 @@ impl Viewer {
             );
             host::save_settings(&json.to_string());
         }
+        self.checkpoint(false);
     }
 
     pub(super) fn help(&self) -> Option<notum_ide::CommandHelp> {
@@ -312,18 +420,39 @@ impl Viewer {
     }
 
     fn exported_bytes(&mut self, ext: &str, result: Result<Vec<u8>, String>) {
-        let Some(Pending::Export(name)) = &self.pending else {
+        if let Some(Pending::Member(snapshot)) = &self.pending {
+            let doc = self.docs.current();
+            if doc.id != snapshot.id || doc.source != snapshot.source {
+                self.pending = None;
+                self.notice = Some("The root changed. Choose a project file again.".into());
+            } else {
+                match result {
+                    Ok(bytes) => {
+                        self.pending = Some(Pending::Open);
+                        host::edit_member(&bytes);
+                    }
+                    Err(error) => {
+                        self.pending = None;
+                        self.notice = Some(error);
+                    }
+                }
+            }
+            return;
+        }
+        let Some(Pending::Export(name, share)) = &self.pending else {
             return;
         };
         match result {
             Ok(bytes) => {
                 let mime = match ext {
-                    "pdf" => "application/pdf",
+                    "pdf" | "ua1.pdf" | "a2u.pdf" | "proof.pdf" => "application/pdf",
                     "html" => "text/html",
                     "svg" => "image/svg+xml",
-                    _ => "image/png",
+                    "png" => "image/png",
+                    "notum-project" => "application/octet-stream",
+                    _ => "application/zip",
                 };
-                host::export(name, mime, &bytes);
+                host::export(name, mime, &bytes, *share);
             }
             Err(error) => {
                 self.pending = None;
@@ -345,6 +474,66 @@ impl Viewer {
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub(super) fn host_event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
+            Event::Accessibility(enabled, reading) => self.access.enable(enabled, reading),
+            Event::AccessibleAction(action) => {
+                if matches!(action.as_str(), "forward" | "backward") {
+                    let forward = action == "forward";
+                    if self.panel.is_some() {
+                        let amount = self.menu_scroll.bounds().size.height
+                            * if forward { -0.8 } else { 0.8 };
+                        let mut offset = self.menu_scroll.offset();
+                        offset.y += amount;
+                        self.menu_scroll.set_offset(offset);
+                    } else if self.mode() != Mode::Write {
+                        self.dispatch(
+                            if forward {
+                                Command::Next
+                            } else {
+                                Command::Previous
+                            },
+                            cx,
+                        );
+                    }
+                } else if let Some(cmd) = self.access.command(&action) {
+                    self.dispatch(cmd, cx);
+                }
+            }
+            Event::Hinge(hinge) => self.hinge = hinge,
+            Event::RecoveryError(error) => self.notice = Some(error),
+            Event::Checkpoint => self.checkpoint(true),
+            Event::Resume => self.check_current_file(),
+            Event::Unchanged { id, uri } => {
+                let active = self.docs.current().id == id;
+                if let Some(tab) = self
+                    .docs
+                    .tabs
+                    .iter_mut()
+                    .find(|t| t.id == id && t.uri.as_ref() == Some(&uri))
+                {
+                    tab.external = None;
+                    if active && self.panel == Some(Panel::Conflict) {
+                        self.panel = None;
+                    }
+                }
+            }
+            Event::External { id, uri, source } => {
+                let active = self.docs.current().id == id;
+                if let Some(tab) = self
+                    .docs
+                    .tabs
+                    .iter_mut()
+                    .find(|t| t.id == id && t.uri.as_ref() == Some(&uri))
+                {
+                    tab.external = match source {
+                        Some(text) if text == *tab.saved => None,
+                        Some(text) => Some(workspace::External::Changed(std::sync::Arc::new(text))),
+                        None => Some(workspace::External::Unavailable),
+                    };
+                    if active && tab.external.is_some() && self.pending.is_none() {
+                        self.panel = Some(Panel::Conflict);
+                    }
+                }
+            }
             Event::Shortcut(key) => {
                 use Command as C;
                 let i = self.docs.active;
@@ -378,7 +567,11 @@ impl Viewer {
                 if change.revision <= self.editor.revision {
                     return;
                 }
-                if self.editor.apply(&mut doc.source, change).is_none() {
+                if self
+                    .editor
+                    .apply(std::sync::Arc::make_mut(&mut doc.source), change)
+                    .is_none()
+                {
                     host::edit("snapshot", "");
                     return;
                 }
@@ -387,7 +580,9 @@ impl Viewer {
                 doc.cursor = doc
                     .source
                     .floor_char_boundary(doc.cursor.min(doc.source.len()));
-                self.raster.compile(doc.source.clone(), &doc.name, false);
+                self.raster
+                    .compile_for((*doc.source).clone(), &doc.name, false, doc.project_uri());
+                self.checkpoint(false);
             }
             Event::Cursor { revision, offset } => {
                 let doc = self.docs.current_mut();
@@ -395,6 +590,7 @@ impl Viewer {
                     && let Some(byte) = self.editor.cursor(&doc.source, offset)
                 {
                     doc.cursor = byte;
+                    self.checkpoint(false);
                 }
             }
             Event::Scroll(line) => {
@@ -403,27 +599,72 @@ impl Viewer {
                 {
                     let y = doc.scroll.preview(line) / document::PAGE_UNITS;
                     self.viewport.follow(y);
+                    self.checkpoint(false);
                 }
             }
             Event::Filter(query) => self.query = query.trim().to_lowercase(),
             Event::Opened { uri, name, source } => {
-                self.pending = None;
+                if matches!(self.pending, Some(Pending::Open)) {
+                    self.pending = None;
+                }
+                self.remember_view();
                 self.docs.open(uri, name, source);
+                self.panel = self
+                    .docs
+                    .current()
+                    .external
+                    .is_some()
+                    .then_some(Panel::Conflict);
                 self.activate();
+                self.checkpoint(self.docs.current().transfer.is_some());
             }
             Event::Saved { uri, name } => {
                 if let Some(Pending::Save(snapshot, closing)) = self.pending.take() {
                     self.notice = Some(format!("Saved {name}"));
+                    let active = self.docs.current().id == snapshot.id;
                     let old_name = self.docs.current().name.clone();
+                    let old_uri = self.docs.current().uri.clone();
                     self.docs.saved(snapshot, uri, name);
                     let doc = self.docs.current();
-                    if closing && !doc.dirty() {
+                    if active && closing && !doc.dirty() {
+                        host::forget(doc.id);
                         self.docs.close();
                         self.notice = None;
                         self.activate();
-                    } else if old_name != doc.name {
-                        self.raster.compile(doc.source.clone(), &doc.name, false);
+                        self.check_current_file();
+                    } else if active && (old_name != doc.name || old_uri != doc.uri) {
+                        self.raster.compile_for(
+                            (*doc.source).clone(),
+                            &doc.name,
+                            false,
+                            doc.project_uri(),
+                        );
                     }
+                    self.checkpoint(true);
+                }
+            }
+            Event::Shared(name) => {
+                self.pending = None;
+                self.notice = Some(format!("Ready to share {name}"));
+            }
+            Event::Publication(settings) => {
+                if !matches!(self.pending, Some(Pending::Publication(..))) {
+                    return;
+                }
+                let Some(Pending::Publication(snapshot, ext, name)) = self.pending.take() else {
+                    return;
+                };
+                let doc = self.docs.current();
+                if doc.id != snapshot.id || doc.source != snapshot.source {
+                    self.notice = Some("Document changed. Export again.".into());
+                    return;
+                }
+                match self
+                    .raster
+                    .export(ext, 0, doc.name.clone(), Some(settings), cx)
+                {
+                    Ok(()) => self.pending = Some(Pending::Export(name, false)),
+                    Err(error) => self.notice = Some(error),
                 }
             }
             Event::Exported(name) => {
@@ -436,7 +677,9 @@ impl Viewer {
             }
             Event::Cancelled => self.pending = None,
             Event::Back => match self.panel {
-                Some(Panel::Main | Panel::Discard) => self.dispatch(Command::Dismiss, cx),
+                Some(Panel::Main | Panel::Discard | Panel::Conflict) => {
+                    self.dispatch(Command::Dismiss, cx)
+                }
                 Some(_) => self.dispatch(Command::Panel(Panel::Main), cx),
                 None => host::finish(),
             },

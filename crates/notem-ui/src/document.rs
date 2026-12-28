@@ -198,6 +198,27 @@ pub fn export_bytes<'a>(
     index: usize,
     html: impl FnOnce() -> notum_svg::Result<String>,
 ) -> notum_svg::Result<std::borrow::Cow<'a, [u8]>> {
+    encode(ext, pages, index, None, html)
+}
+
+/// Export a revision from its own project directory or active mount.
+pub fn export_bytes_in<'a>(
+    ext: &str,
+    pages: &'a [Arc<String>],
+    index: usize,
+    base: &std::path::Path,
+    html: impl FnOnce() -> notum_svg::Result<String>,
+) -> notum_svg::Result<std::borrow::Cow<'a, [u8]>> {
+    encode(ext, pages, index, Some(base), html)
+}
+
+fn encode<'a>(
+    ext: &str,
+    pages: &'a [Arc<String>],
+    index: usize,
+    base: Option<&std::path::Path>,
+    html: impl FnOnce() -> notum_svg::Result<String>,
+) -> notum_svg::Result<std::borrow::Cow<'a, [u8]>> {
     use std::borrow::Cow;
     if matches!(ext, "svg" | "png") && index >= pages.len() {
         return Err("Page outside document".into());
@@ -210,10 +231,16 @@ pub fn export_bytes<'a>(
             }
             .preview(index + 1)?,
         ),
-        "pdf" => Cow::Owned(notum_pdf::export_svg(
-            &pages.iter().map(|p| p.as_str()).collect::<Vec<_>>(),
-            &notum_svg::font_dir(),
-        )?),
+        "pdf" => {
+            let pages = pages.iter().map(|p| p.as_str()).collect::<Vec<_>>();
+            let faces = notum_svg::font_dir();
+            Cow::Owned(match base {
+                Some(base) => {
+                    notum_pdf::export_svg_in(&pages, &faces, notum_pdf::Profile::Standard, base)?
+                }
+                None => notum_pdf::export_svg(&pages, &faces)?,
+            })
+        }
         "html" => Cow::Owned(html()?.into_bytes()),
         _ => return Err("Unknown export format".into()),
     })

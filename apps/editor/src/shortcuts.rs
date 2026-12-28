@@ -56,6 +56,17 @@ fn identifier(cmd: Cmd, label: &str) -> String {
     match cmd {
         New(n) => format!("file.new.{n}"),
         Open => "file.open".into(),
+        #[cfg(not(target_family = "wasm"))]
+        Recover => "file.recover".into(),
+        OpenProject => "file.openProject".into(),
+        DownloadProject => "file.downloadProject".into(),
+        PdfProfile => "export.pdfProfile".into(),
+        #[cfg(not(target_family = "wasm"))]
+        ReplayProject => "export.projectSettings".into(),
+        #[cfg(not(target_family = "wasm"))]
+        CompareProjects => "file.compareProjects".into(),
+        #[cfg(target_family = "wasm")]
+        ProjectAction(action) => format!("file.project.{action:?}"),
         Save(false) => "file.save".into(),
         Save(true) => "file.saveAs".into(),
         Close => "window.close".into(),

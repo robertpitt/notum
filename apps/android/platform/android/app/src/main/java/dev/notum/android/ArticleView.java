@@ -1,6 +1,8 @@
 package dev.notum.android;
 
 import android.view.Gravity;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.view.View;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
@@ -18,11 +20,30 @@ final class ArticleView extends FrameLayout {
     private long sequence;
     private String base = "";
     private int scroll;
+    private final String positionKey;
+    private final SharedPreferences positions;
+    private boolean ready;
+    private float scale;
 
-    ArticleView(MainActivity activity) {
+    ArticleView(MainActivity activity, long tab) {
         super(activity);
+        positionKey = Long.toString(tab);
+        positions = activity.getSharedPreferences("article-positions", Context.MODE_PRIVATE);
+        scroll = positions.getInt(positionKey, 0);
+        scale = positions.getFloat(positionKey + ".zoom", 0);
         setContentDescription("HTML preview");
         setSaveEnabled(false);
+    }
+
+    static void forget(Context context, long id) {
+        context.getSharedPreferences("article-positions", Context.MODE_PRIVATE).edit()
+                .remove(Long.toString(id)).remove(id + ".zoom").apply();
+    }
+
+    void remember() {
+        if (!ready || web == null) return;
+        scroll = web.getScrollY();
+        positions.edit().putInt(positionKey, scroll).putFloat(positionKey + ".zoom", scale).apply();
     }
 
     private void create() {
@@ -47,8 +68,22 @@ final class ArticleView extends FrameLayout {
             public void onPageFinished(WebView view, String url) {
                 if (view == web && url.equals(base)) {
                     view.clearHistory();
-                    view.scrollTo(0, scroll);
+                    if (scale > 0) {
+                        @SuppressWarnings("deprecation") float current = view.getScale();
+                        if (current > 0) view.zoomBy(Math.min(10f, Math.max(.1f, scale / current)));
+                    }
+                    view.postOnAnimation(() -> {
+                        if (view == web && url.equals(base)) {
+                            view.scrollTo(0, scroll);
+                            ready = true;
+                        }
+                    });
                 }
+            }
+
+            @Override
+            public void onScaleChanged(WebView view, float oldScale, float newScale) {
+                if (ready && view == web) scale = newScale;
             }
 
             @Override
@@ -62,6 +97,8 @@ final class ArticleView extends FrameLayout {
 
     void dispose() {
         if (web != null) {
+            remember();
+            ready = false;
             removeView(web);
             web.destroy();
             web = null;
@@ -69,6 +106,7 @@ final class ArticleView extends FrameLayout {
     }
 
     private void unavailable() {
+        ready = false;
         dispose();
         TextView fallback = new TextView(getContext());
         fallback.setGravity(Gravity.CENTER);
@@ -97,7 +135,8 @@ final class ArticleView extends FrameLayout {
             // Use an isolated origin. The article contains embedded assets
             // and its own CSP. This call loads the supplied bytes locally.
             base = "https://notum.invalid/article/" + ++sequence;
-            scroll = web.getScrollY();
+            if (ready) scroll = web.getScrollY();
+            ready = false;
             web.loadDataWithBaseURL(base, new String(html, StandardCharsets.UTF_8),
                     "text/html", "UTF-8", base);
         } catch (RuntimeException unavailableProvider) {

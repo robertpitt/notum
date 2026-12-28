@@ -7,6 +7,13 @@ pub const MOVE: i32 = 2;
 pub const CANCEL: i32 = 3;
 pub const ADD: i32 = 5;
 pub const REMOVE: i32 = 6;
+pub const HOVER_MOVE: i32 = 7;
+pub const SCROLL: i32 = 8;
+pub const HOVER_ENTER: i32 = 9;
+pub const HOVER_EXIT: i32 = 10;
+// Android KeyEvent.META_*_ON, shared by Java and the NDK.
+pub const SHIFT: i32 = 1;
+pub const CTRL: i32 = 0x1000;
 const FLAG_CANCELED: i32 = 0x20;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -25,9 +32,27 @@ pub struct Sample {
     pub flags: i32,
     pub count: usize,
     pub contacts: [Contact; MAX],
+    pub pointer: Pointer,
+}
+
+#[derive(Default, Debug, Copy, Clone)]
+pub struct Pointer {
+    pub pressure: Option<f32>,
+    pub modifiers: i32,
+    pub wheel: [f32; 2],
 }
 
 impl Sample {
+    pub fn force(&self, phase: Phase, contact: Contact) -> Option<f32> {
+        if phase == Phase::Cancel || self.contacts[0].id != contact.id {
+            return None;
+        }
+        self.pointer
+            .pressure
+            .filter(|p| p.is_finite() && *p >= 0.)
+            .map(|p| p.min(1.))
+    }
+
     pub fn valid(&self) -> bool {
         if self.action == CANCEL {
             return true;
@@ -36,7 +61,8 @@ impl Sample {
             return false;
         }
         match self.action {
-            DOWN | UP if self.count == 1 => (),
+            DOWN | UP | HOVER_ENTER | HOVER_MOVE | HOVER_EXIT if self.count == 1 => (),
+            SCROLL if self.count == 1 && self.pointer.wheel.into_iter().all(f32::is_finite) => (),
             ADD | REMOVE if self.count > 1 => (),
             MOVE => (),
             _ => return false,
@@ -68,6 +94,8 @@ pub enum Phase {
 pub enum Gesture {
     Touch(u64, Phase, Contact),
     Pinch(Phase, f32, f32, f32),
+    Hover(Contact, bool, i32),
+    Wheel(Contact, [f32; 2], i32),
 }
 
 #[derive(Default, Clone, Copy)]
@@ -112,6 +140,32 @@ impl Recognizer {
     ) {
         if !s.valid() || s.action == CANCEL {
             self.cancel(send);
+            return;
+        }
+        // Hover and wheel events have their own device and time sequence.
+        // Interleaving them must never cancel or rebase an ongoing drag.
+        if matches!(s.action, HOVER_ENTER | HOVER_MOVE | HOVER_EXIT | SCROLL) {
+            if !matches!(self.state, State::Idle) {
+                return;
+            }
+            let point = s.contacts[0];
+            let keys = s.pointer.modifiers;
+            let [dx, dy] = s.pointer.wheel;
+            if s.action != SCROLL {
+                send(Gesture::Hover(point, s.action == HOVER_EXIT, keys));
+            } else if keys & CTRL != 0 && dy != 0. && eligible(point) {
+                let delta = (dy.clamp(-5., 5.) * 0.2).exp2() - 1.;
+                send(Gesture::Pinch(Phase::Start, point.x, point.y, 0.));
+                send(Gesture::Pinch(Phase::Move, point.x, point.y, delta));
+                send(Gesture::Pinch(Phase::End, point.x, point.y, 0.));
+            } else if dx != 0. || dy != 0. {
+                let lines = if keys & SHIFT != 0 && dx == 0. {
+                    [dy, 0.]
+                } else {
+                    [-dx, dy]
+                };
+                send(Gesture::Wheel(point, lines, keys));
+            }
             return;
         }
         if s.action == DOWN {

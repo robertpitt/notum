@@ -75,6 +75,39 @@ fn thesis_sections(tex: &mut String, settings: &Settings) -> Result<()> {
     Ok(())
 }
 
+// Only the 2020/11/20 release of elsarticle was verified with this fix.
+// Keep the publisher's title page style, including its preprint line and date.
+const ELSEVIER_PREAMBLE: &str = r"% elsarticle 3.3 appends a space after the full-width title footer box.
+\makeatletter
+\@ifclasslater{elsarticle}{2020/11/20}{%
+  \@ifclasslater{elsarticle}{2020/11/21}{}{%
+    \let\notum@pprintTitle\ps@pprintTitle
+    \def\ps@pprintTitle{%
+      \notum@pprintTitle
+      \let\notum@footer\@oddfoot
+      \def\@oddfoot{\notum@footer\unskip}%
+      \let\@evenfoot\@oddfoot}%
+  }%
+}{}
+\makeatother
+\pdfstringdefDisableCommands{\def\corref#1{}}
+";
+
+// hyperxmp replays \addresses inside an invisible box at the end of the file.
+// The class would typeset the corresponding author's footnote mark a second
+// time, in a zero-width column. Leave the original mark and metadata intact.
+const ACM_AFTER_TITLE: &str = r"% Avoid replaying author note marks in acmart 1.83 + hyperxmp 5.9 metadata.
+\makeatletter
+\@ifclasslater{acmart}{2022/02/19}{%
+  \@ifclasslater{acmart}{2022/02/20}{}{%
+    \@ifpackagelater{hyperxmp}{2020/11/22}{%
+      \@ifpackagelater{hyperxmp}{2020/11/23}{}{\let\@authornotemark\relax}%
+    }{}%
+  }%
+}{}
+\makeatother
+";
+
 fn preamble(
     paper: &Paper,
     out: &mut Project,
@@ -160,6 +193,9 @@ fn preamble(
             _ => writeln!(tex, "\\documentclass{{{}}}", template.name())?,
         }
         tex.push_str(&packages);
+        if template == Template::Elsevier {
+            tex.push_str(ELSEVIER_PREAMBLE);
+        }
     }
     if article && has("chapter") {
         out.warnings.push(
@@ -427,7 +463,11 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, settings: &Settings) -> Re
             }
             "equation" => {
                 let tree = b.display_tree.as_ref().ok_or("missing display equation")?;
-                let body = math::display(tree, conference).map_err(|e| at(b, e))?;
+                let wide = template == Template::Revtex && b.span_all;
+                let body = math::display(tree, conference && !wide).map_err(|e| at(b, e))?;
+                if wide {
+                    tex.push_str("\n\\begin{widetext}\n");
+                }
                 if b.note.is_empty() {
                     writeln!(tex, "\n\\begin{{equation*}}\n  {body}\n\\end{{equation*}}")?;
                 } else {
@@ -456,6 +496,9 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, settings: &Settings) -> Re
                         }
                     }
                     writeln!(tex, "  \\label{{{id}}}\n\\end{{{env}}}")?;
+                }
+                if wide {
+                    tex.push_str("\\end{widetext}\n");
                 }
             }
             "code" => crate::typography::code(&mut tex, &b.text, conference)?,
@@ -679,7 +722,7 @@ impl Document<'_> {
                     &heading,
                     &authors,
                     &summary,
-                    publication.keywords.as_deref(),
+                    publication,
                 )?;
             } else {
                 if acm {
@@ -730,6 +773,13 @@ impl Document<'_> {
                 }
                 if make_title {
                     tex.push_str("\\maketitle\n");
+                    if acm
+                        && authors
+                            .iter()
+                            .any(|(_, data)| data.is_some_and(|a| a.corresponding))
+                    {
+                        tex.push_str(ACM_AFTER_TITLE);
+                    }
                     if !acm
                         && self.template != Template::Thesis
                         && !front.clone().any(|b| b.kind == "abstract")

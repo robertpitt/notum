@@ -157,12 +157,16 @@ public class EditorTest {
         try {
             picker(Intent.ACTION_CREATE_DOCUMENT, file, KeyEvent.KEYCODE_S);
             awaitContent(resolver, file, "# Heading\n\n😀 **Café**");
+            // A provider can expose the bytes before the editor receives the
+            // save acknowledgement. Wait for the state visible to the author.
+            await("First save acknowledged", () -> !activity.hasUnsavedChanges());
             // Save to the remembered URI and verify truncation, then close the
             // tab so reopening cannot simply switch to the existing buffer.
             String shorter = "# Résumé\n";
             app.runOnMainSync(() -> editor.getText().replace(0, editor.length(), shorter));
             key(KeyEvent.KEYCODE_S);
             awaitContent(resolver, file, shorter);
+            await("Second save acknowledged", () -> !activity.hasUnsavedChanges());
             // A stale tab cannot truncate bytes saved by another writer.
             try {
                 Documents.writeChecked(resolver, file, "overwrite".getBytes(StandardCharsets.UTF_8),

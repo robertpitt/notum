@@ -7,10 +7,35 @@
 <link rel="icon" href="data:,">
 <style>
 html, body { margin: 0; height: 100%; overflow: hidden; background: #f2f2f8; color: #39394e; font: 16px system-ui; }
+#storage { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #loading { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
 body:has(canvas) #loading { display: none; }
+dialog.project {
+    color: inherit; border: 1px solid #d4d4df; border-radius: 16px; padding: 24px;
+    width: min(30rem, 80vw); max-height: 80vh; box-shadow: 0 16px 64px #16152c44;
+}
+.project::backdrop { background: #21204455; }
+.project h2 { margin: 0; font-size: 20px; }
+.project p { font-size: 14px; line-height: 1.5; }
+.project button, .project select, .project textarea, .project input:not([type=checkbox]) {
+    font: inherit; color: inherit; background: white; border: 1px solid #c4c5d2; border-radius: 8px; padding: 8px;
+}
+.project label { display: block; padding: 4px; overflow-wrap: anywhere; }
+.project label[hidden] { display:none; }
+.project details, .project pre { max-height: 24vh; overflow: auto; margin-top: 1em; }
+.project pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.project input:not([type=checkbox]), .project select, .project textarea { width: 100%; box-sizing: border-box; }
+.project:has(textarea) { width: min(54rem, 80vw); }
+.project textarea { height: 40vh; margin-top: 1em; font: 14px/1.5 monospace; }
+.project footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 1.25em; }
+.project button:disabled { opacity: 0.5; cursor: default; }
+.typeset p { overflow-wrap: anywhere; }
+.typeset textarea { resize: vertical; }
+.project button { padding: 8px 16px; cursor: pointer; }
+.project button:last-child { background: #4847b6; color: white; border-color: #4847b6; }
 </style>
 <body>
+<output id="storage" aria-live="polite"></output>
 <div id="loading" role="status">Opening Notum…</div>
 <script type="module">
 try {

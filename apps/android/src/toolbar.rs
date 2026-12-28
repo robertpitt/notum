@@ -1,6 +1,7 @@
 //! Phone composition of the same mode switch, buttons and rows as the desktop.
 use crate::{
     Command as C, Panel, Pending, Viewer,
+    accessibility::Accessible,
     viewport::{MAX_ZOOM, MIN_ZOOM},
 };
 use gpui::{AnyElement, Context, Div, FontWeight, Role, div, prelude::*, px, rgb};
@@ -35,13 +36,15 @@ impl Viewer {
         icon_button(name, name, tone, Touch)
             .child(icon.paint(color))
             .when(enabled, |b| {
-                b.on_click(cx.listener(move |v, _, _, cx| v.dispatch(command.clone(), cx)))
+                b.accessible(&self.access, name, &command)
+                    .on_click(cx.listener(move |v, _, _, cx| v.dispatch(command.clone(), cx)))
             })
             .into_any_element()
     }
 
     fn label(&self, name: &'static str, command: C, cx: &mut Context<Self>) -> AnyElement {
         action(name, name, Tone::Plain, Touch)
+            .accessible(&self.access, name, &command)
             .on_click(cx.listener(move |v, _, _, cx| v.dispatch(command.clone(), cx)))
             .into_any_element()
     }
@@ -51,6 +54,7 @@ impl Viewer {
         let wide = self.width > 610.;
         let switch = segments().children(Mode::ALL.into_iter().map(|mode| {
             mode_button(mode, self.mode(), Touch)
+                .accessible(&self.access, mode.label(), &C::Mode(mode))
                 .on_click(cx.listener(move |v, _, _, cx| v.dispatch(C::Mode(mode), cx)))
         }));
         bar(BAR)
@@ -102,7 +106,9 @@ impl Viewer {
         let label = match &self.pending {
             Some(Pending::Save(..)) => "Saving…".to_owned(),
             Some(Pending::Open) => "Opening…".to_owned(),
-            Some(Pending::Export(_)) => "Exporting…".to_owned(),
+            Some(Pending::Publication(..)) => "Reviewing output settings…".to_owned(),
+            Some(Pending::Member(..)) => "Reading project files…".to_owned(),
+            Some(Pending::Export(..)) => "Exporting…".to_owned(),
             None => self.notice.clone().unwrap_or(name),
         };
         let count = self.raster.analysis().map_or(0, |a| a.diagnostics.len());
@@ -139,7 +145,15 @@ impl Viewer {
             .border_b_1()
             .border_color(rgb(RULE))
             .child(
-                notem_ui::document_name(label, tab.dirty())
+                notem_ui::document_name(label.clone(), tab.dirty())
+                    .accessible(
+                        &self.access,
+                        &format!(
+                            "Documents, {label}{}",
+                            if tab.dirty() { ", unsaved" } else { "" }
+                        ),
+                        &C::Panel(Panel::Documents),
+                    )
                     .role(Role::Button)
                     .flex_1()
                     .min_w_0()
@@ -153,6 +167,17 @@ impl Viewer {
             .child(
                 div()
                     .id("document-detail")
+                    .accessible(
+                        &self.access,
+                        &status,
+                        &C::Panel(if hint {
+                            Panel::Help
+                        } else if problems {
+                            Panel::Problems
+                        } else {
+                            Panel::Outline
+                        }),
+                    )
                     .role(Role::Button)
                     .flex_none()
                     .text_color(rgb(if problems { ERROR } else { SUBTLE }))
@@ -231,7 +256,12 @@ impl Viewer {
             .items_center()
             .child(self.icon(Icon::Previous, "Previous page", C::Previous, i > 0, cx))
             .child(
-                action("outline", label, Tone::Plain, Touch)
+                action("outline", label.clone(), Tone::Plain, Touch)
+                    .accessible(
+                        &self.access,
+                        &format!("Outline, page {label}"),
+                        &C::Panel(Panel::Outline),
+                    )
                     .on_click(cx.listener(|v, _, _, cx| v.dispatch(C::Panel(Panel::Outline), cx))),
             )
             .child(self.icon(Icon::Next, "Next page", C::Next, i + 1 < count, cx))
@@ -255,6 +285,11 @@ impl Viewer {
             .child(
                 action("fit", format!("{:.0}%", zoom * 100.), Tone::Selected, Touch)
                     .aria_label("Fit width")
+                    .accessible(
+                        &self.access,
+                        &format!("Fit width, {:.0} percent", zoom * 100.),
+                        &C::Fit,
+                    )
                     .on_click(cx.listener(|v, _, _, cx| v.dispatch(C::Fit, cx))),
             )
             .child(self.icon(

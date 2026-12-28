@@ -128,6 +128,8 @@ pub struct Preview {
     #[cfg(target_os = "macos")]
     article: article::Article,
     #[cfg(target_os = "macos")]
+    pub(super) project_base: std::path::PathBuf,
+    #[cfg(target_os = "macos")]
     pdf: Option<Arc<pdf::Document>>,
     list: ListState,
     pages: Vec<Page>,
@@ -216,6 +218,8 @@ impl Preview {
             #[cfg(target_os = "macos")]
             article: Default::default(),
             #[cfg(target_os = "macos")]
+            project_base: Default::default(),
+            #[cfg(target_os = "macos")]
             pdf: None,
             list,
             pages: vec![],
@@ -250,7 +254,7 @@ impl Preview {
                     .zip(&pages)
                     .any(|(a, b)| !Arc::ptr_eq(&a.svg, &b.svg)))
         {
-            self.pdf = Some(pdf::Document::new(&pages));
+            self.pdf = Some(pdf::Document::new(&pages, &self.project_base));
         }
         self.pages = pages;
         if changed {
@@ -347,7 +351,8 @@ impl Preview {
             #[cfg(target_os = "macos")]
             {
                 self.article.detach();
-                self.pdf = (format == Format::Pdf).then(|| pdf::Document::new(&self.pages));
+                self.pdf = (format == Format::Pdf)
+                    .then(|| pdf::Document::new(&self.pages, &self.project_base));
             }
             self.tiles.clear();
             self.schedule(cx);

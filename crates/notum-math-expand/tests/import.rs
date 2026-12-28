@@ -113,3 +113,48 @@ fn explicit_selection_can_reduce_large_libraries_to_one_alias() {
     assert_eq!(report.imported, 1);
     assert!(report.source.contains("Wanted"));
 }
+
+#[test]
+fn omitted_conventions_warn_without_changing_the_imported_source() {
+    let tex = r"% β
+\newcommand{\R}{r}
+\renewcommand{\R}{s}
+\newcommand{\bx}[1][0]{#1}
+\newcommand{\calA}{\unknown}
+\newcommand{\E}{e}
+\newcommand{\Ordinary}{\unknown}";
+    let result = extract_latex(tex).unwrap();
+    assert_eq!(result.imported, 1);
+    assert_eq!(result.source, "@math {\n    @define(\"E\") { e }\n}\n");
+    assert_eq!(result.diagnostics.len(), 4, "{result:?}");
+    for (issue, declaration, expansion) in [
+        (&result.diagnostics[0], r"\renewcommand{\R}", r"\mathbb{R}"),
+        (&result.diagnostics[1], r"\newcommand{\bx}", r"\bm{x}"),
+        (
+            &result.diagnostics[2],
+            r"\newcommand{\calA}",
+            r"\mathcal{A}",
+        ),
+    ] {
+        assert_eq!(issue.offset, tex.find(declaration).unwrap());
+        assert!(issue.message.contains(expansion), "{issue:?}");
+        assert!(issue.message.contains("@math(shorthand: off)"));
+    }
+    assert!(!result.diagnostics[3].message.contains("shorthand"));
+}
+
+#[test]
+fn missing_selected_conventions_report_the_actual_default() {
+    let defs = Definitions::notum();
+    for (name, _) in notum_math_expand::shorthand_commands() {
+        let result = notum_math_expand::extract_selected("", false, &[name]).unwrap();
+        assert!(result.source.is_empty());
+        assert_eq!(result.diagnostics.len(), 1);
+        let cmd = format!("\\{name}");
+        let expansion = defs.expand(&cmd).unwrap();
+        assert_ne!(expansion, cmd);
+        let msg = &result.diagnostics[0].message;
+        assert!(msg.contains(expansion.as_ref()), "{msg}");
+        assert!(msg.contains("@math(shorthand: off)"));
+    }
+}

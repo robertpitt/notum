@@ -55,3 +55,16 @@ fn import_fragment_selection_preserves_dependencies() {
     let output = String::from_utf8(result.stdout).unwrap();
     assert!(output.contains("Selected") && output.contains("Helper") && !output.contains("Other"));
 }
+
+#[test]
+fn export_the_reviewable_shorthand_vocabulary() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_notum"))
+        .args(["import-math", "--shorthands"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let names: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(names["R"], r"\mathbb{R}");
+    assert_eq!(names["bx"], r"\bm{x}");
+    assert!(names.get("frac").is_none());
+}

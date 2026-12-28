@@ -25,6 +25,23 @@ pub enum Event {
         name: String,
     },
     Exported(String),
+    Publication(crate::document::Publication),
+    Shared(String),
+    Unchanged {
+        id: i64,
+        uri: String,
+    },
+    External {
+        id: i64,
+        uri: String,
+        source: Option<String>,
+    },
+    Resume,
+    Checkpoint,
+    RecoveryError(String),
+    Hinge(Option<[f32; 4]>),
+    Accessibility(bool, bool),
+    AccessibleAction(String),
     Error(String),
     Cancelled,
     Back,
@@ -32,7 +49,8 @@ pub enum Event {
 
 #[cfg(target_os = "android")]
 pub use crate::bridge::{
-    edit, export, finish, layout, open, replace, save, save_settings, set_source, settings,
+    check_external, edit, edit_member, export, finish, forget, layout, open, open_project,
+    project_path, publication, recovery_path, replace, save, save_settings, set_source, settings,
 };
 
 #[cfg(target_os = "android")]
@@ -100,14 +118,25 @@ mod test_host {
 
     pub fn listen(_: &mut Context<Viewer>) {}
     pub fn layout(_: bool, _: f32, _: f32, _: f32, _: f32, _: bool) {}
-    pub fn set_source(_: &str) {}
+    pub fn set_source(_: &str, _: i64, _: usize) {}
+    pub fn recovery_path() -> Option<std::path::PathBuf> {
+        None
+    }
+    pub fn project_path(_: &str) -> Option<std::path::PathBuf> {
+        None
+    }
+    pub fn check_external(_: i64, _: &str, _: &str) {}
+    pub fn forget(_: i64) {}
     pub fn settings() -> String {
         String::new()
     }
     pub fn save_settings(_: &str) {}
     pub fn open() {}
+    pub fn open_project() {}
+    pub fn edit_member(_: &[u8]) {}
+    pub fn publication(_: &str, _: &str) {}
     pub fn save(_: Option<&str>, _: &str, _: &str, _: &str) {}
-    pub fn export(_: &str, _: &str, _: &[u8]) {}
+    pub fn export(_: &str, _: &str, _: &[u8], _: bool) {}
     pub fn edit(_: &str, _: &str) {}
     pub fn replace(_: usize, _: usize, _: &str) {}
     pub fn finish() {}
@@ -115,7 +144,9 @@ mod test_host {
 
 #[cfg(any(target_os = "android", test))]
 pub(super) mod text {
+    use notum_diagnostics::FileId;
     use notum_ide::{Expansion, authoring};
+    use notum_syntax::{TokenKind, Tree, highlight, parse};
     use std::ops::Range;
 
     /// Android positions count UTF-16 code units. Round malformed offsets
@@ -138,11 +169,13 @@ pub(super) mod text {
     }
 
     // Flat triples are cheap to hand to Android in one JNI call. The high
-    // byte contains font flags. The low three bytes are opaque RGB.
+    // byte contains font flags. The low three bytes are opaque RGB. A -1
+    // style at the end of the array marks a pair of inclusive fold rows.
     pub fn colors(source: &str) -> Vec<i32> {
         let mut result = Vec::new();
+        let tree = parse(FileId(0), source);
         let (mut byte, mut units) = (0, 0);
-        for (range, ink) in notum_syntax::highlight::runs(source) {
+        for (range, ink) in highlight::runs_for(source, &tree) {
             let style = notem_ui::syntax_style(ink);
             units += source[byte..range.start].encode_utf16().count() as i32;
             // A heading can itself contain italic or bold markup. Advance
@@ -155,7 +188,42 @@ pub(super) mod text {
                 style.rgb as i32 | (style.bold as i32) << 24 | (style.italic as i32) << 25,
             ]);
         }
+        for (first, last) in folds(source, &tree) {
+            result.extend([first as i32, last as i32, -1]);
+        }
         result
+    }
+
+    // Match desktop folding. Keep the opening line and any unrelated
+    // content after a closing delimiter visible.
+    fn folds(source: &str, tree: &Tree) -> Vec<(usize, usize)> {
+        let breaks: Vec<_> = source.match_indices('\n').map(|(at, _)| at).collect();
+        let row = |at| breaks.partition_point(|&line| line < at);
+        let spans = tree.commands.iter().map(|c| &c.span).chain(
+            tree.tokens
+                .iter()
+                .filter(|t| t.kind == TokenKind::FencedCode)
+                .map(|t| &t.span),
+        );
+        let mut ranges = Vec::new();
+        for span in spans {
+            let first = row(span.start);
+            let mut last = row(span.end);
+            if last <= first {
+                continue;
+            }
+            let stop = breaks.get(last).copied().unwrap_or(source.len());
+            let tail = source[span.end..stop].trim();
+            if !tail.is_empty() && !tail.starts_with("//") {
+                last -= 1;
+            }
+            if first < last {
+                ranges.push((first, last));
+            }
+        }
+        ranges.sort_unstable_by_key(|&(first, last)| (first, std::cmp::Reverse(last)));
+        ranges.dedup_by_key(|range| range.0);
+        ranges
     }
 
     /// The first pair is the original replacement range. Remaining pairs
@@ -225,7 +293,22 @@ pub(super) mod text {
         fn syntax_runs_follow_utf16_even_after_multibyte_source() {
             assert!(!colors("# **Heading** with *emphasis*").is_empty());
             let colors = colors("😀\n# Hello");
-            assert!(colors.chunks_exact(3).any(|run| run[..2] == [5, 10]));
+            assert!(
+                colors
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .any(|run| run[..2] == [5, 10])
+            );
+        }
+
+        #[test]
+        fn folding_rows_keep_unrelated_text_visible_and_leave_colours_unchanged() {
+            let source = "# 😃\r\n@title {\r\n  Café\r\n} after\n\n```rust\nlet a = 2;\n```";
+            let tree = parse(FileId(0), source);
+            assert_eq!(folds(source, &tree), [(1, 2), (5, 7)]);
+            assert_eq!(highlight::runs(source), highlight::runs_for(source, &tree));
+            assert!(colors(source).ends_with(&[1, 2, -1, 5, 7, -1]));
         }
     }
 }

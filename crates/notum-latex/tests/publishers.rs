@@ -246,6 +246,41 @@ fn floating_preferences_and_panel_width_follow_the_manuscript() {
 }
 
 #[test]
+fn elsevier_keeps_the_class_footer_and_trims_only_its_spurious_trailing_space() {
+    let mut style = settings(Template::Elsevier);
+    let tex = project(STUDY, &style).source;
+    assert!(tex.contains(r"\@ifclasslater{elsarticle}{2020/11/20}"));
+    assert!(tex.contains(r"\@ifclasslater{elsarticle}{2020/11/21}"));
+    assert!(tex.contains(r"\def\@oddfoot{\notum@footer\unskip}"));
+    assert!(!tex.contains("nopreprintline"));
+    assert!(!tex.contains(r"\hfuzz"));
+    style.options.body_only = true;
+    assert!(!project(STUDY, &style).source.contains("pprintTitle"));
+    assert!(
+        !project(STUDY, &settings(Template::Article))
+            .source
+            .contains("pprintTitle")
+    );
+}
+
+#[test]
+fn acm_prints_the_corresponding_mark_before_guarding_the_metadata_pass() {
+    let mut style = settings(Template::Acm);
+    let tex = project(STUDY, &style).source;
+    let (before, after) = tex.split_once(r"\maketitle").unwrap();
+    assert!(before.contains(r"\authornote{Corresponding author.}"));
+    assert!(after.contains(r"\@ifclasslater{acmart}{2022/02/19}"));
+    assert!(after.contains(r"\@ifpackagelater{hyperxmp}{2020/11/22}"));
+    assert!(after.contains(r"\let\@authornotemark\relax"));
+    assert!(!tex.contains(r"\hfuzz"));
+
+    let ordinary = STUDY.replace(", corresponding: true", "");
+    assert!(!project(&ordinary, &style).source.contains("authornotemark"));
+    style.anonymous = true;
+    assert!(!project(STUDY, &style).source.contains("authornotemark"));
+}
+
+#[test]
 #[ignore = "requires local TeX with the publisher classes and bibliography styles"]
 fn compile_available_publisher_classes_and_thesis() {
     let name = std::env::var("NOTUM_TEST_TEX_ENGINE").unwrap_or_else(|_| "tectonic".into());
@@ -267,5 +302,34 @@ fn compile_available_publisher_classes_and_thesis() {
             "{template:?} {:?}",
             report.issues
         );
+        assert!(
+            !report
+                .issues
+                .iter()
+                .any(|(_, message)| message.contains("Overfull")),
+            "{template:?} title page or body overflow: {:?}",
+            report.issues
+        );
     }
+}
+
+#[test]
+fn wide_equations_and_running_titles_use_the_selected_class() {
+    let src = r#"@title(short_title: "Rates & samples") { Comparing rates }
+@author(affiliation: "Research lab") { A. Example }
+@columns(2) {
+    @equation(id: first, span: all) { a=b }
+    @equation(id: second) { x=y }
+}
+See @ref(first) and @ref(second)."#;
+    let revtex = project(src, &settings(Template::Revtex));
+    let (_, display) = revtex.source.split_once(r"\begin{widetext}").unwrap();
+    let (wide, rest) = display.split_once(r"\end{widetext}").unwrap();
+    assert!(wide.contains(r"\label{first}"));
+    assert!(rest.contains(r"\label{second}"));
+    assert!(!rest.contains("widetext"));
+    assert!(!revtex.source.contains("titlerunning"));
+    let lncs = project(src, &settings(Template::Lncs));
+    assert!(lncs.source.contains(r"\titlerunning{Rates \& samples}"));
+    assert!(!lncs.source.contains("widetext"));
 }

@@ -2,6 +2,7 @@ package dev.notum.android;
 
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.pdf.PdfRenderer;
 import android.os.ParcelFileDescriptor;
 import java.io.File;
@@ -32,12 +33,15 @@ final class PdfPreview implements AutoCloseable {
         }
     }
 
-    byte[] page(int index, int width, int height) {
+    byte[] page(int index, int width, int height, int pageWidth, int pageHeight, int x, int y) {
         try (PdfRenderer.Page page = renderer.openPage(index)) {
             Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
             try {
                 bitmap.eraseColor(Color.WHITE);
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                Matrix transform = new Matrix();
+                transform.setScale((float) pageWidth / page.getWidth(), (float) pageHeight / page.getHeight());
+                transform.postTranslate(-x, -y);
+                page.render(bitmap, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                 // ARGB_8888's native byte order on ARM64 is RGBA.
                 byte[] bytes = new byte[bitmap.getByteCount()];
                 bitmap.copyPixelsToBuffer(ByteBuffer.wrap(bytes));

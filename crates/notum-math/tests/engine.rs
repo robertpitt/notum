@@ -3,6 +3,23 @@ use roxmltree::Document;
 use std::{collections::BTreeSet, sync::Arc};
 
 #[test]
+fn display_labels_keep_structural_operands_separate_from_inline_selection() -> Result<()> {
+    let mut engine = Engine::new()?;
+    let body = r"f(t)=\frac{1}{t}";
+    let display = engine.typeset(body, Style::display())?;
+    assert_eq!(display.text, "f(t)=(1)/(t)");
+    let restored = notum_math::display(engine.font(), display.mathml(), 11.)?;
+    assert_eq!(restored.text, display.text);
+    assert_eq!(engine.typeset(body, Style::inline())?.text, "f(t)=1t");
+    let nested = engine.typeset(r"\frac{x+1}{\sqrt{a^2}}", Style::display())?;
+    assert_eq!(nested.text, "(x+1)/(sqrt((a)^(2)))");
+    let stack = engine.typeset(r"\binom{n}{k}", Style::display())?;
+    assert!(stack.text.contains("stack(n, k)"));
+    assert!(!stack.text.contains('/'));
+    Ok(())
+}
+
+#[test]
 fn test_typeset_reuses_an_outline_across_script_sizes() -> Result<()> {
     // -- Setup & Fixtures
     let mut engine = Engine::new()?;

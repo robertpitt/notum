@@ -1,5 +1,5 @@
 //! The phone uses a searchable action list in place of desktop menus.
-use super::{Command as C, Panel as P, Viewer, toolbar::BAR};
+use super::{Command as C, Panel as P, Viewer, accessibility::Accessible, toolbar::BAR};
 use gpui::{Context, FontWeight, Role, div, prelude::*, px, rgb};
 use notem_ui::{Density::Touch, Icon, TEMPLATES, bar, color::*, row};
 use notum_analysis::SymbolKind;
@@ -21,6 +21,7 @@ impl P {
             P::Export => "Export",
             P::Settings => "Settings",
             P::Discard => "Unsaved changes",
+            P::Conflict => "File changed",
         }
     }
 }
@@ -54,7 +55,7 @@ impl Viewer {
         let header = bar(BAR)
             .bg(rgb(CHROME))
             .px_1()
-            .when(!matches!(panel, P::Main | P::Discard), |h| {
+            .when(!matches!(panel, P::Main | P::Discard | P::Conflict), |h| {
                 h.child(self.icon(Icon::Back, "Back", C::Panel(P::Main), true, cx))
             })
             .child(
@@ -67,7 +68,7 @@ impl Viewer {
                     .text_size(px(18.))
                     .child(title),
             )
-            .when(!matches!(panel, P::Discard | P::Help), |h| {
+            .when(!matches!(panel, P::Discard | P::Help | P::Conflict), |h| {
                 h.child(self.icon(Icon::Find, "Filter actions", C::Filter, true, cx))
             })
             .child(self.icon(Icon::Close, "Dismiss", C::Dismiss, true, cx));
@@ -87,8 +88,20 @@ impl Viewer {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.menu_scroll)
             .p_3()
             .bg(rgb(SURFACE))
+            .when(panel == P::Conflict, |list| {
+                let doc = self.docs.current();
+                let reason = match doc.external {
+                    Some(crate::workspace::External::Unavailable) => {
+                        "is no longer available. Reopen it or save a copy."
+                    }
+                    _ if doc.dirty() => "changed outside Notum. Save a copy to keep both versions.",
+                    _ => "changed outside Notum. Reload to read the updated file.",
+                };
+                list.child(div().p_3().child(format!("{} {reason}", doc.name)))
+            })
             .when(panel == P::Discard, |list| {
                 list.child(div().p_3().child(format!(
                     "Discard your changes to {}?",
@@ -138,6 +151,7 @@ impl Viewer {
                     _ => None,
                 };
                 row(("action", i), selected, Touch)
+                    .accessible(&self.access, &name, &cmd)
                     .role(Role::Button)
                     .aria_label(name.clone())
                     .min_h(px(Touch.height()))
@@ -186,6 +200,8 @@ impl Viewer {
                     push(p.title(), C::Panel(p));
                 }
                 push("Close document", C::Close);
+                push("Open project folder…", C::Project);
+                push("Edit included file in a copy…", C::Member);
             }
             P::New => {
                 for (i, t) in TEMPLATES.iter().enumerate() {
@@ -201,7 +217,19 @@ impl Viewer {
                 }
                 push("New document", C::Panel(P::New));
                 push("Open…", C::Open);
+                push("Open project folder…", C::Project);
+                push("Edit included file in a copy…", C::Member);
                 push("Close current document", C::Close);
+            }
+            P::Conflict => {
+                let doc = self.docs.current();
+                if !doc.dirty()
+                    && matches!(doc.external, Some(crate::workspace::External::Changed(_)))
+                {
+                    push("Reload from disk", C::Reload);
+                }
+                push("Save a copy…", C::Save(true));
+                push("Keep local version", C::Dismiss);
             }
             P::Discard => {
                 push("Keep editing", C::Dismiss);
@@ -211,6 +239,8 @@ impl Viewer {
             P::Help => {}
             P::Edit => {
                 push("Command help", C::Panel(P::Help));
+                push("Toggle code folding", C::Edit("fold"));
+                push("Unfold all", C::Edit("unfoldAll"));
                 push("Next problem", C::Problem(false));
                 push("Previous problem", C::Problem(true));
                 push("Suggestions", C::Panel(P::Suggestions));
@@ -272,6 +302,20 @@ impl Viewer {
                 ] {
                     push(name, C::Export(ext));
                 }
+                push("Share PDF…", C::Share("pdf"));
+                push("Share current page as PNG…", C::Share("png"));
+                push("Share current page as SVG…", C::Share("svg"));
+                push("Save project copy…", C::Export("notum-project"));
+                push("Compare project copies…", C::Merge);
+                push("Review project outputs…", C::Export("requested.zip"));
+                push("Recompile a LaTeX ZIP…", C::ProofTeX);
+                push("PDF/UA-1 for review…", C::Export("ua1.pdf"));
+                push("PDF/A-2u with RGB profile…", C::Export("a2u.pdf"));
+                push("Print proof with bleed…", C::Export("proof.pdf"));
+                for template in notum_latex::Template::ALL {
+                    let name = template.name();
+                    push(&format!("Editable LaTeX · {name} (.zip)"), C::Export(name));
+                }
             }
             P::Settings => {
                 push("Increase text size", C::Font(1));
@@ -310,6 +354,9 @@ impl Viewer {
                     push(&format!("{} preview", f.label()), C::Format(f));
                 }
                 push("Fit width", C::Fit);
+                if self.hinge.is_none() {
+                    push("Change split proportions", C::Resize);
+                }
             }
             P::Outline => {
                 for h in self.raster.headings() {

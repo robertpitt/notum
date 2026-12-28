@@ -1,0 +1,13 @@
+[package]
+name = "notum-publish"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+notum-assets.workspace = true
+notum-svg.workspace = true
+notum-html.workspace = true
+notum-latex.workspace = true
+notum-pdf.workspace = true
+sha2.workspace = true

@@ -129,6 +129,17 @@ pub fn price(text: &str) -> bool {
         return true;
     };
     let before = &after[..end];
+    // A numeric coefficient immediately followed by a TeX control word
+    // identifies units or a multiplier even beside another number.
+    if after.as_bytes()[end] == b'$'
+        && !before.ends_with('\\')
+        && before
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .strip_prefix('\\')
+            .is_some_and(|s| s.starts_with(|c: char| c.is_ascii_alphabetic()))
+    {
+        return false;
+    }
     after.as_bytes()[end] != b'$'
         || before.ends_with('\\')
         || ((before.ends_with(char::is_whitespace) || before.ends_with('|'))

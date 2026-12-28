@@ -128,6 +128,39 @@ More $x + \frca{1}{2}$.
 }
 
 #[test]
+fn disabled_shorthand_explains_the_default_without_offering_a_spelling_fix() {
+    let source = r#"Before $\R$.
+@columns(1) {
+@math(shorthand: off)
+Café $\R + \bx$.
+@math { @define("R") { r } }
+Explicit $\R$.
+@equation { \calA }
+}
+After $\calA$."#;
+    let a = analyze(source);
+    assert_eq!(a.diagnostics.len(), 3, "{:?}", a.diagnostics);
+    for (issue, (cmd, expansion)) in a.diagnostics.iter().zip([
+        (r"\R", r"\mathbb{R}"),
+        (r"\bx", r"\bm{x}"),
+        (r"\calA", r"\mathcal{A}"),
+    ]) {
+        assert_eq!(issue.code, "F0502");
+        assert_eq!(a.files.slice(&issue.primary), Some(cmd));
+        assert!(issue.fixes.is_empty(), "{issue:?}");
+        let help = issue.help.as_deref().unwrap();
+        assert!(help.contains(expansion));
+        assert!(help.contains("@define"));
+    }
+    assert_eq!(
+        a.diagnostics[0].primary.range.start,
+        source.find(r"\R +").unwrap()
+    );
+    let valid = source.replace("shorthand: off", "shorthand: on");
+    assert!(analyze(&valid).diagnostics.is_empty());
+}
+
+#[test]
 fn precise_errors_do_not_cascade() {
     let a = analyze("@page(A4, margin: 20px)\n@columns(1) { Hi }");
     assert_eq!(a.diagnostics.len(), 1, "{:?}", a.diagnostics);

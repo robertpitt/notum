@@ -28,6 +28,7 @@ impl Args<'_> {
 
     pub(super) fn publication(&mut self) -> Result<Publication> {
         Ok(Publication {
+            short_title: self.metadata("title", "short_title")?,
             keywords: self.metadata("title", "keywords")?,
             conference: self.metadata("title", "conference")?,
             date: self.metadata("title", "date")?,

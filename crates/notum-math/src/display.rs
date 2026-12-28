@@ -175,16 +175,26 @@ fn render(
         svg.push_str(chunk);
     }
     svg.push_str("</g>");
-    fn plain(node: &Element, out: &mut String) {
+    fn plain(node: &Element, out: &mut String, display: bool) {
+        let (start, between, end) = if display {
+            notum_page::formula_delimiters(node.kind.name(), node.attribute("linethickness"))
+        } else {
+            ("", "", "")
+        };
+        out.push_str(start);
         if let Some(text) = node.text() {
             out.push_str(text)
         }
-        for child in &node.children {
-            plain(child, out)
+        for (index, child) in node.children.iter().enumerate() {
+            if index != 0 {
+                out.push_str(between);
+            }
+            plain(child, out, display);
         }
+        out.push_str(end);
     }
     let mut text = String::new();
-    plain(expr, &mut text);
+    plain(expr, &mut text, expr.attribute("display") != Some("inline"));
     let mut ink = notum_page::Drawing::default();
     ink.put(0., frame.up, frame.ink);
     Ok(Formula {

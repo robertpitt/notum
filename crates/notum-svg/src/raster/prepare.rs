@@ -52,7 +52,13 @@ fn checked_uses(root: Node<'_, '_>) -> Option<usize> {
         || root.attributes().any(|a| {
             !matches!(
                 a.name(),
-                "lang" | "width" | "height" | "viewBox" | "data-font" | "data-math_font"
+                "lang"
+                    | "width"
+                    | "height"
+                    | "viewBox"
+                    | "data-font"
+                    | "data-math_font"
+                    | "data-project_fonts"
             )
         })
     {

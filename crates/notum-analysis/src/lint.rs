@@ -1,13 +1,72 @@
 //! Optional advice on an already analysed revision. No I/O or layout.
 use crate::{Analysis, SymbolKind, symbols};
-use notum_diagnostics::{Diagnostic, Severity};
+use notum_diagnostics::{Diagnostic, FileId, Severity};
 use notum_syntax::{Mode, TokenKind};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+// Only the prefix before the first notation directive is guaranteed to use
+// native defaults. Don't infer expansion order across includes or programs.
+fn early_shorthand(a: &Analysis, warnings: &mut Vec<Diagnostic>) {
+    let [tree] = a.trees.as_slice() else { return };
+    let file = FileId(0);
+    let source = a.files.source(file).unwrap();
+    if !a.diagnostics.is_empty()
+        || !source.contains("@define")
+        || notum_parser::uses_program(source)
+    {
+        return;
+    }
+    let mut end = source.len();
+    let mut later = HashMap::new();
+    for cmd in &tree.commands {
+        match &source[cmd.name.clone()] {
+            "include" => return,
+            "math" => end = end.min(cmd.span.start),
+            "define" => {
+                if let Some(parent) = cmd.parent.map(|i| &tree.commands[i])
+                    && parent.parent.is_none()
+                    && &source[parent.name.clone()] == "math"
+                    && let Some(arg) = cmd.args.iter().find(|a| a.name.is_none())
+                    && let Some(body) = &cmd.body
+                {
+                    let span = symbols::inner(source, arg.value.clone());
+                    let name = &source[span.clone()];
+                    if let Some(default) = notum_math_expand::shorthand_expansion(name)
+                        && source[body.clone()].trim() != default
+                    {
+                        later.insert(name, (default, file.span(span)));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for token in &tree.tokens {
+        if later.is_empty() || token.span.start >= end || warnings.len() >= 128 {
+            break;
+        }
+        if token.kind == TokenKind::MathCommand
+            && let Some(name) = source[token.span.clone()].strip_prefix('\\')
+            && let Some((default, declaration)) = later.remove(name)
+        {
+            let warning = Diagnostic::error(
+                "F0705",
+                file,
+                token.span.clone(),
+                format!("\\{name} expands to {default} before its explicit definition"),
+            );
+            warnings.push(warning.related(declaration, "defined here").help(
+                "Move the @math block above the first use if the definition should apply throughout.",
+            ));
+        }
+    }
+}
 
 impl Analysis {
     /// Additional warnings in source order. These never change build validity.
     pub fn lint(&self) -> Vec<Diagnostic> {
         let mut warnings = Vec::new();
+        early_shorthand(self, &mut warnings);
         let used: HashSet<_> = self
             .references
             .iter()
@@ -104,6 +163,55 @@ impl Analysis {
 mod tests {
     use super::*;
     use crate::analyze;
+    #[test]
+    fn late_definitions_flag_only_the_first_implicit_use_of_each_spelling() {
+        let source = r#"Café $\R + \R$.
+@equation { \bx + \calA }
+@math {
+  @define("bx") { z }
+  @define("R") { r }
+  @define("calA") { \mathcal{A} }
+}
+Now $\R$ and $\bx$."#;
+        let a = analyze(source);
+        assert!(a.diagnostics.is_empty(), "{:?}", a.diagnostics);
+        let warnings = a.lint();
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        for (w, (name, body)) in warnings
+            .iter()
+            .zip([("R", r"\mathbb{R}"), ("bx", r"\bm{x}")])
+        {
+            let cmd = format!("\\{name}");
+            assert_eq!(w.code, "F0705");
+            assert_eq!(w.severity, Severity::Warning);
+            assert_eq!(w.primary.range.start, source.find(&cmd).unwrap());
+            assert_eq!(a.files.slice(&w.primary), Some(cmd.as_str()));
+            assert_eq!(a.files.slice(&w.related[0].span), Some(name));
+            assert!(w.message.contains(body));
+            assert!(w.fixes.is_empty());
+        }
+    }
+
+    #[test]
+    fn explicit_local_or_unambiguous_notation_needs_no_warning() {
+        for source in [
+            r"Native $\R$.",
+            r#"@math { @define("R") { r } }
+Explicit $\R$."#,
+            r#"@code { $\R$ }
+@math { @define("R") { r } }"#,
+            r#"Outside $\R$.
+@columns(1) {
+@math { @define("R") { r } }
+Local $\R$.
+}"#,
+        ] {
+            let a = analyze(source);
+            assert!(a.diagnostics.is_empty(), "{:?}", a.diagnostics);
+            assert!(a.lint().is_empty(), "{source}");
+        }
+    }
+
     #[test]
     fn whitespace_fixes_preserve_crlf_and_literal_text() {
         let src = "Café. \t\r\n@code { a  \n b }\n@literal { a  \n b }\nHello.  ";

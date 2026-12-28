@@ -20,7 +20,7 @@ pub fn write(
 ) -> Result<String, Box<dyn std::error::Error>> {
     let (w, h) = (page.width, page.height);
     let mut families = String::new();
-    for key in ["font", "math_font"] {
+    for key in ["font", "math_font", "project_fonts"] {
         if let Some(name) = page.metadata[key].as_str() {
             families.push_str(&format!(r#" data-{key}="{}""#, escape(name)));
         }

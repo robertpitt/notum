@@ -1,0 +1,10 @@
+@theme(article-v1)
+@page(A5, margin: 13mm, font: pagella, language: en)
+@include("lesson.notum")
+@title(size: 24pt, color: teal) { One turn of the wheel }
+@paragraph(style: prompt) { Start at the right edge. Turn counterclockwise and measure height relative to the centre. The angle is in radians. }
+@model()
+@waveplot()
+@paragraph(style: kicker) { Mark the curve }
+@paragraph(style: prompt) { Mark the top, left and bottom of the wheel on the graph. Label each position with its angle. }
+@questions(12, 17)

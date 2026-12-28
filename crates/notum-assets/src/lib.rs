@@ -1,5 +1,16 @@
 //! Bounded project-relative reads shared by page and semantic exporters.
 #![forbid(unsafe_code)]
+mod settings;
+pub use settings::BuildRequest;
+mod archive;
+pub use archive::StoredZip;
+mod fonts;
+pub use fonts::{ProjectFonts, is_project_family};
+mod mount;
+pub use mount::Mount;
+mod package;
+mod track;
+pub use package::{MAX_PACKAGE, MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES, Package, pack, unpack};
 use std::{
     error::Error,
     fs,
@@ -7,6 +18,7 @@ use std::{
     path::{Component, Path, PathBuf},
     sync::OnceLock,
 };
+pub use track::track;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 pub const MAX_SOURCE: usize = 16 << 20;
@@ -60,6 +72,7 @@ fn read(path: &Path, limit: usize) -> Result<Vec<u8>> {
     if data.len() > limit {
         return Err("file grew beyond size limit".into());
     }
+    track::record(path);
     Ok(data)
 }
 
@@ -92,14 +105,22 @@ pub fn source(path: &Path) -> Result<String> {
 
 /// Probe optional Markdown artwork using the same path policy as figure().
 pub fn has_project_file(dir: &Path, name: &str) -> bool {
+    if let Some(mount) = mount::lookup(dir) {
+        return mount.file(name, usize::MAX).is_ok();
+    }
     project_path(dir, name).is_ok_and(|path| path.is_file())
 }
 
 fn project(dir: &Path, name: &str, limit: usize) -> Result<Vec<u8>> {
+    if let Some(mount) = mount::lookup(dir) {
+        let bytes = mount.file(name, limit)?;
+        track::record(&dir.join(name));
+        return Ok(bytes.to_vec());
+    }
     read(&project_path(dir, name)?, limit)
 }
 
-fn project_path(dir: &Path, name: &str) -> Result<PathBuf> {
+fn relative_path(name: &str) -> Result<&Path> {
     let relative = Path::new(name);
     if name.is_empty()
         || name.contains(['\\', ':'])
@@ -109,6 +130,11 @@ fn project_path(dir: &Path, name: &str) -> Result<PathBuf> {
     {
         return Err("expected a project-relative asset path".into());
     }
+    Ok(relative)
+}
+
+fn project_path(dir: &Path, name: &str) -> Result<PathBuf> {
+    let relative = relative_path(name)?;
     let mut path = dir.to_owned();
     for part in relative.components() {
         path.push(part);
@@ -134,6 +160,21 @@ pub fn figure(dir: &Path, name: &str) -> Result<Figure> {
     figure_with_budget(dir, name, &mut 0)
 }
 
+fn sniff_svg(dir: &Path, name: &str) -> Result<bool> {
+    if let Some(mount) = mount::lookup(dir) {
+        return Ok(!mount
+            .file(name, MAX_IMAGE)?
+            .starts_with(b"\x89PNG\r\n\x1a\n"));
+    }
+    let path = project_path(dir, name)?;
+    if !path.is_file() {
+        return Err("expected a regular image file".into());
+    }
+    let mut signature = [0u8; 8];
+    fs::File::open(path)?.read_exact(&mut signature)?;
+    Ok(signature != *b"\x89PNG\r\n\x1a\n")
+}
+
 /// Retain the decoded pixels from validation while the document budget allows.
 /// The byte and dimension limits apply independently to every input.
 pub fn figure_with_budget(dir: &Path, name: &str, remaining: &mut usize) -> Result<Figure> {
@@ -144,13 +185,7 @@ pub fn figure_with_budget(dir: &Path, name: &str, remaining: &mut usize) -> Resu
     } else if Path::new(name).extension().is_none() {
         // Sniff only the signature. The bounded read and full format validation
         // below still apply, even if the file changes between the two reads.
-        let path = project_path(dir, name)?;
-        if !path.is_file() {
-            return Err("expected a regular image file".into());
-        }
-        let mut signature = [0u8; 8];
-        fs::File::open(path)?.read_exact(&mut signature)?;
-        signature != *b"\x89PNG\r\n\x1a\n"
+        sniff_svg(dir, name)?
     } else {
         return Err("expected a PNG or SVG figure".into());
     };
@@ -181,30 +216,33 @@ pub fn figure_with_budget(dir: &Path, name: &str, remaining: &mut usize) -> Resu
             },
         )
     } else {
-        if bytes.len() < 24 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
-            return Err("invalid PNG header".into());
-        }
-        let w = u32::from_be_bytes(bytes[16..20].try_into()?);
-        let h = u32::from_be_bytes(bytes[20..24].try_into()?);
-        if w == 0 || h == 0 || w > 16384 || h > 16384 || u64::from(w) * u64::from(h) > 16_777_216 {
-            return Err("invalid or oversized PNG dimensions".into());
-        }
-        let png =
-            notum_page::Png::decode(bytes, remaining).map_err(|e| format!("invalid PNG: {e}"))?;
-        (
-            w.into(),
-            h.into(),
-            Artwork::Png {
-                image: png,
-                uri: OnceLock::new(),
-            },
-        )
+        png(bytes, remaining)?
     };
     Ok(Figure {
         width,
         height,
         artwork,
     })
+}
+
+fn png(bytes: Vec<u8>, remaining: &mut usize) -> Result<(f64, f64, Artwork)> {
+    if bytes.len() < 24 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") {
+        return Err("invalid PNG header".into());
+    }
+    let w = u32::from_be_bytes(bytes[16..20].try_into()?);
+    let h = u32::from_be_bytes(bytes[20..24].try_into()?);
+    if w == 0 || h == 0 || w > 16384 || h > 16384 || u64::from(w) * u64::from(h) > 16_777_216 {
+        return Err("invalid or oversized PNG dimensions".into());
+    }
+    let png = notum_page::Png::decode(bytes, remaining).map_err(|e| format!("invalid PNG: {e}"))?;
+    Ok((
+        w.into(),
+        h.into(),
+        Artwork::Png {
+            image: png,
+            uri: OnceLock::new(),
+        },
+    ))
 }
 
 // Only accept simple self-contained geometry. Reject references, active content,

@@ -20,6 +20,10 @@
         A00000000000000000000003 = {
             isa = PBXGroup;
             children = (
+                A00000000000000000000041,
+                A00000000000000000000039,
+                A00000000000000000000037,
+                A00000000000000000000035,
                 A00000000000000000000022,
                 A00000000000000000000024,
                 A00000000000000000000026,
@@ -67,6 +71,12 @@
             buildSettings = {};
             name = Release;
         };
+        A00000000000000000000037 = {isa = PBXFileReference; path = "Notum/OfflineTeX.swift"; sourceTree = "<group>"; lastKnownFileType = sourcecode.swift; };
+        A00000000000000000000038 = {isa = PBXBuildFile; fileRef = A00000000000000000000037; };
+        A00000000000000000000039 = {isa = PBXFileReference; path = "Notum/TeXBridge.js"; sourceTree = "<group>"; lastKnownFileType = sourcecode.javascript; };
+        A00000000000000000000040 = {isa = PBXBuildFile; fileRef = A00000000000000000000039; };
+        A00000000000000000000041 = {isa = PBXFileReference; path = "../editor/web/tex-worker.js"; sourceTree = "<group>"; lastKnownFileType = sourcecode.javascript; };
+        A00000000000000000000042 = {isa = PBXBuildFile; fileRef = A00000000000000000000041; };
         A00000000000000000000010 = {isa = PBXFileReference; path = Notum/NotumApp.swift; sourceTree = "<group>"; lastKnownFileType = sourcecode.swift; };
         A00000000000000000000011 = {isa = PBXFileReference; path = Notum/Compiler.swift; sourceTree = "<group>"; lastKnownFileType = sourcecode.swift; };
         A00000000000000000000012 = {isa = PBXFileReference; path = Notum/Bridge.h; sourceTree = "<group>"; lastKnownFileType = sourcecode.c.h; };
@@ -85,7 +95,7 @@
         A00000000000000000000016 = {
             isa = PBXSourcesBuildPhase;
             buildActionMask = 2147483647;
-            files = (A00000000000000000000017, A00000000000000000000018, A00000000000000000000023, A00000000000000000000025, A00000000000000000000027, A00000000000000000000029, A00000000000000000000031, A00000000000000000000021);
+            files = (A00000000000000000000036, A00000000000000000000038, A00000000000000000000017, A00000000000000000000018, A00000000000000000000023, A00000000000000000000025, A00000000000000000000027, A00000000000000000000029, A00000000000000000000031, A00000000000000000000021);
         };
         A00000000000000000000017 = {isa = PBXBuildFile; fileRef = A00000000000000000000010; };
         A00000000000000000000018 = {isa = PBXBuildFile; fileRef = A00000000000000000000011; };
@@ -101,9 +111,11 @@
         A00000000000000000000029 = {isa = PBXBuildFile; fileRef = A00000000000000000000028; };
         A00000000000000000000030 = {isa = PBXFileReference; path = SharedUI.swift; sourceTree = DERIVED_FILE_DIR; lastKnownFileType = sourcecode.swift; };
         A00000000000000000000031 = {isa = PBXBuildFile; fileRef = A00000000000000000000030; };
+        A00000000000000000000035 = {isa = PBXFileReference; path = Notum/Project.swift; sourceTree = "<group>"; lastKnownFileType = sourcecode.swift; };
+        A00000000000000000000036 = {isa = PBXBuildFile; fileRef = A00000000000000000000035; };
         A00000000000000000000034 = {isa = PBXFileReference; path = "../../examples/kitchen-sync.notum"; sourceTree = SOURCE_ROOT; lastKnownFileType = text; };
         A00000000000000000000032 = {isa = PBXBuildFile; fileRef = A00000000000000000000034; };
-        A00000000000000000000033 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000032); };
+        A00000000000000000000033 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000032, A00000000000000000000042, A00000000000000000000040); };
         A00000000000000000000019 = {isa = PBXFileReference; path = Notum.xcconfig; sourceTree = "<group>"; lastKnownFileType = text.xcconfig; };
     };
     rootObject = A00000000000000000000001;

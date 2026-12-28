@@ -55,7 +55,7 @@ pub(super) fn export_bytes<'a>(
             ..Default::default()
         },
         ExportTarget::File(ext) => {
-            return notem_ui::export_bytes(ext, pages, index, || {
+            return notem_ui::export_bytes_in(ext, pages, index, base, || {
                 notum_html::export(&*parse()?, base)
             });
         }
@@ -106,20 +106,14 @@ fn save_file(
             return Err("That file is open in another tab. Choose a different name.".into());
         }
     }
-    if let Some(old) = current
-        && (old == path
+    let replacing = current.as_ref().is_some_and(|old| {
+        old == &path
             || old
                 .canonicalize()
-                .is_ok_and(|p| Some(p) == path.canonicalize().ok()))
-        && !notum_assets::source(&old).is_ok_and(|disk| disk == saved)
-    {
-        return Err("File changed on disk. Use Save As to keep your work.".into());
-    }
+                .is_ok_and(|p| Some(p) == path.canonicalize().ok())
+    });
     let text = text.to_string();
-    if text.len() > notum_assets::MAX_SOURCE {
-        return Err("Source exceeds 16 MiB".into());
-    }
-    fs::write(&path, &text).map_err(|e| e.to_string())?;
+    recovery::save(&path, replacing.then_some(saved.as_str()), &text)?;
     Ok((path, text))
 }
 
@@ -223,6 +217,7 @@ impl Workspace {
                         this.path = Some(path);
                         this.saved = saved;
                         this.update_dirty(window, cx);
+                        this.checkpoint(cx);
                         this.error = None;
                         cx.emit(TabRequest::Saved);
                         this.revision += 1;
@@ -243,6 +238,8 @@ impl Workspace {
     /// Undoing back to the text on disk leaves nothing to save.
     pub(super) fn update_dirty(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let dirty = differs(self.editor.read(cx).text(), &self.saved);
+        #[cfg(target_family = "wasm")]
+        let dirty = dirty || self.project.changed;
         // Typing rarely changes the answer. Leave the native window alone.
         if std::mem::replace(&mut self.dirty, dirty) == dirty {
             return;

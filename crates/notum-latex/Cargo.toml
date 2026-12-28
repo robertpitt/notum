@@ -12,7 +12,6 @@ notum-layout.workspace = true
 notum-math-syntax.workspace = true
 notum-pdf.workspace = true
 biblatex = { version = "0.11", default-features = false }
-crc32fast = "1"
-
 [dev-dependencies]
+crc32fast = "1"
 notum-parser.workspace = true

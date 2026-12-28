@@ -1,0 +1,4 @@
+<paths>
+    <!-- Never expose drafts, imported projects or the rest of the cache. -->
+    <cache-path name="exports" path="notum-exports/" />
+</paths>

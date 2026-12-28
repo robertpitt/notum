@@ -7,6 +7,31 @@ use serde_json::Value;
 use std::{borrow::Cow, fmt, sync::Arc};
 use tiny_skia::Pixmap;
 
+/// Delimit structural operands in a display's plain-text alternative. Both
+/// typed placements and cached SVG use MathML child order. Inline selection
+/// text and visible glyphs are independent of these markers.
+pub fn formula_delimiters(
+    name: &str,
+    rule: Option<&str>,
+) -> (&'static str, &'static str, &'static str) {
+    match name {
+        // A binomial or stacked pair has no division bar.
+        "mfrac" if rule == Some("0") => ("stack(", ", ", ")"),
+        "mfrac" => ("(", ")/(", ")"),
+        "msqrt" => ("sqrt(", "", ")"),
+        "mroot" => ("root(", ", index ", ")"),
+        "msub" => ("(", ")_(", ")"),
+        "msup" => ("(", ")^(", ")"),
+        "msubsup" => ("subsup(", ", ", ")"),
+        "munder" => ("under(", ", ", ")"),
+        "mover" => ("over(", ", ", ")"),
+        "munderover" => ("underover(", ", ", ")"),
+        "mtable" => ("[", "; ", "]"),
+        "mtr" => ("", ", ", ""),
+        _ => ("", "", ""),
+    }
+}
+
 /// Escape text for double-quoted attributes and text nodes in SVG and HTML.
 /// Most labels, identifiers and roles can be emitted without copying.
 pub fn escape(text: &str) -> Cow<'_, str> {
@@ -292,6 +317,7 @@ pub struct Placed {
 }
 
 pub struct FixedPage {
+    pub project_fonts: Option<String>,
     pub font: String,
     pub math_font: String,
     pub width: f64,

@@ -1160,6 +1160,7 @@ impl<'a> Parser<'a> {
                 format!("Figure {n}")
             }
             "equation" => {
+                b.span_all = args.span_all("equation")?;
                 b.size_pt = args.points("size", 6., 64.)?;
                 b.tag_size_pt = args.points("tag_size", 6., 64.)?;
                 b.space_before_pt = args.points("space_before", 0., 144.)?;
@@ -1252,8 +1253,18 @@ impl<'a> Parser<'a> {
             .blocks
             .last()
             .is_some_and(|b| !matches!(b.kind.as_str(), "title" | "byline" | "abstract"));
+        // A full-page cover is a background for its semantic title. No
+        // intervening content or later page may reopen the title region.
+        let cover = self
+            .paper
+            .blocks
+            .first()
+            .is_some_and(|b| b.bleed == Some(Bleed::Page));
+        let cover_title = name == "title" && cover && self.paper.blocks.len() == 1;
         if matches!(name, "page" | "sources" | "title" | "author" | "abstract")
-            && (!self.paper.column_regions.is_empty() || body_started)
+            && (!self.paper.column_regions.is_empty()
+                || (body_started && !cover_title)
+                || (cover && matches!(name, "page" | "sources")))
         {
             return Err(format!(
                 "@{name} belongs before the body. Use @title {{ Title }} before your first # section"

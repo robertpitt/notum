@@ -44,3 +44,24 @@ fn rejects_invalid_metadata_at_the_command() {
         );
     }
 }
+
+#[test]
+fn a_title_can_follow_only_an_opening_full_page_background() {
+    let background = r#"@draw(bleed: page, alt: "Cover") {
+        @canvas(width: 240, height: 320)
+        @circle((120,160),10)
+    }"#;
+    let text = format!("{background}\n@title {{ TIDE }}\n@author {{ Mira }}\nBody");
+    let paper = parse_spanned(&text).unwrap().paper;
+    assert_eq!(paper.blocks[1].kind, "title");
+    assert_eq!(paper.blocks[1].text, "TIDE");
+    for invalid in [
+        text.replace("bleed: page", "bleed: spread"),
+        text.replace("@title", "Another block.\n@title"),
+        text.replace("@title", "@pagebreak\n@title"),
+        text.replace("@title", "@title { Repeated }\n@title"),
+        text.replace("@author", "@page(A5)\n@author"),
+    ] {
+        assert!(parse_spanned(&invalid).is_err(), "{invalid}");
+    }
+}

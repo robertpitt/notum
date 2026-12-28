@@ -349,7 +349,7 @@ pub fn export_prepared(prepared: &notum_layout::Prepared) -> Result<String> {
     article(paper, resources)
 }
 
-fn typography(p: &Paper) -> Result<String> {
+fn typography(p: &Paper, resources: &notum_layout::Resources) -> Result<String> {
     let dir = std::env::var_os("NOTUM_FONT_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_default();
@@ -370,7 +370,7 @@ fn typography(p: &Paper) -> Result<String> {
         Ok(())
     };
     if !p.font.is_empty() {
-        let bytes = notum_fonts::family_faces(&dir, &p.font)?;
+        let bytes = resources.fonts.text(&dir, &p.font)?;
         for (data, style) in bytes
             .iter()
             .zip(["", "font-weight:bold;", "font-style:italic;"])
@@ -379,11 +379,7 @@ fn typography(p: &Paper) -> Result<String> {
         }
     }
     if !p.math_font.is_empty() {
-        embed(
-            "NotumMath",
-            "",
-            &notum_fonts::family_math(&dir, &p.math_font)?,
-        )?;
+        embed("NotumMath", "", &resources.fonts.math(&dir, &p.math_font)?)?;
         css.push_str("math{font-family:NotumMath,math}");
     }
     if !p.font.is_empty() {
@@ -413,7 +409,7 @@ fn article(p: &Paper, resources: &notum_layout::Resources) -> Result<String> {
     } else {
         ""
     };
-    let css = typography(p)?;
+    let css = typography(p, resources)?;
     let font_policy = if p.font.is_empty() && p.math_font.is_empty() {
         ""
     } else {
@@ -699,9 +695,10 @@ fn article(p: &Paper, resources: &notum_layout::Resources) -> Result<String> {
             "figure" if b.graph.is_some() || b.artwork.is_some() => {
                 let fonts = match &figure_fonts {
                     Some(f) => f,
-                    None => figure_fonts.insert(notum_layout::FigureFonts::for_families(
+                    None => figure_fonts.insert(notum_layout::FigureFonts::for_project(
                         &p.font,
                         &p.math_font,
+                        &resources.fonts,
                     )?),
                 };
                 let alt = b.alt.clone().unwrap_or_else(|| plain(b));

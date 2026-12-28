@@ -101,6 +101,7 @@ pub extern "system" fn Java_dev_gpui_android_GpuiSurfaceView_touch(
     id1: i32,
     x1: f32,
     y1: f32,
+    pressure: f32,
 ) -> bool {
     std::panic::catch_unwind(|| {
         let mut contacts = [Contact::default(); MAX];
@@ -120,6 +121,48 @@ pub extern "system" fn Java_dev_gpui_android_GpuiSurfaceView_touch(
                 flags,
                 count: if id1 == -1 { 1 } else { 2 },
                 contacts,
+                pointer: Pointer {
+                    pressure: (pressure >= 0.).then_some(pressure),
+                    ..Pointer::default()
+                },
+            },
+        )
+    })
+    .unwrap_or(false)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_gpui_android_GpuiSurfaceView_pointer(
+    _: EnvUnowned,
+    _: JClass,
+    token: i64,
+    time_ns: i64,
+    action: i32,
+    device: i32,
+    modifiers: i32,
+    x: f32,
+    y: f32,
+    horizontal: f32,
+    vertical: f32,
+) -> bool {
+    std::panic::catch_unwind(|| {
+        let mut contacts = [Contact::default(); MAX];
+        contacts[0] = Contact { id: 0, x, y };
+        publish(
+            token,
+            Sample {
+                time_ns,
+                device,
+                action,
+                index: 0,
+                flags: 0,
+                count: 1,
+                contacts,
+                pointer: Pointer {
+                    modifiers,
+                    wheel: [horizontal, vertical],
+                    pressure: None,
+                },
             },
         )
     })
@@ -175,6 +218,7 @@ pub extern "system" fn Java_dev_gpui_android_GpuiSurfaceView_touchMany<'local>(
                 flags,
                 count,
                 contacts,
+                pointer: Pointer::default(),
             },
         ))
     })

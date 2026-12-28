@@ -295,6 +295,7 @@ pub struct Author {
 /// Optional submission fields on the manuscript title, independent of its layout.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Publication {
+    pub short_title: Option<String>,
     pub keywords: Option<String>,
     pub conference: Option<String>,
     pub date: Option<String>,

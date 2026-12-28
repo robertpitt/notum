@@ -13,7 +13,8 @@
     @equation { y = \sin \theta }
   }
   @cell {
-    @draw(color: teal, stroke: 2) {
+    @draw(color: teal, stroke: 2,
+          alt: "A radius at angle theta forms a right triangle. Its horizontal leg is x and its vertical leg is y.") {
       @point(O, 65, 65)
       @point(P, 98, 21)
       @circle(O, 55, fill: light-teal)
@@ -28,7 +29,8 @@
   }
 }
 
-@plot(domain: 0..4*pi, range: -1.4..1.4, thickness: 2pt) {
+@plot(domain: 0..4*pi, range: -1.4..1.4, thickness: 2pt,
+      alt: "Two cycles from zero to four pi. Cosine starts at one while sine rises from zero. Both range from minus one to one.") {
   @area(sin(x), color: light-teal)
   @function(sin(x), color: teal)
   @function(cos(x), color: orange)

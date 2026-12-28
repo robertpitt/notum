@@ -30,6 +30,52 @@ in Read mode. Typesetting and export run on the device.
 - **Actions → Export** generates a PDF or HTML document or a single SVG or PNG page.
   Export leaves the source and its saved state alone.
 
+## Project exchange and printing
+
+Open a `.notum-project` with **Open**. Each import creates a private
+working copy. **Save project copy…** under **Actions → Export** packages
+the current root with its referenced fragments, bibliography, data and
+artwork. Save an ordinary source file separately when you need one.
+Transfers accept up to 128 files and 32 MiB of payload. Approved project
+fonts include their licence and permission record. Reopen a source folder
+to refresh its snapshot after editing a companion.
+
+**Actions → Edit included file in a copy…** lists referenced Notum
+chapters, bibliographies and CSV files. Choose one, edit it and tap
+**Build copy** to open a separate private project tab. Failed builds leave
+the field open for correction. The original snapshot and unsaved root
+edits stay in their own tab. Finish the edit before leaving this dialog.
+Its text is only checkpointed after the new copy opens.
+
+Use **Compare project copies…** to reconcile independent edits. Select the
+shared original, your exported copy, then the incoming transfer. One-sided
+edits combine automatically. Choose one side for all whole-file conflicts
+before saving a new transfer. Reopen the result separately. Export any open
+drafts first, since the comparison reads only the three selected packages.
+
+Choose **Review project outputs…** for a root with shared settings such as
+`main.notum.settings.json`. Check the requested formats, template and
+profile hashes. Confirm before building a local delivery ZIP up to 64 MiB.
+Select matching ICC files when requested. The app rejects changed settings
+and mismatched profiles. It never runs a build request on import.
+
+For specialist PDFs, provide a title. PDF/A-2u also needs an RGB ICC
+profile. A press proof needs RGB then printer CMYK profiles, a named
+printing condition and positive bleed inside the sheet. ICC profiles may
+be up to 16 MiB each. Check PDF/UA-1, PDF/A-2u and PDF/X-4 independently
+before publication, including human accessibility and printer review.
+
+Choose a LaTeX template to export an editable ZIP. **Recompile a LaTeX
+ZIP…** accepts a Notum ZIP containing `main.tex` and its companions (up to
+32 MiB, uncompressed STORE entries). If editing elsewhere, preserve file
+names and choose STORE when repacking. Select a trusted private
+`.notum-tex` kit up to 96 MiB to create a local PDF proof. Review warnings
+before saving. This needs a current WebView, sufficient memory and matching
+pinned engines, publisher classes and fonts in the kit. The worker has a
+60-second processing limit. No kit ships in this app. See the
+[mobile checks](../../private/docs/verification/mobile/README.md) for setup
+and repeatable trials.
+
 ## Run
 
 Use JDK 17, Android SDK Platform 34, Build Tools 34.0.0, platform-tools and an
@@ -52,6 +98,54 @@ run `./gradlew :app:assembleDebug` in [platform/android](platform/android).
 Gradle runs Cargo and writes `app/build/outputs/apk/debug/app-debug.apk`.
 The Android crate has its own lockfile so its pinned backend stays isolated
 from desktop and web builds.
+
+## What's new in 0.1.1
+
+### Drafts and tabs
+
+Notum checkpoints open tabs in app-private storage. Reopening after process
+death restores unsaved source, the active tab, reading mode, split proportions,
+cursor and paginated preview position and zoom. A separate editor history
+restores selection, source scroll position and undo when the text still
+matches. **Save** writes to the original document. Closing a dirty tab still
+requires a decision to save or discard the draft.
+
+The current file is checked when you resume the app or return to its tab.
+If the file changed elsewhere, you can reload a clean tab, keep your local
+version, or save a copy. A dirty tab cannot reload over local edits.
+The provider is checked again immediately before writing.
+
+### Files, folders and sharing
+
+- Open a Notum or Markdown document from a file manager. Send text or a
+  document to Notum through Android's share menu. Read-only imports, shares
+  and dropped files open as separate drafts.
+- Choose **Actions → Open project folder** and select a top-level manuscript
+  to resolve relative includes, bibliographies, data and images. The app
+  creates a bounded private snapshot. Reopen the project to refresh assets.
+- Under **Actions → Export**, choose **Share PDF**, **Share current page as
+  PNG** or **Share current page as SVG**. Only the selected export receives
+  a temporary read grant.
+
+### Editing and navigation
+
+- Tap a gutter triangle to fold a multiline command or fenced code block.
+  **Ctrl+Shift+[** toggles a fold and **Ctrl+Shift+]** expands all folds.
+  Folding keeps the complete source available to the compiler and clipboard.
+- Select text for bold, italic, comment and fold actions. The keyboard strip
+  includes paired delimiters, headings, inline maths, undo and redo.
+- Split mode uses separate panes around a reported folding hinge. On other
+  screens use **Settings → Change split proportions** to cycle between
+  60/40, 40/60 and 50/50.
+- Use a pen or mouse to point, tap and drag. Scroll with the wheel, hold
+  Shift for horizontal motion or Ctrl to zoom at the pointer.
+- GPUI requests unbuffered touch delivery and the display's high refresh
+  mode where available. Android chooses the active refresh rate. SVG and PDF
+  previews render additional detail at high magnification. When an edit fails,
+  the last good pages stay visible and stale exports remain disabled.
+- Android's accessibility service can inspect and activate GPUI controls
+  and scroll menus. Touch exploration exposes mapped text on the current
+  page. The source editor and HTML view expose their native Android trees.
 
 ## Unsigned release APK
 
@@ -120,13 +214,27 @@ adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w dev.notum.android.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
+Use a disposable test installation for the process recovery check. The
+[session test](platform/android/app/src/androidTest/java/dev/notum/android/SessionTest.java)
+creates a Unicode draft in Split, then checks the draft, selection and undo
+stack in a fresh process. Run each phase separately.
+
+```sh
+adb shell am instrument -w -e phase write -e class 'dev.notum.android.SessionTest#processRecovery' dev.notum.android.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am force-stop dev.notum.android
+adb shell am instrument -w -e phase read -e class 'dev.notum.android.SessionTest#processRecovery' dev.notum.android.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+To compare Android's Rust export path with the CLI on a development host, set `NOTUM_ANDROID_PAPER` to the reference paper package, `NOTUM_ANDROID_RGB` and `NOTUM_ANDROID_CMYK` to approved profile paths, and `NOTUM_ANDROID_OUTPUT` to a fresh directory. From `apps/android`, run `cargo test --locked --offline --lib transfer_paper_for_review -- --ignored`. This test is separate from application and device checks.
+
 ## Measure the bridge
 
 Run the [release comparison](benchmark-bridge.sh) from the checkout root with
 an unlocked, dedicated ARM64 emulator or test device. The script builds the
 given revision and the working tree with the same target and release settings.
 It installs debug-signed **release** builds as `dev.notum.android.bridgebench`
-and `dev.notum.android.bridgebench.test`, leaving the usual Notum package untouched. It writes
+and `dev.notum.android.bridgebench.test`, resetting the benchmark app's data
+between trials and leaving the usual Notum package untouched. It writes
 the APKs, logs and summary under an isolated `build/android-bridge.*` directory.
 Allow space for a second Rust build.
 
@@ -203,17 +311,21 @@ Word counts update with the matching compiler reply.
 HTML uses a WebView with scripting and network access disabled. PDF uses
 Android's PdfRenderer on the generated document.
 
-## Prototype limits
+## Limits
 
-- The Android document picker supplies individual files up to 16 MiB. Use
-  self-contained manuscripts with embedded assets. Sibling files, relative includes
-  and desktop project-folder browsing are unavailable.
-- The native source view supports one selection at a time. Desktop code folding
-  and multi-cursor editing are unavailable. Switching tabs resets native undo history.
-- Save before leaving the app. Settings persist, but Android process termination
-  clears open buffers and reading positions. A provider may change a document
-  between the conflict check and the write.
-- HTML scrolls independently. Paginated previews cap each bitmap at 2048 × 3072
-  pixels, so high magnification can appear soft.
-- The experimental Android AccessKit adapter remains disabled following a native
-  crash during UI Automator inspection. GPUI controls have limited screen reader support.
+- A single source is limited to 16 MiB. An individual file grant gives no
+  access to siblings. Folder snapshots allow 64 MiB of dependencies, 512
+  entries and 16 levels. Hidden files are skipped. A provider may revoke
+  access or change a document between the conflict check and the write.
+- Checkpoints coalesce edits for 350 ms and request a write after at most
+  two seconds of continuous changes. Pausing requests an immediate write.
+  Force-stopping during a write can lose the newest edits. The recovery file
+  is capped at 128 MiB. Save important work to a document provider.
+- The editor supports a single selection. Undo retains up to 128 changes or
+  512K UTF-16 units per tab and 32 recent histories on disk. A single edit
+  beyond this budget clears that tab's undo stack.
+- HTML scrolls independently. SVG and PDF detail overlays use at most two
+  16 MiB crops. PNG previews retain the export resolution.
+- The experimental AccessKit adapter stays disabled. The Android virtual
+  controls expose mapped text and actions. Illustrations and equations do
+  not yet have a full semantic reading experience.

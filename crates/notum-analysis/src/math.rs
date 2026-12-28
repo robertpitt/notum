@@ -120,9 +120,18 @@ pub(super) fn recover(file: FileId, src: &str, tree: &Tree, errors: &mut Vec<Dia
             let mut d = Diagnostic::error("F0502", file, at.clone(), &message);
             if &src[at.clone()] == cmd
                 && let Some(word) = cmd.strip_prefix('\\')
-                && let Some(name) = notum_schema::closest(word, notum_math_syntax::builtin_names())
             {
-                d = d.fix(file.span(at), format!("\\{name}"));
+                if let Some(body) = notum_math_expand::shorthand_expansion(word) {
+                    // A disabled convention may have a paper-specific meaning.
+                    // Never autocorrect it to a similarly spelled built-in.
+                    d = d.help(format!(
+                        "Notum shorthand would expand {cmd} to {body}. Check the intended meaning and declare @define(\"{word}\") inside @math before this use."
+                    ));
+                } else if let Some(name) =
+                    notum_schema::closest(word, notum_math_syntax::builtin_names())
+                {
+                    d = d.fix(file.span(at), format!("\\{name}"));
+                }
             }
             if errors.last().is_none_or(|last| last.primary != d.primary) {
                 errors.push(d)

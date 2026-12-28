@@ -16,7 +16,8 @@ cargo build --locked --profile web --target wasm32-unknown-unknown -p notum-edit
 out=build/web
 mkdir -p "$out"
 "$bindgen" --target web --no-typescript --out-dir "$out" target/wasm32-unknown-unknown/web/notum-editor.wasm
-cp apps/editor/web/index.html apps/editor/web/compiler.js apps/editor/web/raster.js "$out/"
+cp apps/editor/web/index.html apps/editor/web/compiler.js apps/editor/web/raster.js apps/editor/web/tex-worker.js "$out/"
+python3 apps/editor/web/offline.py "$out" "$out"
 mkdir -p "$out/notices"
 cp apps/editor/web/fonts/*-LICENSE apps/editor/web/LICENSE-LUCIDE crates/notum-fonts/assets/*.txt crates/notum-fonts/assets/*.TXT "$out/notices/"
 if [ "${1:-}" != "--build" ]; then

@@ -1,6 +1,6 @@
 //! One Android PdfRenderer per revision. All Java calls here run on the
 //! page worker, including closing the descriptor on the next source edit.
-use super::{Document, Image};
+use super::{Crop, Document, Image};
 use gpui_android::mobile;
 use jni::{
     Env,
@@ -39,24 +39,42 @@ impl Pdf {
         })
     }
 
-    pub fn render(&self, index: usize, width: u32, height: u32) -> Image {
+    pub(super) fn render(
+        &self,
+        index: usize,
+        width: u32,
+        height: u32,
+        crop: Option<Crop>,
+    ) -> Image {
+        let crop = crop.unwrap_or(Crop {
+            page_width: width,
+            page_height: height,
+            width,
+            height,
+            x: 0,
+            y: 0,
+        });
         let pixels = attached(|env| {
             let data = env
                 .call_method(
                     &*self.0,
                     jni_str!("page"),
-                    jni_sig!("(III)[B"),
+                    jni_sig!("(IIIIIII)[B"),
                     &[
                         JValue::Int(index as i32),
-                        JValue::Int(width as i32),
-                        JValue::Int(height as i32),
+                        JValue::Int(crop.width as i32),
+                        JValue::Int(crop.height as i32),
+                        JValue::Int(crop.page_width as i32),
+                        JValue::Int(crop.page_height as i32),
+                        JValue::Int(crop.x as i32),
+                        JValue::Int(crop.y as i32),
                     ],
                 )?
                 .l()?;
             let data = env.cast_local::<JByteArray>(data)?;
             env.convert_byte_array(data)
         })?;
-        notem_ui::rgba_image(width, height, pixels).map_err(|error| error.to_string())
+        notem_ui::rgba_image(crop.width, crop.height, pixels).map_err(|error| error.to_string())
     }
 }
 

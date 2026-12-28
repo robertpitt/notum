@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct LineIcon: View {
     let strokes: [[(CGFloat, CGFloat)]]
@@ -35,7 +36,7 @@ extension Editor {
     func header(width: CGFloat) -> some View {
         HStack(spacing: 0) {
             if width >= 317 {
-                icon(Glyph.open, "Open") { workspace.importing = true }.keyboardShortcut("o")
+                icon(Glyph.open, "Open") { workspace.pickFile() }.keyboardShortcut("o")
             }
             if width >= 370 { icon(Glyph.add, "New") { panel = .new } }
             if width > 610 { icon(Glyph.documents, "Documents") { panel = .documents } }
@@ -76,24 +77,36 @@ extension Editor {
     var status: some View {
         HStack {
             Button { panel = .documents } label: {
-                Text(workspace.notice ?? ((doc.dirty ? "● " : "") + doc.name))
+                Text(statusTitle)
                     .fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(doc.dirty ? accent : Color.primary)
                     .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            if rendering { ProgressView().controlSize(.mini) }
-            Button { panel = diagnostic == nil ? .outline : .problems } label: {
-                Text(diagnostic != nil ? "Preview error" :
-                        doc.mode == .write && wordCount ? "\(words) words" :
-                        reader.count == 1 ? "1 page" : "\(reader.count) pages")
-                    .foregroundStyle(diagnostic != nil ? Color.red : .secondary)
+            if rendering || preparingExport { ProgressView().controlSize(.mini) }
+            Button { panel = hasIssue ? .problems : .outline } label: {
+                Text(statusDetail).foregroundStyle(hasIssue ? Color.red : .secondary)
             }
         }
         .font(.system(size: 13))
         .padding(.horizontal, 14)
         .frame(height: 32)
         .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var hasIssue: Bool { diagnostic != nil || doc.draftIssue != nil || doc.conflict }
+
+    private var statusTitle: String {
+        if doc.conflict { return "Conflict • Save as…" }
+        if !workspace.drafts.isEmpty { return "Recover drafts • Documents" }
+        return workspace.notice ?? ((doc.dirty ? "● " : "") + doc.title)
+    }
+
+    private var statusDetail: String {
+        if diagnostic != nil { return reader.bytes == nil ? "Preview error" : "Previous preview • Error" }
+        if hasIssue { return "Save issue" }
+        if doc.mode == .write && wordCount { return "\(words) words" }
+        return reader.count == 1 ? "1 page" : "\(reader.count) pages"
     }
 
     func footer(width: CGFloat) -> some View {
@@ -148,10 +161,66 @@ extension Editor {
         .overlay(alignment: .top) { Divider() }
     }
 
-    var canExport: Bool { !rendering && diagnostic == nil && reader.bytes != nil }
+    var canExport: Bool {
+        !rendering && !preparingExport && diagnostic == nil && reader.bytes != nil
+            && previewRevision == doc.revision && !doc.conflict && !doc.documentState.contains(.inConflict)
+    }
 
     func exportPDF() {
-        guard canExport, let data = reader.bytes else { return }
-        workspace.export(ExportFile(data: data, type: .pdf, name: doc.fileURL.deletingPathExtension().lastPathComponent))
+        prepareExport(.pdf)
+    }
+
+    func prepareExport(_ output: Publication) {
+        guard canExport, workspace.canPublish(doc), let preview = reader.bytes else { return }
+        let file = doc.fileURL
+        let name = file.deletingPathExtension().lastPathComponent
+        let revision = doc.revision
+        let source = doc.source
+        let project = doc.project
+        preparingExport = true
+        Task { @MainActor in
+            defer { preparingExport = false }
+            do {
+                // A companion may have changed in Files without any source edit.
+                if let project {
+                    let current = try await compiler.render(source, file: file, project: project)
+                    guard current == preview else {
+                        doc.refresh()
+                        workspace.error = "The project changed. Check the updated preview and export again."
+                        return
+                    }
+                }
+                let data = output == .pdf ? preview
+                    : try await compiler.render(source, file: file, project: project, output: output)
+                guard workspace.current === doc, doc.revision == revision, doc.fileURL == file,
+                      !doc.conflict, !doc.documentState.contains(.inConflict), workspace.canPublish(doc) else { return }
+                switch output {
+                case .review: return
+                case .project:
+                    review = try TransferReview(data: data, filename: name, revision: revision)
+                case .pdf:
+                    workspace.export(ExportFile(data: data, type: .pdf, name: name))
+                case .specialized(let settings):
+                    if settings.approved != nil {
+                        workspace.export(ExportFile(data: data, type: .zip, name: name + "-requested"))
+                    } else {
+                        workspace.export(ExportFile(data: data, type: .pdf, name: "\(name).\(settings.kind.rawValue)"))
+                    }
+                case .html:
+                    workspace.export(ExportFile(data: data, type: .html, name: name))
+                case .svg(let page):
+                    workspace.export(ExportFile(data: data, type: .svg, name: "\(name)-\(page)"))
+                case .png(let page):
+                    workspace.export(ExportFile(data: data, type: .png, name: "\(name)-\(page)"))
+                case .latex(let template):
+                    workspace.export(ExportFile(data: data, type: .zip, name: "\(name).\(template)"))
+                }
+            } catch {
+                if workspace.current === doc && doc.revision == revision {
+                    doc.refresh()
+                    workspace.error = error.localizedDescription
+                }
+            }
+        }
     }
 }

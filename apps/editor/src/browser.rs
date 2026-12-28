@@ -1,9 +1,13 @@
 //! Browser host for the same workspace and incremental compiler as desktop.
+mod profile;
+mod project;
+mod typeset;
 use super::*;
 use async_channel::{Receiver, Sender};
 use document::{Build, Document, Page, Revisions};
 use notum_assets::SourceKind;
 use notum_session::SharedSession;
+pub(super) use project::{Action, Opened, Project};
 use wasm_bindgen::prelude::*;
 use web_sys::Worker;
 
@@ -12,9 +16,12 @@ extern "C" {
     #[wasm_bindgen(catch)]
     fn compiler(module: JsValue) -> Result<Worker, JsValue>;
     #[wasm_bindgen(catch)]
-    async fn compile(worker: &Worker, source: &str, markdown: bool) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(catch)]
-    async fn pick(limit: usize) -> Result<JsValue, JsValue>;
+    async fn compile(
+        worker: &Worker,
+        source: &str,
+        markdown: bool,
+        files: JsValue,
+    ) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(catch)]
     fn download(name: &str, bytes: &[u8]) -> Result<(), JsValue>;
     pub(super) fn unsaved(dirty: bool);
@@ -35,6 +42,7 @@ pub(super) fn fonts(cx: &App) {
 // keeps the parsed paper, caches and source map across revisions.
 #[wasm_bindgen]
 pub struct Compiler {
+    mount: Option<notum_assets::Mount>,
     session: SharedSession,
     revisions: Revisions,
 }
@@ -44,20 +52,37 @@ impl Compiler {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
         Self {
+            mount: None,
             session: SharedSession::with_source_map(),
             revisions: Revisions::default(),
         }
     }
 
-    pub fn update(&mut self, source: String, markdown: bool) -> Result<String, String> {
+    pub fn update(
+        &mut self,
+        source: String,
+        markdown: bool,
+        files: JsValue,
+    ) -> Result<String, String> {
+        // The main instance validated and froze these companions before opening
+        // the tab. Transfer only on initial load and after a companion edit.
+        if !files.is_undefined() {
+            self.mount = Some(notum_assets::Mount::new(project::files(files)?));
+            self.session = SharedSession::with_source_map();
+        }
         let revision = Revision {
+            mount: None,
             text: Rope::from(source),
             kind: if markdown {
                 SourceKind::Markdown
             } else {
                 SourceKind::Notum
             },
-            base: ".".into(),
+            base: self
+                .mount
+                .as_ref()
+                .map_or(Path::new("."), notum_assets::Mount::base)
+                .to_owned(),
             id: 0,
         };
         let doc = Document::compile(&mut self.session, &revision, &self.revisions)?;
@@ -101,18 +126,28 @@ pub(super) fn worker(_: Revisions) -> (Sender<Revision>, Receiver<Build>) {
     wasm_bindgen_futures::spawn_local(async move {
         let mut cached = Vec::new();
         let worker = compiler(wasm_bindgen::module()).map_err(message);
+        let mut mounted = None;
         while let Ok(job) = jobs.recv().await {
+            let files = if job.mount.is_some() && mounted.as_ref() != Some(&job.base) {
+                project::companions(job.mount.as_ref())
+            } else {
+                JsValue::UNDEFINED
+            };
             let result = match &worker {
                 Ok(worker) => compile(
                     worker,
                     &job.text.to_string(),
                     job.kind == SourceKind::Markdown,
+                    files,
                 )
                 .await
                 .map_err(message)
                 .and_then(|data| receive(data, &mut cached)),
                 Err(error) => Err(error.clone()),
             };
+            if result.is_ok() {
+                mounted = Some(job.base);
+            }
             if complete
                 .force_send(Build {
                     revision: job.id,
@@ -131,28 +166,6 @@ pub(super) fn worker(_: Revisions) -> (Sender<Revision>, Receiver<Build>) {
 }
 
 impl Workspace {
-    pub fn open(&mut self, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
-            let result = pick(notum_assets::MAX_SOURCE).await;
-            let _ = this.update(cx, |app, cx| match result {
-                Ok(value) if value.is_null() => {}
-                Ok(value) => {
-                    if let Some((name, text)) = value
-                        .as_string()
-                        .and_then(|data| serde_json::from_str::<(String, String)>(&data).ok())
-                    {
-                        cx.emit(TabRequest::Import(name, text));
-                    }
-                }
-                Err(e) => {
-                    app.error = Some(message(e));
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
-
     pub fn save(&mut self, _: bool, _: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         let source = self.editor.read(cx).text().to_string();
         match download(&self.name(), source.as_bytes()) {
@@ -175,14 +188,15 @@ impl Workspace {
                 .min(self.pages.len() - 1);
             let ext = target.extension();
             let name = target.filename(&self.name());
-            let output = files::export_bytes(target, &self.pages, index, Path::new("."), || {
-                let revision = self
-                    .revisions
-                    .snapshot(self.editor.read(cx).text(), self.revisions.kind());
-                let (_, parsed) = revision.resolve(Path::new("."))?;
-                Ok(parsed)
-            })
-            .map_err(|e| e.to_string());
+            let output =
+                files::export_bytes(target, &self.pages, index, self.project.base(), || {
+                    let revision = self
+                        .revisions
+                        .snapshot(self.editor.read(cx).text(), self.revisions.kind());
+                    let (_, parsed) = revision.resolve(self.project.base())?;
+                    Ok(parsed)
+                })
+                .map_err(|e| e.to_string());
             match output
                 .and_then(|bytes| download(&name.to_string_lossy(), &bytes).map_err(message))
             {

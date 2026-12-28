@@ -46,6 +46,8 @@ impl Revisions {
 }
 
 pub struct Revision {
+    #[cfg(target_family = "wasm")]
+    pub mount: Option<notum_assets::Mount>,
     pub id: u64,
     pub kind: notum_svg::SourceKind,
     pub text: Rope,

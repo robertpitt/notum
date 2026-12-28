@@ -362,8 +362,9 @@ fn outline(
 
 mod files;
 pub use files::{
-    FALLBACK_NAMES, MONO_NAME, NAMES, bundled_fallbacks, fallback_paths, family_faces, family_math,
-    load, math, math_face, regular_face, shared_fallback_dir, text_faces,
+    FALLBACK_NAMES, MONO_NAME, NAMES, bundle_fingerprint, bundled_fallbacks, fallback_paths,
+    family_faces, family_math, load, math, math_face, regular_face, shared_fallback_dir,
+    text_faces, with_fallbacks,
 };
 
 /// Visual token order for a line. Callers retain the original logical order

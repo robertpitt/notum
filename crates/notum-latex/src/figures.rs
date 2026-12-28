@@ -43,11 +43,22 @@ pub(crate) fn collect(paper: &Paper, resources: &Resources, out: &mut Project) -
         } else {
             let fonts = match &fonts {
                 Some(f) => f,
-                None => fonts.insert(FigureFonts::for_families(&paper.font, &paper.math_font)?),
+                None => fonts.insert(FigureFonts::for_project(
+                    &paper.font,
+                    &paper.math_font,
+                    &resources.fonts,
+                )?),
             };
             let pdf = fonts
                 .standalone(block, resources, paper, sheet)
-                .and_then(|page| notum_pdf::export_placed(&[page], &faces))
+                .and_then(|page| {
+                    notum_pdf::export_placed_prepared(
+                        &[page],
+                        &faces,
+                        notum_pdf::Profile::Standard,
+                        &resources.fonts,
+                    )
+                })
                 .map_err(|err| format!("line {line}: could not export figure: {err}"))?;
             (format!("figure-{index}.pdf"), pdf)
         };

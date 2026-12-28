@@ -5,11 +5,16 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+crc32fast = "1"
 notum-page.workspace = true
 notum-base64.workspace = true
 roxmltree.workspace = true
 ttf-parser.workspace = true
 notum-fonts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 tiny-skia.workspace = true

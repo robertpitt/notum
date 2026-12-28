@@ -6,6 +6,7 @@ use notum_graphs::Graph;
 /// dependencies, so an editor never accidentally reuses a previous file.
 #[derive(Default)]
 pub struct Resources {
+    pub fonts: notum_assets::ProjectFonts,
     pub references: citations::References,
     pub tables: notum_charts::Tables,
     external_bibliography: Option<String>,
@@ -15,7 +16,10 @@ pub struct Resources {
 
 impl Resources {
     pub fn load(paper: &Paper, dir: &Path) -> Result<Self> {
-        let mut inputs = Self::default();
+        let mut inputs = Self {
+            fonts: notum_assets::ProjectFonts::load(dir, &paper.font, &paper.math_font)?,
+            ..Self::default()
+        };
         let bib = match &paper.sources {
             Some(Sources::File(name)) => {
                 inputs.external_bibliography = Some(notum_assets::bibliography(dir, name)?);

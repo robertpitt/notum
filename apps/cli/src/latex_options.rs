@@ -16,6 +16,10 @@ pub(crate) struct LatexOptions {
 }
 
 impl LatexOptions {
+    pub fn is_empty(&self) -> bool {
+        self.seen.is_empty()
+    }
+
     pub fn parse(
         &mut self,
         flag: &OsStr,

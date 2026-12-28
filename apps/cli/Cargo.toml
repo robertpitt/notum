@@ -9,6 +9,7 @@ name = "notum"
 path = "src/main.rs"
 
 [dependencies]
+notum-publish.workspace = true
 notum-analysis.workspace = true
 notum-document.workspace = true
 notum-diagnostics.workspace = true
@@ -25,6 +26,7 @@ serde_json.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
+notum-session = { path = "../../crates/notum-session" }
 lopdf = { version = "0.39", default-features = false }
 resvg = { workspace = true, features = ["raster-images"] }
 roxmltree.workspace = true

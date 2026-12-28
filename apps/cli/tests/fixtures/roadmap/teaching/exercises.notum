@@ -1,0 +1,15 @@
+@theme(article-v1)
+@page(A5, margin: 13mm, font: pagella, language: en)
+@include("lesson.notum")
+@title(size: 24pt, color: teal) { Reading a sine curve }
+@paragraph(style: prompt) { Name ____________________      Date __________ }
+@paragraph(style: prompt) { Start at the right edge and turn counterclockwise. Measure height from the centre and show each step. }
+@model()
+@waveplot()
+@questions(12, 17)
+@draw(alt: "Ruled space for calculations") {
+    @canvas(width: 336, height: 105)
+    @for i in 1..=5 {
+        @line((0,${20*i}), (336,${20*i}), color: "#A4B9BA")
+    }
+}

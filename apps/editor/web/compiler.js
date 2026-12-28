@@ -8,7 +8,7 @@ self.onmessage = ({ data }) => {
         return;
     }
     try {
-        self.postMessage({ output: compiler.update(data.source, data.markdown) });
+        self.postMessage({ output: compiler.update(data.source, data.markdown, data.files) });
     } catch (error) {
         self.postMessage({ error: String(error) });
     }

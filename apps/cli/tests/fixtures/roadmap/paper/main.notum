@@ -1,0 +1,29 @@
+@theme(article-v1)
+@page(A5, margin: 14mm, font: pagella, math_font: pagella, language: en)
+@sources("research.bib")
+@data(id: samples, source: "observations.csv")
+@title(keywords: "rates, samples", conference: "Research Days", date: "June 2026") { A clock for the sampling bench }
+@author(affiliation: "Example University", department: "Statistics", email: "a_b@example.org", city: "Leeds", country: "UK", corresponding: true) { A. Example }
+@abstract { What happens to the recording rate when we double the time between observations? A synthetic series separates the effect of spacing from the duration of an experiment. }
+
+@columns(2, gap: 5mm) {
+    @include("method.notum")
+    @figure("clock.svg", span: all, id: timeline, alt: "Six evenly spaced readings above three readings taken at every second tick.", caption: "Two sampling schedules over six seconds")
+}
+
+@section(id: results) { Results }
+@chart(data: samples, id: trend, caption: "Observations per minute by interval in seconds", alt: "A one-second interval gives 60 readings per minute. Doubling the interval halves the count.", height: 38mm) {
+    @x("Seconds", scale: linear)
+    @line("Readings", color: teal)
+}
+
+Each minute contains a whole number of intervals for the settings in @ref(trend). For longer runs we keep a cumulative count. Compare the columns in @ref(log) and the two rows of @ref(timeline).
+
+@table(id: log, stripe: on, header: shaded, caption: "Cumulative observations at each interval", note: "The timer records its first sample after one full interval.") {
+    Minute | 1 second | 2 seconds | 3 seconds | 4 seconds
+    @for m in 1..=42 {
+        ${m} | ${60*m} | ${30*m} | ${20*m} | ${15*m}
+    }
+}
+
+@bibliography(style: ieee)

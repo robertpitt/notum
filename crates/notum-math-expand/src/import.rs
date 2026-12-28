@@ -17,6 +17,18 @@ pub struct Migration {
     pub imported: usize,
 }
 
+// A skipped declaration can still typeset under a different, implicit meaning.
+// Keep this advice on the existing omission, outside the exported manuscript.
+fn omission(offset: usize, name: &str, message: impl Into<String>) -> Error {
+    let mut error = Error::new(offset, message);
+    if let Some(body) = super::shorthand_expansion(name) {
+        error.message.push_str(&format!(
+            ". Notum defaults to {body} for \\{name}. Review with @math(shorthand: off) before using this notation."
+        ));
+    }
+    error
+}
+
 // Preserve byte offsets while ignoring comments and escaped percent signs.
 fn mask_comments(src: &str) -> String {
     let mut masked = String::with_capacity(src.len());
@@ -340,16 +352,20 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
             )
         {
             ambiguous.insert(name);
-            migration
-                .diagnostics
-                .push(Error::new(start, format!("omitting ambiguous \\{name}")));
+            migration.diagnostics.push(omission(
+                start,
+                name,
+                format!("omitting ambiguous \\{name}"),
+            ));
             continue;
         }
         match value {
             Ok((args, body)) => candidates.push((name, args, body, start)),
-            Err(msg) => migration
-                .diagnostics
-                .push(Error::new(start, format!("skipped \\{name}: {msg}"))),
+            Err(msg) => migration.diagnostics.push(omission(
+                start,
+                name,
+                format!("skipped \\{name}: {msg}"),
+            )),
         }
     }
 
@@ -367,8 +383,9 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
             if let Some(body) = index.get(name) {
                 pending.extend(references(body).filter_map(|ref_name| seen.get(ref_name).copied()));
             } else if !seen.contains(name) {
-                migration.diagnostics.push(Error::new(
+                migration.diagnostics.push(omission(
                     0,
+                    name,
                     format!("no literal declaration for \\{name}"),
                 ));
             }
@@ -386,14 +403,17 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
             continue;
         }
         if reserved(name) || references(&body).any(reserved) {
-            migration.diagnostics.push(Error::new(
+            migration.diagnostics.push(omission(
                 start,
+                name,
                 format!("skipped \\{name}: non-mathematical TeX command"),
             ));
             continue;
         }
         if let Err(err) = defs.define(name, args, &body) {
-            migration.diagnostics.push(Error::new(start, err.message));
+            migration
+                .diagnostics
+                .push(omission(start, name, err.message));
             continue;
         }
         valid.push((name, args, body, start));
@@ -419,7 +439,7 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
             rejected.insert(name);
             migration
                 .diagnostics
-                .push(Error::new(start, format!("skipped \\{name}: {e}")));
+                .push(omission(start, name, format!("skipped \\{name}: {e}")));
             continue;
         }
     }
@@ -432,8 +452,9 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
         if let Some(users) = dependents.get(omitted) {
             for &(name, start) in users {
                 if rejected.insert(name) {
-                    migration.diagnostics.push(Error::new(
+                    migration.diagnostics.push(omission(
                         start,
+                        name,
                         format!("skipped \\{name}: dependency \\{omitted} omitted"),
                     ));
                     pending.push(name);

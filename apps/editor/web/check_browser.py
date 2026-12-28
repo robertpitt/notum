@@ -10,21 +10,24 @@ from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
 
+from check_projects import check_projects
+
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
 @contextmanager
-def editor_url(pages):
-    if not pages:
+def editor_url(pages, local):
+    if not (pages or local):
         yield "http://127.0.0.1:" + os.environ.get("PORT", "8080") + "/"
         return
-    handler = partial(SimpleHTTPRequestHandler, directory=ROOT / "build/pages")
+    handler = partial(SimpleHTTPRequestHandler, directory=ROOT / ("build/pages" if pages else "build/web"))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            yield f"http://127.0.0.1:{server.server_port}/notum/"
+            path = "notum/" if pages else ""
+            yield f"http://127.0.0.1:{server.server_port}/{path}"
         finally:
             server.shutdown()
             thread.join()
@@ -37,6 +40,7 @@ window.rasters = [];
 window.Worker = class extends Worker {
     constructor(...args) {
         super(...args);
+        if (new URL(args[0], document.baseURI).pathname.endsWith("/tex-worker.js")) return;
         if (new URL(args[0], document.baseURI).pathname.endsWith("/raster.js")) {
             this.addEventListener("message", ({data}) => {
                 if (data.error) throw Error(data.error);
@@ -161,16 +165,23 @@ def check(page, url, revision=None):
     print("Documentation rendered, edited and recovered. Waves exported to IEEE, ACM and an anonymous split thesis.")
 
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--pages", action="store_true", help="serve and check the staged Pages site")
-args = parser.parse_args()
-with editor_url(args.pages) as url, sync_playwright() as playwright:
-    browser = playwright.chromium.launch(
-        executable_path=os.environ.get("CHROMIUM"),
-        args=["--enable-unsafe-swiftshader"],
-    )
-    try:
-        revision = os.environ.get("GITHUB_SHA") if args.pages else None
-        check(browser.new_page(viewport={"width": 1340, "height": 860}), url, revision)
-    finally:
-        browser.close()
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--local", action="store_true", help="serve and check build/web")
+    mode.add_argument("--pages", action="store_true", help="serve and check the staged Pages site")
+    args = parser.parse_args()
+    with editor_url(args.pages, args.local) as url, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=os.environ.get("CHROMIUM"),
+            args=["--enable-unsafe-swiftshader"],
+        )
+        try:
+            revision = os.environ.get("GITHUB_SHA") if args.pages else None
+            viewport = {"width": 1340, "height": 860}
+            page = browser.new_page(viewport=viewport)
+            check(page, url, revision)
+            page.close()
+            check_projects(browser.new_page(viewport=viewport), url, OBSERVE)
+        finally:
+            browser.close()

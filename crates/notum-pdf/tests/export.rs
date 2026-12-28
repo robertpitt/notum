@@ -5,6 +5,79 @@ use std::path::Path;
 const FONTS: &str = "";
 
 #[test]
+fn only_single_page_figures_name_their_page() -> Result<(), Box<dyn std::error::Error>> {
+    let page = |ids: &[&str]| {
+        let mut svg = String::from(r#"<svg width="90pt" height="110pt">"#);
+        for id in ids {
+            svg.push_str(&format!(
+                r##"<g data-kind="figure" data-block="{id}" aria-label="Sketch">
+                <g transform="scale(0.01 -0.01)"><use href="#f0-27"/></g></g>"##
+            ));
+        }
+        svg + "</svg>"
+    };
+    let pages = [
+        page(&["split"]),
+        page(&["split", "local", "local"]),
+        page(&["split"]),
+    ];
+    let pdf = Document::load_mem(&export(&pages, Path::new(FONTS))?)?;
+    let page_ids = pdf.get_pages();
+    let mut figures = 0;
+    for object in pdf.objects.values() {
+        let Ok(element) = object.as_dict() else {
+            continue;
+        };
+        if element.get(b"S").and_then(|s| s.as_name()).ok() != Some(b"Figure") {
+            continue;
+        }
+        let fragments = element.get(b"K")?.as_array()?;
+        let pages = fragments
+            .iter()
+            .map(|item| item.as_dict()?.get(b"Pg")?.as_reference())
+            .collect::<lopdf::Result<Vec<_>>>()?;
+        if pages.len() == 2 {
+            assert_eq!(pages, [page_ids[&2]; 2]);
+            assert_eq!(element.get(b"Pg")?.as_reference()?, page_ids[&2]);
+        } else {
+            assert_eq!(pages, [page_ids[&1], page_ids[&2], page_ids[&3]]);
+            assert!(!element.has(b"Pg"));
+        }
+        figures += 1;
+    }
+    assert_eq!(figures, 2);
+    Ok(())
+}
+
+#[test]
+fn cached_display_preserves_fraction_and_radical_in_formula_description() {
+    let page = r##"<svg width="200pt" height="100pt">
+      <g data-kind="equation" data-block="eq" aria-label="(1)">
+        <metadata><math><mfrac><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><msqrt><msup><mi>a</mi><mn>2</mn></msup></msqrt></mfrac></math></metadata>
+        <g transform="scale(0.01 -0.01)"><use href="#f0-27"/></g>
+      </g></svg>"##;
+    let bytes = notum_pdf::export_svg_with(
+        &[page],
+        Path::new(FONTS),
+        notum_pdf::Profile::Ua1 { title: "Formula" },
+    )
+    .unwrap();
+    let pdf = Document::load_mem(&bytes).unwrap();
+    let labels = pdf
+        .objects
+        .values()
+        .filter_map(|o| o.as_dict().ok())
+        .filter(|d| d.get(b"S").and_then(|s| s.as_name()).ok() == Some(b"Formula"))
+        .map(|d| d.get(b"Alt").unwrap().as_str().unwrap())
+        .collect::<Vec<_>>();
+    let expected = "\u{feff}(x+1)/(sqrt((a)^(2))) (1)"
+        .encode_utf16()
+        .flat_map(u16::to_be_bytes)
+        .collect::<Vec<_>>();
+    assert_eq!(labels, [expected.as_slice()]);
+}
+
+#[test]
 fn linked_pages_embed_font_text_and_structure() {
     let svg = |id: &str, target: &str| {
         format!(

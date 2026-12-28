@@ -4,6 +4,8 @@
 #![forbid(unsafe_code)]
 mod fonts;
 mod paint;
+mod profile;
+pub use profile::Profile;
 mod serialize;
 mod vector;
 
@@ -31,6 +33,26 @@ fn pdf_string(text: &str) -> Object {
     Object::String(bytes, lopdf::StringFormat::Hexadecimal)
 }
 
+fn formula_label(node: Node<'_, '_>, out: &mut String, depth: usize) -> Result<()> {
+    if depth > 256 {
+        return Err("excessive equation label depth".into());
+    }
+    let (start, between, end) =
+        notum_page::formula_delimiters(node.tag_name().name(), node.attribute("linethickness"));
+    out.push_str(start);
+    if let Some(text) = node.text() {
+        out.push_str(text);
+    }
+    for (index, child) in node.children().filter(Node::is_element).enumerate() {
+        if index != 0 {
+            out.push_str(between);
+        }
+        formula_label(child, out, depth + 1)?;
+    }
+    out.push_str(end);
+    Ok(())
+}
+
 fn number(node: Node<'_, '_>, key: &str) -> Result<f64> {
     let s = node.attribute(key).unwrap_or("0");
     let n = s.strip_suffix("pt").unwrap_or(s).parse::<f64>()?;
@@ -55,6 +77,10 @@ fn validate_size(w: f64, h: f64) -> Result<(f64, f64)> {
 type Targets = BTreeMap<String, (ObjectId, f64, f64)>;
 
 struct Structure {
+    accessible: bool,
+    has_title: bool,
+    heading_depth: usize,
+    captions: BTreeMap<ObjectId, ObjectId>,
     root: ObjectId,
     article: ObjectId,
     elements: Vec<Object>,
@@ -65,8 +91,12 @@ struct Structure {
 }
 
 impl Structure {
-    fn new(doc: &mut Document) -> Self {
+    fn new(doc: &mut Document, accessible: bool) -> Self {
         Self {
+            accessible,
+            has_title: false,
+            heading_depth: 0,
+            captions: BTreeMap::new(),
             root: doc.new_object_id(),
             article: doc.new_object_id(),
             elements: vec![],
@@ -89,15 +119,10 @@ impl Structure {
                 .or(n.attribute("aria-label"))
                 .unwrap_or("");
             if kind == "equation" {
-                let formula: String = n
-                    .descendants()
-                    .filter(|m| m.has_tag_name("math"))
-                    .flat_map(|m| {
-                        m.descendants()
-                            .filter(|t| t.is_text())
-                            .filter_map(|t| t.text())
-                    })
-                    .collect();
+                let mut formula = String::new();
+                for math in n.descendants().filter(|m| m.has_tag_name("math")) {
+                    formula_label(math, &mut formula, 0)?;
+                }
                 format!("{formula} {label}")
             } else {
                 label.into()
@@ -116,7 +141,7 @@ impl Structure {
         language: Option<&str>,
         text: &str,
     ) -> Result<ObjectId> {
-        let role = match kind {
+        let mut role = match kind {
             "title" => "H1",
             "chapter" | "appendix" => {
                 self.in_book = true;
@@ -155,6 +180,19 @@ impl Structure {
             self.by_block.insert(id.into(), key);
             key
         } else {
+            if self.accessible {
+                const HEADINGS: [&str; 5] = ["H1", "H2", "H3", "H4", "H5"];
+                if let Some(rank) = HEADINGS.iter().position(|&h| h == role) {
+                    // Without a title the first section or chapter is top-level.
+                    self.has_title |= kind == "title";
+                    let depth = rank + usize::from(self.has_title);
+                    if depth > self.heading_depth + 1 {
+                        return Err(format!("PDF/UA-1 heading {id} skips a level").into());
+                    }
+                    role = HEADINGS[depth - 1];
+                    self.heading_depth = depth;
+                }
+            }
             let mut element = dictionary! {"Type"=>"StructElem","S"=>role,"P"=>self.article,"K"=>Object::Array(vec![])};
             if let Some(lang) = language {
                 element.set("Lang", Object::string_literal(lang));
@@ -168,7 +206,13 @@ impl Structure {
                 element.set("T", Object::string_literal(title));
             }
             if role == "Figure" || role == "Formula" {
+                if self.accessible && text.trim().is_empty() {
+                    return Err(format!("PDF/UA-1 requires a description for {kind} {id}").into());
+                }
                 element.set("Alt", pdf_string(text));
+            }
+            if self.accessible && role == "Note" {
+                element.set("ID", pdf_string(id));
             }
             let key = doc.add_object(element);
             self.elements.push(key.into());
@@ -191,6 +235,17 @@ impl Structure {
             .as_array_mut()?
             .push(child.into());
         Ok(child)
+    }
+
+    fn caption(&mut self, doc: &mut Document, table: ObjectId) -> Result<ObjectId> {
+        if self.accessible
+            && let Some(&key) = self.captions.get(&table)
+        {
+            return Ok(key);
+        }
+        let key = Self::child(doc, table, "Caption")?;
+        self.captions.insert(table, key);
+        Ok(key)
     }
 
     fn cell(
@@ -223,12 +278,19 @@ impl Structure {
         key: ObjectId,
     ) -> Result<()> {
         let mcid = nodes.len();
-        let children = painter
-            .doc
-            .get_object_mut(key)?
-            .as_dict_mut()?
-            .get_mut(b"K")?
-            .as_array_mut()?;
+        let element = painter.doc.get_object_mut(key)?.as_dict_mut()?;
+        // PDFKit needs the page on the figure itself to expose its label
+        // beyond page one. A split figure can only name pages on its MCRs.
+        if element.get(b"S")?.as_name()? == b"Figure" {
+            if element.get(b"K")?.as_array()?.is_empty() {
+                element.set("Pg", page);
+            } else if let Ok(previous) = element.get(b"Pg")
+                && previous.as_reference()? != page
+            {
+                element.remove(b"Pg");
+            }
+        }
+        let children = element.get_mut(b"K")?.as_array_mut()?;
         children.push(dictionary! {"Type"=>"MCR","Pg"=>page,"MCID"=>mcid as i64}.into());
         nodes.push(key.into());
         writeln!(painter.content, "/Span << /MCID {mcid} >> BDC")?;
@@ -305,7 +367,7 @@ impl Structure {
                         }
                         continue;
                     }
-                    "table-caption" => key = Self::child(painter.doc, key, "Caption")?,
+                    "table-caption" => key = self.caption(painter.doc, key)?,
                     _ => {}
                 }
                 Self::mark(painter, page, nodes, key)?;
@@ -345,13 +407,27 @@ pub fn export(pages: &[String], faces: &Path) -> Result<Vec<u8>> {
 
 /// Use borrowed pages directly when a preview already owns the SVG buffers.
 pub fn export_svg(pages: &[&str], faces: &Path) -> Result<Vec<u8>> {
-    export_pages(Pages::Svg(pages), faces)
+    export_svg_with(pages, faces, Profile::Standard)
 }
 
 /// Export from layout operations without parsing generated SVG pages.
 /// Use the same faces used to lay out the document.
 pub fn export_placed(pages: &[FixedPage], faces: &Path) -> Result<Vec<u8>> {
-    export_pages(Pages::Fixed(pages), faces)
+    export_placed_with(pages, faces, Profile::Standard)
+}
+
+/// Generate a separate publication candidate from cached pages.
+pub fn export_svg_with(pages: &[&str], faces: &Path, profile: Profile<'_>) -> Result<Vec<u8>> {
+    export_pages(Pages::Svg(pages), faces, profile, Source::None)
+}
+
+/// Generate a separate publication candidate from typed placements.
+pub fn export_placed_with(
+    pages: &[FixedPage],
+    faces: &Path,
+    profile: Profile<'_>,
+) -> Result<Vec<u8>> {
+    export_pages(Pages::Fixed(pages), faces, profile, Source::None)
 }
 
 #[derive(Clone, Copy)]
@@ -360,7 +436,48 @@ enum Pages<'a> {
     Fixed(&'a [FixedPage]),
 }
 
-fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
+/// Resolve project faces against the source directory and reject stale pages.
+pub fn export_svg_in(
+    pages: &[&str],
+    faces: &Path,
+    profile: Profile<'_>,
+    base: &Path,
+) -> Result<Vec<u8>> {
+    export_pages(Pages::Svg(pages), faces, profile, Source::Directory(base))
+}
+
+/// As [export_svg_in] for typed print placements.
+pub fn export_placed_in(
+    pages: &[FixedPage],
+    faces: &Path,
+    profile: Profile<'_>,
+    base: &Path,
+) -> Result<Vec<u8>> {
+    export_pages(Pages::Fixed(pages), faces, profile, Source::Directory(base))
+}
+
+/// Use the revision's original font bytes when exporting figure companions.
+pub fn export_placed_prepared(
+    pages: &[FixedPage],
+    faces: &Path,
+    profile: Profile<'_>,
+    fonts: &notum_assets::ProjectFonts,
+) -> Result<Vec<u8>> {
+    export_pages(Pages::Fixed(pages), faces, profile, Source::Prepared(fonts))
+}
+
+enum Source<'a> {
+    None,
+    Directory(&'a Path),
+    Prepared(&'a notum_assets::ProjectFonts),
+}
+
+fn export_pages(
+    pages: Pages<'_>,
+    faces: &Path,
+    profile: Profile<'_>,
+    source: Source<'_>,
+) -> Result<Vec<u8>> {
     let count = match pages {
         Pages::Svg(s) => s.len(),
         Pages::Fixed(f) => f.len(),
@@ -369,8 +486,8 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
         return Err("no PDF pages".into());
     }
     let mut families = None;
-    let mut select = |font: &str, math: &str| -> Result<()> {
-        let pair = (font.to_owned(), math.to_owned());
+    let mut select = |font: &str, math: &str, project: Option<&str>| -> Result<()> {
+        let pair = (font.to_owned(), math.to_owned(), project.map(str::to_owned));
         if families.as_ref().is_some_and(|prior| prior != &pair) {
             return Err("inconsistent PDF font families".into());
         }
@@ -381,7 +498,7 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
     let parent = doc.new_object_id();
     let resources = doc.new_object_id();
     let ids: Vec<_> = (0..count).map(|_| doc.new_object_id()).collect();
-    let mut structure = Structure::new(&mut doc);
+    let mut structure = Structure::new(&mut doc, matches!(profile, Profile::Ua1 { .. }));
     let mut destinations = Targets::new();
     let mut language = None;
     // Bind forward and backward links to actual pages before painting.
@@ -389,7 +506,11 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
         Pages::Fixed(fixed) => {
             language = Some(fixed[0].language.clone());
             for (sheet, &id) in fixed.iter().zip(&ids) {
-                select(&sheet.font, &sheet.math_font)?;
+                select(
+                    &sheet.font,
+                    &sheet.math_font,
+                    sheet.project_fonts.as_deref(),
+                )?;
                 validate_size(sheet.width, sheet.height)?;
                 for line in sheet.lines.iter().filter(|l| l.anchor) {
                     let key = line.id.as_deref().ok_or("missing anchor ID")?;
@@ -412,6 +533,7 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
                 select(
                     root.attribute("data-font").unwrap_or_default(),
                     root.attribute("data-math_font").unwrap_or_default(),
+                    root.attribute("data-project_fonts"),
                 )?;
                 if language.is_none() {
                     language = root.attribute("lang").map(str::to_owned);
@@ -431,9 +553,24 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
             }
         }
     }
-    let (font, math) = families.ok_or("no PDF font selection")?;
-    let mut bytes = notum_fonts::family_faces(faces, &font)?;
-    bytes.push(notum_fonts::family_math(faces, &math)?);
+    let (font, math, identity) = families.ok_or("no PDF font selection")?;
+    let loaded;
+    let project = match source {
+        Source::None => &notum_assets::ProjectFonts::default(),
+        Source::Prepared(snapshot) => snapshot,
+        Source::Directory(base) => {
+            loaded = notum_assets::ProjectFonts::load(base, &font, &math)?;
+            &loaded
+        }
+    };
+    if project.identity() != identity.as_deref() {
+        return Err(
+            "project fonts missing or changed since layout. Refresh the project before exporting"
+                .into(),
+        );
+    }
+    let mut bytes = project.text(faces, &font)?;
+    bytes.push(project.math(faces, &math)?);
     let mut fonts = bytes
         .iter()
         .map(|v| Font::new(v))
@@ -465,9 +602,7 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
                             Structure::table_row(&mut painter, page, &mut nodes, key, n)?;
                             continue;
                         }
-                        Some("table-caption") => {
-                            key = Structure::child(painter.doc, key, "Caption")?
-                        }
+                        Some("table-caption") => key = structure.caption(painter.doc, key)?,
                         _ => {}
                     }
                     Structure::mark(&mut painter, page, &mut nodes, key)?;
@@ -493,9 +628,13 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
             links,
             content,
             images,
+            graphics_states,
             ..
         } = painter;
         for (notum_page::LinkRegion { target, bounds }, owner) in links {
+            if matches!(profile, Profile::Press { .. }) {
+                continue;
+            }
             let Bounds {
                 x,
                 y,
@@ -506,6 +645,9 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
             let mut annotation = dictionary! {"Type"=>"Annot","Subtype"=>"Link","P"=>page,
             "Rect"=>vec![x.into(),(h-y-height).into(),(x+width).into(),(h-y).into()],
             "Border"=>vec![0.into(),0.into(),0.into()],"StructParent"=>number, "F"=>4};
+            if structure.accessible {
+                annotation.set("Contents", pdf_string(&target));
+            }
             if notum_model::valid_https(&target) {
                 annotation.set(
                     "A",
@@ -540,11 +682,15 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
             annotations.push(ann.into());
         }
         let content = doc.add_object(Stream::new(dictionary! {}, content.into_bytes()));
+        let mut page_resources = dictionary! {"Font"=>resources, "XObject"=>images};
+        if !graphics_states.is_empty() {
+            page_resources.set("ExtGState", graphics_states);
+        }
         doc.objects.insert(
             page,
             dictionary! {"Type"=>"Page","Parent"=>parent,
             "MediaBox"=>vec![0.into(),0.into(),w.into(),h.into()],
-            "Resources"=>dictionary!{"Font"=>resources,"XObject"=>images},
+            "Resources"=>page_resources,
             "Contents"=>content,"StructParents"=>index as i64,"Tabs"=>"S","Annots"=>annotations}
             .into(),
         );
@@ -557,16 +703,17 @@ fn export_pages(pages: Pages<'_>, faces: &Path) -> Result<Vec<u8>> {
     doc.objects.insert(
         parent,
         dictionary! {"Type"=>"Pages","Count"=>ids.len() as i64,
-        "Kids"=>ids.into_iter().map(Object::from).collect::<Vec<_>>()}
+        "Kids"=>ids.iter().copied().map(Object::from).collect::<Vec<_>>()}
         .into(),
     );
     let catalog=doc.add_object(dictionary!{"Type"=>"Catalog","Pages"=>parent,
         "Lang"=>Object::string_literal(language.as_deref().unwrap_or("en")),"MarkInfo"=>dictionary!{"Marked"=>true},"StructTreeRoot"=>structure.root});
     structure.finish(&mut doc);
     doc.trailer.set("Root", catalog);
+    profile.apply(&mut doc, catalog, &ids)?;
     let entries = serialize::pack(&mut doc)?;
     compress_streams(&mut doc)?;
-    serialize::finish(doc, entries)
+    serialize::finish(doc, entries, !matches!(profile, Profile::Standard))
 }
 
 /// Streams are independent once object IDs and fonts have been assigned.

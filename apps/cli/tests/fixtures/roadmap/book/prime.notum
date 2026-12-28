@@ -1,0 +1,12 @@
+@pagebreak(header_left: "The chord atlas", header_right: "{page}")
+@chapter(id: prime) { A prime ring }
+
+This ring has 29 points. Choose any step from one to twenty-eight. Starting anywhere, trace one unbroken route that reaches every point before returning home.@footnote{The number 29 is prime. No smaller positive step shares a divisor greater than one with it.}
+
+@draw(alt: "Step twelve connects every point in a single circuit.", width: 68%) {
+    @canvas(width: 220, height: 220)
+    @net(29,12)
+}
+
+@paragraph(style: guide) { **Try this.** Trace the circuit for step three. Compare it with the shorter circuit in @ref(triples). }
+@plates(29,12)
