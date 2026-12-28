@@ -1,6 +1,20 @@
 use notum_parser::{parse, parse_spanned};
 
 #[test]
+fn display_padding_preserves_an_escaped_final_space_and_original_span() {
+    let source = r"@equation { x\    }";
+    let paper = parse_spanned(source).unwrap().paper;
+    let b = &paper.blocks[0];
+    assert_eq!(&source[b.span.clone()], source);
+    assert!(b.text.contains("mspace"), "{}", b.text);
+    assert!(b.auto_span && !b.span_all);
+    let explicit = parse(r"@equation(span: column) { x\\  }").unwrap();
+    assert!(!explicit.blocks[0].auto_span);
+    assert!(!explicit.blocks[0].text.contains("mspace"));
+    assert!(parse(r"@equation { x\}").is_err());
+}
+
+#[test]
 fn native_and_tex_notation_cover_display_inline_rich_cells_and_labels() {
     let p = parse(
         r#"
@@ -227,4 +241,32 @@ fn reserved_words_and_library_exports_match_the_specification() {
         names,
         imports.choices().iter().map(|s| s.to_string()).collect()
     );
+}
+
+#[test]
+fn notation_metadata_tracks_only_reachable_lexical_definitions_and_defaults() {
+    let paper = parse_spanned(
+        r"@math {
+    \newcommand{\Alphabet}{X}
+    \newcommand{\Hidden}{Y}
+    \newcommand{\Default}[2][\Alphabet]{#1_{#2}}
+}
+Outer $\Default[Z]{i}$.
+@columns(2) {
+    @math { \newcommand{\Alphabet}{Q} }
+    @equation { \Default{j} }
+}
+Last $\Default{k}$.",
+    )
+    .unwrap()
+    .paper;
+    let mut expansions = Vec::new();
+    for block in &paper.blocks {
+        for notation in block.math_sources.values() {
+            let names = notation.declarations().map(|d| d.name).collect::<Vec<_>>();
+            assert_eq!(names, ["Alphabet", "Default"]);
+            expansions.push(notation.expand_mapped().unwrap().text.into_owned());
+        }
+    }
+    assert_eq!(expansions, ["Z_{i}", "Q_{j}", "X_{k}"]);
 }

@@ -212,6 +212,9 @@ extension Editor {
                     workspace.export(ExportFile(data: data, type: .svg, name: "\(name)-\(page)"))
                 case .png(let page):
                     workspace.export(ExportFile(data: data, type: .png, name: "\(name)-\(page)"))
+                case .allSVG, .allPNG:
+                    let suffix = output == .allSVG ? ".svg" : ".png"
+                    workspace.export(ExportFile(data: data, type: .zip, name: name + suffix))
                 case .latex(let template):
                     workspace.export(ExportFile(data: data, type: .zip, name: "\(name).\(template)"))
                 }

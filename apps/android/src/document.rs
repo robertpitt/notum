@@ -38,6 +38,10 @@ pub(super) struct Document {
 }
 
 impl Document {
+    pub(super) fn blocks(&self) -> &[notum_document::language::Block] {
+        &self.parsed.paper.blocks
+    }
+
     fn layout(
         session: &mut SharedSession,
         revision: &Arc<Revision>,
@@ -163,6 +167,16 @@ impl Document {
             .map_err(|e| e.to_string());
         }
         let pages: Vec<_> = self.pages.iter().map(|p| p.svg.clone()).collect();
+        if matches!(ext, "svg.zip" | "png.zip") {
+            let kind = if ext == "svg.zip" {
+                notum_publish::ImageFormat::Svg
+            } else {
+                notum_publish::ImageFormat::Png
+            };
+            return kind
+                .archive(&notum_svg::Document { pages })
+                .map_err(|e| e.to_string());
+        }
         export_bytes_in(ext, &pages, page, &self.project, || {
             notum_html::export(&self.parsed, &self.project)
         })
@@ -425,6 +439,19 @@ mod tests {
         assert_eq!(doc.pages.len(), 2);
         assert_eq!(doc.export("svg", 1).unwrap(), doc.pages[1].svg.as_bytes());
         assert!(doc.export("svg", 2).is_err());
+        for ext in ["svg", "png"] {
+            let archive = doc.export(&format!("{ext}.zip"), 1).unwrap();
+            let mut expected = notum_assets::StoredZip::new(notum_publish::MAX_ARCHIVE);
+            for page in 0..2 {
+                expected
+                    .add(
+                        &format!("page-{}.{ext}", page + 1),
+                        &doc.export(ext, page).unwrap(),
+                    )
+                    .unwrap();
+            }
+            assert_eq!(archive, expected.finish().unwrap());
+        }
         assert!(doc.export("pdf", 0).unwrap().starts_with(b"%PDF-"));
         let png = doc.export("png", 1).unwrap();
         assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));

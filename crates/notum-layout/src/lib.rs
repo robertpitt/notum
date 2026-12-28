@@ -1178,27 +1178,14 @@ fn compose_pages<T>(
     let full_width_references = paper.full_width_references;
     // Keep derived geometry out of the shared logical document.
     let mut spans: Vec<_> = blocks.iter().map(|block| block.span_all).collect();
-    // Flow an attached heading or paragraph at the width of a following span.
-    // Work backwards to propagate the measure through a chain of keep requests.
-    let mut followed_by_span = false;
-    for i in (0..blocks.len()).rev() {
-        let b = &blocks[i];
-        let attached = b.keep_next
-            || matches!(
-                b.kind.as_str(),
-                "chapter" | "appendix" | "index" | "section" | "subsection" | "subsubsection"
-            )
-            || (b.kind == "footnote" && i > 0 && blocks[i - 1].keep_next);
-        followed_by_span = b.span_all
-            || b.container.as_ref().is_some_and(|c| c.span)
-            || (followed_by_span && attached && b.container.is_none());
-        if followed_by_span && attached {
-            spans[i] = true;
-        }
-    }
-
     let data = resources.fonts.text(faces, &paper.font)?;
     let math_font = resources.fonts.math(faces, &paper.math_font)?;
+    // Tags and their @ref text may contain mathematical symbols that the
+    // prose family lacks. Reuse the final face index in both PDF paths.
+    let tag_face = blocks
+        .iter()
+        .any(|b| b.kind == "equation" && !b.note.is_ascii())
+        .then(|| math_font.clone());
     let mut equations = match previous_math {
         Some(engine)
             if std::ptr::eq(engine.font(), math_font.as_ref())
@@ -1213,7 +1200,8 @@ fn compose_pages<T>(
         equations.begin_revision();
     }
     let before = equations.stats();
-    let set = FontSet::from_bytes(&data)?;
+    let shaping_faces: Vec<_> = data.iter().chain(&tag_face).collect();
+    let set = FontSet::from_bytes(&shaping_faces)?;
     let mut fonts = set.cached_session(cache.as_deref(), &paper.features)?;
     if print {
         fonts.record_drawing();
@@ -1290,6 +1278,58 @@ fn compose_pages<T>(
             region.art = Some(art);
             region.blocks.start += 1;
         }
+        // Decide widths before composing attached headings. Keep the
+        // successful rows so a fitting display is shaped exactly once.
+        let mut displays = BTreeMap::new();
+        if layout.columns > 1 && layout.widths.is_none() {
+            for i in region.blocks.clone() {
+                let b = &blocks[i];
+                if b.kind != "equation"
+                    || !b.auto_span
+                    || b.span_all
+                    || b.container.is_some()
+                    || (i > region.blocks.start && blocks[i - 1].kind == "columnbreak")
+                    || (i + 1 < region.blocks.end && blocks[i + 1].kind == "columnbreak")
+                {
+                    continue;
+                }
+                fonts.set_language(b.language.as_deref().or(paper.language.as_deref()))?;
+                match equation(
+                    &mut fonts,
+                    &mut equations,
+                    b,
+                    layout.column_width(),
+                    emit_svg,
+                ) {
+                    Ok(row) => {
+                        displays.insert(i, row);
+                    }
+                    Err(error) if error.is::<display::TooWide>() => spans[i] = true,
+                    // Report all other errors in manuscript order below.
+                    Err(_) => {}
+                }
+            }
+            fonts.set_language(active_language)?;
+        }
+        // Flow an attached heading or paragraph at the width of a following span.
+        // Work backwards to propagate the measure through a chain of keep requests.
+        let mut followed_by_span = false;
+        for i in region.blocks.clone().rev() {
+            let b = &blocks[i];
+            let attached = b.keep_next
+                || matches!(
+                    b.kind.as_str(),
+                    "chapter" | "appendix" | "index" | "section" | "subsection" | "subsubsection"
+                )
+                || (b.kind == "footnote" && i > 0 && blocks[i - 1].keep_next);
+            followed_by_span = spans[i]
+                || b.container.as_ref().is_some_and(|c| c.span)
+                || (followed_by_span && attached && b.container.is_none());
+            if followed_by_span && attached {
+                spans[i] = true;
+            }
+        }
+
         let top = continuation.start(layout, region.fresh_page);
         let mut plan = tracks::Plan::new(layout, &blocks[region.blocks.clone()], top);
         let head = &mut region.head;
@@ -1397,6 +1437,7 @@ fn compose_pages<T>(
                         0.
                     },
                     grid: layout.grid,
+                    table_height: None,
                     entry_styles: &[],
                     dropcap: if b.kind == "p" && b.outline_level.is_none() {
                         dropcap.take()
@@ -1471,7 +1512,10 @@ fn compose_pages<T>(
                         head.extend(rows)
                     }
                     "equation" => {
-                        body.push(equation(&mut fonts, &mut equations, b, cw, emit_svg)?);
+                        body.push(match displays.remove(&index) {
+                            Some(row) => row,
+                            None => equation(&mut fonts, &mut equations, b, cw, emit_svg)?,
+                        });
                     }
                     "panel" | "subcaption" => {
                         body.extend(compose(&mut fonts, &b.id, "caption", words, cw, &inline)?)
@@ -1488,9 +1532,18 @@ fn compose_pages<T>(
                         body.extend(reflow.fragment(b, cw, &inline, &mut fonts, words, None)?)
                     }
                     "table" => {
+                        if b.container.is_none() && layout.columns == 1 && plan.is_none() {
+                            // A preceding heading must fit on the same sheet.
+                            let kept: f64 = body
+                                .iter()
+                                .rev()
+                                .take_while(|r| r.keep)
+                                .map(|r| layout.grid.map_or(r.h, |g| snap(r.h, g)))
+                                .sum();
+                            inline.table_height = Some(layout.height - 2. * layout.margin_y - kept);
+                        }
                         let records = reflow.fragment(b, cw, &inline, &mut fonts, words, None)?;
-                        table::validate_fit(&records, layout, b)?;
-                        body.extend(records);
+                        body.extend(table::paginate(records, layout, b, cw)?);
                     }
                     "margin" => {
                         let owner = index

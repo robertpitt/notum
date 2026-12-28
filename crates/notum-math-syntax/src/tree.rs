@@ -43,6 +43,7 @@ mathml_elements! {
     TableRow => "mtr",
     Cell => "mtd",
     Enclosure => "menclose",
+    Padded => "mpadded",
     MultiScripts => "mmultiscripts",
     PreScripts => "mprescripts",
     Empty => "none",
@@ -222,10 +223,29 @@ impl Buffer {
             }
         }
     }
-    pub fn finish(self, id: &str, mode: &str, tag: Option<(&str, bool)>, unnumbered: bool) -> Tree {
+    /// A styled operator is still one token. Preserve its alphabet while
+    /// applying the same prefix spacing as an ordinary operator name.
+    pub fn style_operator(&mut self, start: usize) -> Result<(), String> {
+        let token = &mut self.nodes[start];
+        if token.kind != Kind::Identifier {
+            return Err("expected an identifier as a styled operator name".into());
+        }
+        token.kind = Kind::Operator;
+        token.attributes.extend(attributes(
+            r#" form="prefix" lspace="0em" rspace="0.166667em""#,
+        ));
+        Ok(())
+    }
+    pub fn finish(
+        self,
+        id: &str,
+        mode: &str,
+        tag: Option<(String, bool)>,
+        unnumbered: bool,
+    ) -> Tree {
         let mut attrs = attributes(mode);
         if let Some((tag, star)) = tag {
-            attrs.push(("data-tag".into(), tag.into()));
+            attrs.push(("data-tag".into(), tag));
             if star {
                 attrs.push(("data-tag-star".into(), "true".into()))
             }

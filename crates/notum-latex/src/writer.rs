@@ -223,6 +223,7 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, settings: &Settings) -> Re
     let options = settings.options;
     let statements = Statements::new(paper);
     let mut tex = preamble(paper, out, settings, &statements)?;
+    let notation = crate::notation::Notation::prepare(paper, settings, &mut tex)?;
     let template = options.template;
     let ieee = template == Template::Ieee;
     let acm = template == Template::Acm;
@@ -232,6 +233,7 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, settings: &Settings) -> Re
     // at section 0.1. Keep the authored hierarchy below each appendix.
     let promote = template == Template::Thesis && !paper.blocks.iter().any(|b| b.kind == "chapter");
     let doc = Document {
+        notation,
         blocks: &paper.blocks,
         template,
         settings,
@@ -462,6 +464,7 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, settings: &Settings) -> Re
                 let tree = b.display_tree.as_ref().ok_or("missing display equation")?;
                 let wide = template == Template::Revtex && b.span_all;
                 let body = math::display(tree, conference && !wide).map_err(|e| at(b, e))?;
+                let body = doc.notation.select(tree, body);
                 if wide {
                     tex.push_str("\n\\begin{widetext}\n");
                 }
@@ -589,7 +592,8 @@ pub(crate) fn write(paper: &Paper, out: &mut Project, settings: &Settings) -> Re
                     ));
                 }
                 continued_tables |=
-                    crate::tables::write(&mut tex, b, conference, &text).map_err(|e| at(b, e))?;
+                    crate::tables::write(&mut tex, b, conference, &text, &doc.notation)
+                        .map_err(|e| at(b, e))?;
             }
             "index" => tex.push_str("\n\\section*{Index}\n"),
             "index-entry" => writeln!(tex, "\n\\noindent {}{text}", escape(&b.prefix))?,
@@ -632,6 +636,7 @@ fn at(b: &Block, e: Box<dyn std::error::Error>) -> Box<dyn std::error::Error> {
 }
 
 struct Document<'a> {
+    notation: crate::notation::Notation<'a>,
     blocks: &'a [Block],
     template: Template,
     settings: &'a Settings,
@@ -832,12 +837,11 @@ impl Document<'_> {
                     &crate::citation(b.cites.get(*i).ok_or("missing citation")?, self.settings)
                         .map_err(|e| at(b, e))?,
                 ),
-                InlineKind::Math(i) => write!(
-                    s,
-                    "${}$",
-                    math::render(b.math.get(*i).ok_or("missing inline equation")?)
-                        .map_err(|e| at(b, e))?
-                )?,
+                InlineKind::Math(i) => {
+                    let tree = b.math.get(*i).ok_or("missing inline equation")?;
+                    let expanded = math::render(tree).map_err(|e| at(b, e))?;
+                    write!(s, "${}$", self.notation.select(tree, expanded))?;
+                }
                 InlineKind::Reference {
                     target,
                     label,

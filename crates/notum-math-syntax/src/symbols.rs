@@ -316,6 +316,7 @@ symbols! { DECLARATIONS, declaration(name) -> &'static str, {
         "scriptscriptstyle" => r#" displaystyle="false" scriptlevel="2""#,
         "scriptsize" => r#" displaystyle="false" scriptlevel="1""#,
         "tiny" => r#" displaystyle="false" scriptlevel="2""#,
+        "small" => r#" mathsize="90%""#,
         "rm" | "normalfont" => r#" mathvariant="normal""#,
         "bf" => r#" mathvariant="bold""#,
         "cal" => r#" mathvariant="script""#,
@@ -351,6 +352,8 @@ reserved! {
         | "cr"
         | "hline"
         | "nonumber"
+        | "IEEEyesnumber"
+        | "IEEEnonumber"
         | "notag"
         | "not"
         | "pmb"
@@ -379,6 +382,17 @@ reserved! {
         | "operatorname"
         | "tag"
         | "mathop"
+        | "mathrel"
+        | "mathord"
+        | "mathbin"
+        | "raisemathbox"
+        | "ensuremath"
+        | "color"
+        | "textcolor"
+        | "arraycolsep"
+        | "multicolumn"
+        | "parbox"
+        | "rule"
         | "boxed"
         | "substack"
         | "overset"
@@ -394,6 +408,8 @@ reserved! {
         | "mathscr"
         | "mathbf"
         | "mathbb"
+        | "mathbbm"
+        | "mathds"
         | "mathfrak"
         | "mathsf"
         | "mathtt"
@@ -408,6 +424,8 @@ reserved! {
         | "textbf"
         | "texttt"
         | "textit"
+        | "textsc"
+        | "emph"
         | "bra"
         | "ket"
         | "braket"
@@ -423,6 +441,7 @@ reserved! {
         | "ddot"
         | "dddot"
         | "breve"
+        | "mathring"
         | "check"
         | "overrightarrow"
         | "overleftarrow"
@@ -440,6 +459,7 @@ reserved! {
         | "biggr"
         | "Biggr"
         | "quad"
+        | "enspace"
         | "qquad"
         | "thinspace"
         | "medspace"

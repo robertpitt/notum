@@ -44,10 +44,10 @@ Download Notum to work offline without installing Rust or TeX.
 
 | Platform | Download | Get started |
 |---|---|---|
-| Windows x64 | [Desktop editor and CLI (.zip)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.5-x86_64-pc-windows-msvc.zip) | Extract the ZIP and open `notum-editor.exe`. Keep the `fonts` folder beside the executables. |
-| Windows x64 | [Standalone CLI (.exe)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.5-x86_64-pc-windows-msvc.exe) | Rename the file to `notum.exe` and run `.\notum.exe --help` in PowerShell. Fonts are built in. |
-| macOS · Apple Silicon | [Desktop editor and CLI (.tar.gz)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.5-aarch64-apple-darwin.tar.gz) | Unpack the archive and run `./notum editor` in the extracted folder. |
-| Linux · x86-64 | [Desktop editor and CLI (.tar.gz)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.5-x86_64-unknown-linux-gnu.tar.gz) | Unpack the archive and run `./notum editor` in the extracted folder. |
+| Windows x64 | [Desktop editor and CLI (.zip)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.6-x86_64-pc-windows-msvc.zip) | Extract the ZIP and open `notum-editor.exe`. Keep the `fonts` folder beside the executables. |
+| Windows x64 | [Standalone CLI (.exe)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.6-x86_64-pc-windows-msvc.exe) | Rename the file to `notum.exe` and run `.\notum.exe --help` in PowerShell. Fonts are built in. |
+| macOS · Apple Silicon | [Desktop editor and CLI (.tar.gz)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.6-aarch64-apple-darwin.tar.gz) | Unpack the archive and run `./notum editor` in the extracted folder. |
+| Linux · x86-64 | [Desktop editor and CLI (.tar.gz)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.6-x86_64-unknown-linux-gnu.tar.gz) | Unpack the archive and run `./notum editor` in the extracted folder. |
 
 The desktop editor opens [Kitchen Sync](examples/kitchen-sync.notum), an editable 24-page guide. **Click the title in the preview** to jump to its source. Change `@title { Kitchen Sync }` to `@title { My Cookbook }` and watch the page update.
 
@@ -243,6 +243,20 @@ Using @ref(period), we divide the elapsed time by the number of cycles.
 ~~~
 
 For two-column papers, add `span: all` to a figure, panel or table to request the full text width. Use `float: top`, `float: here` or `float: next` to suggest placement. The publisher class determines the final position.
+
+#### Reuse a paper’s mathematical commands
+
+Run `./notum import-math paper.tex --recover --only Field,vect` to propose a document-local `@math` block with the selected definitions and their dependencies. The importer reads the file offline without running TeX or following includes. Check the diagnostics and compare the proposed meanings with the original paper, then put the block above its first use.
+
+~~~notum
+@math {
+    @define("Field") { \mathbb{F} }
+    @define("vect", args: 1) { \mathbf{#1} }
+}
+@equation { \vect{x} \in \Field }
+~~~
+
+A full LaTeX export keeps supported commands editable. If a publisher class already defines a name, the affected expression uses its expanded form. Conflicting local definitions and body-only exports also use expanded maths.
 
 #### Check before submitting
 

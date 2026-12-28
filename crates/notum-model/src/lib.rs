@@ -2,6 +2,7 @@
 //! UTF-8 manuscript, before whitespace folding or numbering. Keep that revision
 //! for editing. Authored labels are the stable targets across revisions.
 #![forbid(unsafe_code)]
+pub use notum_math_expand::Authored as MathSource;
 use serde::Deserialize;
 use std::ops::Range;
 
@@ -389,6 +390,10 @@ pub struct Block {
     pub math: Vec<notum_math_syntax::Tree>,
     #[serde(skip)]
     pub display_tree: Option<notum_math_syntax::Tree>,
+    /// Optional authored notation by expression root ID, including table cells.
+    /// The expanded trees remain authoritative for semantics and rendering.
+    #[serde(skip)]
+    pub math_sources: std::collections::BTreeMap<String, MathSource>,
     /// Presentation of a code block. Plain blocks keep None.
     #[serde(skip)]
     pub code: Option<CodeStyle>,
@@ -398,6 +403,9 @@ pub struct Block {
     pub alt: Option<String>,
     #[serde(skip)]
     pub span_all: bool,
+    /// A display with no explicit span can widen if it cannot fit one column.
+    #[serde(skip)]
+    pub auto_span: bool,
     /// Generated caption or section number preceding the authored inline runs.
     #[serde(skip)]
     pub prefix: String,

@@ -68,7 +68,9 @@ folder in Documents. Reconcile it with its original project separately.
 Checkpoints contain no adjacent files or permissions.
 
 **Actions** exports PDF, standalone HTML, the current SVG or PNG page, or
-an editable LaTeX ZIP using any of the ten templates. Read the generated
+an editable LaTeX ZIP using any of the ten templates. Choose **Export all SVG
+pages (.zip)** or **Export all PNG pages (.zip)** for a complete set of up to
+64 MiB, in document order starting at `page-1.svg` or `page-1.png`. Read the generated
 source comments and obtain any missing classes before compiling. The
 **Specialist PDFs** panel takes a publication title, plus a local RGB ICC
 profile for PDF/A-2u and press proofs. Press proofs also need a CMYK printer

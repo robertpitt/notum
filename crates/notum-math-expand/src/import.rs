@@ -1,5 +1,6 @@
 //! Literal, top-level declarations only. This deliberately does not interpret TeX.
-use super::{Definitions, Error, MAX_DEFS, MAX_WORK, arity, group};
+mod recovery;
+use super::{Command, Definitions, Error, MAX_DEFS, MAX_WORK, arity, group, optional, plain_maths};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
@@ -74,8 +75,20 @@ fn macro_name<'a>(s: &mut &'a str) -> Option<&'a str> {
     (!name.is_empty() && name.len() <= 64).then_some(name)
 }
 
-fn replacement(kind: &str, star: bool, rest: &mut &str) -> Result<(usize, String), &'static str> {
+fn replacement(
+    kind: &str,
+    star: bool,
+    rest: &mut &str,
+    recover: bool,
+) -> Result<Command, &'static str> {
     let mut args = 0;
+    let mut default = None;
+    if kind == "DeclareMathAlphabet" {
+        return recovery::alphabet(rest);
+    }
+    if kind == "let" {
+        return recovery::alias(rest);
+    }
     if matches!(kind, "def" | "gdef") {
         while let Some(next) = rest.strip_prefix('#') {
             args += 1;
@@ -84,7 +97,9 @@ fn replacement(kind: &str, star: bool, rest: &mut &str) -> Result<(usize, String
             }
             *rest = &next[1..];
         }
-    } else if kind == "NewDocumentCommand" {
+    } else if kind == "NewDocumentCommand"
+        || recover && matches!(kind, "RenewDocumentCommand" | "ProvideDocumentCommand")
+    {
         let spec = group(rest).ok_or("expected a literal argument specification")?;
         for token in spec.split_ascii_whitespace().flat_map(str::bytes) {
             if token != b'm' || args == 9 {
@@ -94,46 +109,69 @@ fn replacement(kind: &str, star: bool, rest: &mut &str) -> Result<(usize, String
         }
     } else if let Some(tail) = rest.trim_start().strip_prefix('[') {
         let (n, next) = tail.split_once(']').ok_or("missing argument count")?;
-        args = arity(n)?;
         *rest = next;
+        if let Some(value) = optional(rest)? {
+            if !(kind == "newcommand"
+                || recover && matches!(kind, "renewcommand" | "providecommand"))
+                || !plain_maths(value)
+            {
+                return Err("expected a literal optional default on newcommand");
+            }
+            default = Some(value.to_owned());
+        }
+        args = arity(n)?;
     }
     let body = group(rest)
-        .ok_or("expected a braced body without optional defaults or delimiters")?
+        .ok_or("expected a braced body without parameter delimiters")?
         .trim();
-    if body.len() > 4096
-        || body.contains(['@', '$', '%'])
-        || body.contains("//")
-        || body
-            .chars()
-            .any(|c| c.is_control() && !c.is_ascii_whitespace())
+    if !(plain_maths(body)
+        || recover && body.len() <= 4096 && recovery::text_or_math(body).is_some_and(plain_maths))
     {
         return Err("expected at most 4096 bytes of plain maths");
     }
     if kind == "DeclareMathOperator" {
-        if args != 0
-            || !body
-                .bytes()
-                .all(|x| x.is_ascii_alphabetic() || b" .-".contains(&x))
-        {
-            return Err("expected a plain operator name");
-        }
+        let body = recovery::operator_body(body, recover)
+            .filter(|_| args == 0)
+            .ok_or("expected a plain operator name")?;
         let suffix = if star { "*" } else { "" };
-        Ok((0, format!(r"\operatorname{suffix}{{{body}}}")))
+        Ok(Command {
+            args: 0,
+            default: None,
+            body: format!(r"\operatorname{suffix}{{{body}}}"),
+        })
     } else {
-        Ok((args, body.to_owned()))
+        Ok(Command {
+            args,
+            default,
+            body: body.to_owned(),
+        })
     }
+}
+
+impl Command {
+    pub(super) fn references(&self) -> impl Iterator<Item = &str> {
+        references(&self.body).chain(self.default.as_deref().into_iter().flat_map(references))
+    }
+}
+
+pub(super) fn unsafe_command(value: &str) -> bool {
+    references(value).any(reserved)
 }
 
 // Only mathematical commands and declared aliases may occur in replacements.
 // A name skipped during validation cannot remain as a dangling dependency.
-fn references(body: &str) -> impl Iterator<Item = &str> {
+pub(super) fn references(body: &str) -> impl Iterator<Item = &str> {
+    control_words(body).map(|(name, _)| name)
+}
+
+fn control_words(body: &str) -> impl Iterator<Item = (&str, &str)> {
     let mut rest = body;
     std::iter::from_fn(move || {
         while let Some((_, tail)) = rest.split_once('\\') {
             rest = tail;
             let name = word(&mut rest);
             if !name.is_empty() {
-                return Some(name);
+                return Some((name, rest));
             }
             rest = &rest[rest.chars().next().map_or(0, char::len_utf8)..];
         }
@@ -162,6 +200,29 @@ fn reserved(name: &str) -> bool {
     )
 }
 
+fn declaration_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "newcommand"
+            | "def"
+            | "gdef"
+            | "DeclareRobustCommand"
+            | "NewDocumentCommand"
+            | "DeclareMathOperator"
+            | "renewcommand"
+            | "providecommand"
+            | "RenewDocumentCommand"
+            | "ProvideDocumentCommand"
+    )
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Preamble,
+    Fragments,
+    Recover,
+}
+
 /// Extract conservative candidates for review. Duplicate and redefined names
 /// are omitted, even when one declaration would have worked independently.
 /// Each accepted definition must expand and parse with a sample argument per
@@ -174,6 +235,30 @@ pub fn extract_latex(src: &str) -> Result<Migration, Error> {
 /// list requests all candidates. Fragment mode is intended for review of
 /// concatenated sources whose document boundaries do not reflect file order.
 pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Migration, Error> {
+    extract(
+        src,
+        if fragments {
+            Mode::Fragments
+        } else {
+            Mode::Preamble
+        },
+        only,
+    )
+}
+
+/// Recover specifically named candidates for manual review from concatenated
+/// files. Skips balanced conditionals and local scopes without evaluating them.
+/// Check the original declaration order and package defaults before adoption.
+pub fn extract_recovered(src: &str, only: &[&str]) -> Result<Migration, Error> {
+    if only.is_empty() {
+        return Err(Error::new(0, "recovery requires explicit command names"));
+    }
+    extract(src, Mode::Recover, only)
+}
+
+fn extract(src: &str, mode: Mode, only: &[&str]) -> Result<Migration, Error> {
+    let fragments = mode != Mode::Preamble;
+    let recover = mode == Mode::Recover;
     if only.len() > MAX_DEFS
         || only.iter().any(|name| {
             name.is_empty() || name.len() > 64 || !name.bytes().all(|b| b.is_ascii_alphabetic())
@@ -192,6 +277,25 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
     let mut migration = Migration::default();
     let mut seen = BTreeSet::new();
     let mut ambiguous = BTreeSet::new();
+    let mut skipped = BTreeMap::new();
+    let mut literals: BTreeMap<&str, (&str, usize)> = BTreeMap::new();
+    let mut boundaries = Vec::new();
+    // With no at-sign in the input, changing its category cannot affect
+    // the spelling of any command. Keep unclosed regions opaque.
+    let last_at_close = if recover && !masked.contains('@') {
+        control_words(&masked)
+            .filter_map(|(name, tail)| (name == "makeatother").then_some(masked.len() - tail.len()))
+            .last()
+    } else {
+        None
+    };
+    if recover {
+        skipped = recovery::declaration_sites(&masked)?;
+        migration.diagnostics.push(Error::new(
+            0,
+            "recovered candidates only, review original file order, scope and package definitions",
+        ));
+    }
     let mut candidates = Vec::new();
     let mut depth = 0usize;
     let mut attempts = 0usize;
@@ -225,7 +329,7 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
                 depth -= 1;
                 continue;
             }
-            '$' if depth == 0 && environments.is_empty() => {
+            '$' if depth == 0 && environments.is_empty() && boundaries.is_empty() => {
                 if !fragments {
                     break;
                 }
@@ -247,7 +351,7 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
         }
         let kind = word(&mut rest);
         if kind.is_empty() {
-            if depth == 0 && environments.is_empty() {
+            if depth == 0 && environments.is_empty() && boundaries.is_empty() {
                 if let Some(close) = math_end {
                     if rest.starts_with(close) && !close.starts_with('$') {
                         math_end = None;
@@ -263,6 +367,32 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
             continue;
         }
         if depth != 0 || math_end.is_some() {
+            continue;
+        }
+        if kind == "makeatletter" && last_at_close.is_some_and(|end| end > start) {
+            continue;
+        }
+        if recover
+            && environments.is_empty()
+            && boundaries.is_empty()
+            && kind == "makeatletter"
+            && let Some((name, command)) = recovery::raised_pair(&mut rest, &skipped, &seen)
+        {
+            skipped.remove(name);
+            seen.insert(name);
+            candidates.push((name, command, start));
+            migration.diagnostics.push(Error::new(
+                start,
+                format!(
+                    "review \\{name}: translated a style-aware raised box to two maths arguments"
+                ),
+            ));
+            continue;
+        }
+        if recover
+            && environments.is_empty()
+            && recovery::skip_scope(&mut boundaries, kind, &mut rest, start)?
+        {
             continue;
         }
         if fragments && matches!(kind, "begin" | "end") {
@@ -308,19 +438,7 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
             ));
             break;
         }
-        if !matches!(
-            kind,
-            "newcommand"
-                | "def"
-                | "gdef"
-                | "DeclareRobustCommand"
-                | "NewDocumentCommand"
-                | "DeclareMathOperator"
-                | "renewcommand"
-                | "providecommand"
-                | "RenewDocumentCommand"
-                | "ProvideDocumentCommand"
-        ) {
+        if !(declaration_kind(kind) || recover && matches!(kind, "let" | "DeclareMathAlphabet")) {
             continue;
         }
         attempts += 1;
@@ -335,22 +453,70 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
         if star {
             rest = &rest[1..];
         }
+        if recover
+            && ((matches!(kind, "def" | "gdef" | "let") && !rest.starts_with('\\'))
+                || star && matches!(kind, "def" | "gdef" | "let" | "DeclareMathAlphabet"))
+        {
+            migration
+                .diagnostics
+                .push(Error::new(start, "expected a literal alias"));
+            continue;
+        }
         let Some(name) = macro_name(&mut rest) else {
             migration
                 .diagnostics
                 .push(Error::new(start, "expected a literal command name"));
             continue;
         };
-        let value = replacement(kind, star, &mut rest);
-        if !seen.insert(name)
-            || matches!(
-                kind,
-                "renewcommand"
-                    | "providecommand"
-                    | "RenewDocumentCommand"
-                    | "ProvideDocumentCommand"
-            )
-        {
+        let mut value = replacement(kind, star, &mut rest, recover);
+        let depends_on_prior = matches!(
+            kind,
+            "renewcommand" | "providecommand" | "RenewDocumentCommand" | "ProvideDocumentCommand"
+        );
+        if recover {
+            if let Some(offsets) = skipped.get_mut(name) {
+                offsets.remove(&start);
+            }
+            let literal = &masked[start..src.len() - rest.len()];
+            if kind == "DeclareMathOperator"
+                && skipped.contains_key("ensuremath")
+                && literal.contains(r"\ensuremath")
+            {
+                value = Err("ambiguous local ensuremath definition");
+            }
+            if let Ok(command) = &value {
+                if let Some(&(first, index)) = literals.get(name) {
+                    if first == literal {
+                        continue;
+                    }
+                    if kind == "def"
+                        && first.starts_with(r"\newcommand")
+                        && recovery::same_identifier(&candidates[index].1, command, &skipped)
+                    {
+                        migration.diagnostics.push(Error::new(
+                            start,
+                            format!("review \\{name}: repeated definition of the same identifier"),
+                        ));
+                        continue;
+                    }
+                } else if !seen.contains(name) {
+                    literals.insert(name, (literal, candidates.len()));
+                }
+            }
+            if depends_on_prior && value.is_ok() {
+                migration.diagnostics.push(Error::new(
+                    start,
+                    format!("review \\{name}: \\{kind} depends on earlier definitions"),
+                ));
+            }
+            if kind == "DeclareMathAlphabet" && value.is_ok() {
+                migration.diagnostics.push(Error::new(
+                    start,
+                    format!("review \\{name}: using bold italic maths in place of the TeX font selection"),
+                ));
+            }
+        }
+        if !seen.insert(name) || (!recover && depends_on_prior) {
             ambiguous.insert(name);
             migration.diagnostics.push(omission(
                 start,
@@ -360,7 +526,7 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
             continue;
         }
         match value {
-            Ok((args, body)) => candidates.push((name, args, body, start)),
+            Ok(command) => candidates.push((name, command, start)),
             Err(msg) => migration.diagnostics.push(omission(
                 start,
                 name,
@@ -369,10 +535,24 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
         }
     }
 
+    for (name, offsets) in skipped {
+        if let Some(&offset) = offsets.first() {
+            seen.insert(name);
+            ambiguous.insert(name);
+            if only.contains(&name) || literals.contains_key(name) {
+                migration.diagnostics.push(omission(
+                    offset,
+                    name,
+                    format!("omitting \\{name}: declaration in unverified scope"),
+                ));
+            }
+        }
+    }
+
     if !only.is_empty() {
         let index = candidates
             .iter()
-            .map(|(name, _, body, _)| (*name, body))
+            .map(|(name, command, _)| (*name, command))
             .collect::<BTreeMap<_, _>>();
         let mut pending = only.to_vec();
         let mut needed = BTreeSet::new();
@@ -380,8 +560,12 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
             if !needed.insert(name) {
                 continue;
             }
-            if let Some(body) = index.get(name) {
-                pending.extend(references(body).filter_map(|ref_name| seen.get(ref_name).copied()));
+            if let Some(command) = index.get(name) {
+                pending.extend(
+                    command
+                        .references()
+                        .filter_map(|ref_name| seen.get(ref_name).copied()),
+                );
             } else if !seen.contains(name) {
                 migration.diagnostics.push(omission(
                     0,
@@ -398,11 +582,18 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
 
     let mut defs = Definitions::default();
     let mut valid = Vec::new();
-    for (name, args, body, start) in candidates {
+    for (name, mut command, start) in candidates {
         if ambiguous.contains(name) {
             continue;
         }
-        if reserved(name) || references(&body).any(reserved) {
+        if recover && let Some(body) = recovery::math_context_body(&command.body, &seen) {
+            command.body = body.to_owned();
+            migration.diagnostics.push(Error::new(
+                start,
+                format!("review \\{name}: normalised for use in maths only"),
+            ));
+        }
+        if reserved(name) || command.references().any(reserved) {
             migration.diagnostics.push(omission(
                 start,
                 name,
@@ -410,37 +601,74 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
             ));
             continue;
         }
-        if let Err(err) = defs.define(name, args, &body) {
-            migration
-                .diagnostics
-                .push(omission(start, name, err.message));
+        if let Err(err) = defs.define_command(
+            name,
+            command.args,
+            command.default.as_deref(),
+            &command.body,
+        ) {
+            migration.diagnostics.push(omission(
+                start,
+                name,
+                format!("skipped \\{name}: {}", err.message),
+            ));
             continue;
         }
-        valid.push((name, args, body, start));
+        valid.push((name, command, start));
     }
 
     let mut budget = 16 * MAX_WORK;
     let mut rejected = BTreeSet::new();
     let mut dependents = std::collections::BTreeMap::new();
-    for (name, args, body, start) in &valid {
-        let (name, args, start) = (*name, *args, *start);
-        for dependency in references(body).filter(|s| seen.contains(s)) {
+    for (name, command, start) in &valid {
+        let (name, start) = (*name, *start);
+        for dependency in command.references().filter(|s| seen.contains(s)) {
             dependents
                 .entry(dependency)
                 .or_insert_with(Vec::new)
                 .push((name, start));
         }
-        let call = format!("\\{name}{}", "{x}".repeat(args));
-        let test = defs
-            .expand_with_budget(&call, &mut budget)
-            .map_err(|e| e.message)
-            .and_then(|expanded| notum_math_syntax::mathml(&expanded, 1));
-        if let Err(e) = test {
-            rejected.insert(name);
-            migration
-                .diagnostics
-                .push(omission(start, name, format!("skipped \\{name}: {e}")));
-            continue;
+        let mandatory = if recover
+            && command.args == 0
+            && (command.body.is_empty() || recovery::forwards_argument(&command.body))
+        {
+            // An inactive formatting switch leaves the next group intact.
+            // The whole expression still has to contain actual maths.
+            1
+        } else {
+            command.args - usize::from(command.default.is_some())
+        };
+        let choices: &[&str] = if command.default.is_some() {
+            &["", "[x]"]
+        } else {
+            &[""]
+        };
+        for first in choices {
+            let call = format!("\\{name}{first}{}", "{x}".repeat(mandatory));
+            let test = defs
+                .expand_with_budget(&call, &mut budget)
+                .map_err(|e| e.message)
+                .and_then(|expanded| {
+                    if recover && expanded.contains(r"\raisemathbox{x}") {
+                        let sample = recovery::probe_length(
+                            &defs,
+                            &mut budget,
+                            name,
+                            !first.is_empty(),
+                            mandatory,
+                        )?;
+                        notum_math_syntax::mathml(&sample, 1)
+                    } else {
+                        notum_math_syntax::mathml(&expanded, 1)
+                    }
+                });
+            if let Err(e) = test {
+                rejected.insert(name);
+                migration
+                    .diagnostics
+                    .push(omission(start, name, format!("skipped \\{name}: {e}")));
+                break;
+            }
         }
     }
     let mut pending = seen
@@ -471,27 +699,40 @@ pub fn extract_selected(src: &str, fragments: bool, only: &[&str]) -> Result<Mig
                 && reachable.insert(name)
                 && let Some(def) = defs.scopes[0].get(name)
             {
-                pending.extend(references(&def.body).filter(|dep| seen.contains(dep)));
+                pending.extend(def.references().filter(|dep| seen.contains(dep)));
             }
         }
     }
-    for (name, args, body, _) in valid {
+    for (name, command, _) in valid {
         if rejected.contains(name) || (!only.is_empty() && !reachable.contains(name)) {
             continue;
         }
         if migration.imported == 0 {
             migration.source.push_str("@math {\n");
         }
-        let params = if args > 0 {
-            format!(", args: {args}")
+        let Command {
+            args,
+            default,
+            body,
+        } = command;
+        if let Some(value) = default {
+            writeln!(
+                migration.source,
+                r"    \newcommand{{\{name}}}[{args}][{value}]{{{body}}}"
+            )
+            .unwrap();
         } else {
-            String::new()
-        };
-        writeln!(
-            migration.source,
-            "    @define(\"{name}\"{params}) {{ {body} }}"
-        )
-        .unwrap();
+            let params = if args > 0 {
+                format!(", args: {args}")
+            } else {
+                String::new()
+            };
+            writeln!(
+                migration.source,
+                "    @define(\"{name}\"{params}) {{ {body} }}"
+            )
+            .unwrap();
+        }
         migration.imported += 1;
     }
     if migration.imported > 0 {

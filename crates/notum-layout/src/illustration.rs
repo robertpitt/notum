@@ -1,7 +1,7 @@
 //! Graphs and technical figures share vector geometry and native labels.
 //! Keep labels separate from paths so they retain their MathML and PDF text.
 use super::*;
-use notum_graphs::Graph;
+use notum_graphs::{Graph, MIN_LABEL_SCALE};
 use serde_json::json;
 use std::borrow::Cow;
 
@@ -87,6 +87,18 @@ pub(super) fn diagram(
     cw: f64,
     space: f64,
 ) -> Result<Diagram> {
+    compose_diagram(fonts, math, b, graph, cw, space, space)
+}
+
+fn compose_diagram(
+    fonts: &mut Fonts,
+    math: &[u8],
+    b: &Block,
+    graph: Option<&Graph>,
+    cw: f64,
+    space: f64,
+    graph_height: f64,
+) -> Result<Diagram> {
     let artwork;
     let mut circuit = None;
     let mut captions = vec![];
@@ -110,7 +122,8 @@ pub(super) fn diagram(
         }
         let labels = typeset(fonts, math, b, &captions, 1.)?;
         let measured = labels.iter().map(|l| (l.w, l.h)).collect::<Vec<_>>();
-        let graphic = notum_graphs::render_to_width(g, &measured, cw * g.width)?;
+        let height = graph_height.min(b.max_height_pt.unwrap_or(f64::INFINITY));
+        let graphic = notum_graphs::render_to_frame(g, &measured, cw * g.width, height)?;
         let metadata = json!({
             "layout":g.layout,
             "nodes":g.nodes.iter().map(|n|json!({"id":n.id,"label":n.label,"group":n.group})).collect::<Vec<_>>(),
@@ -176,10 +189,13 @@ pub(super) fn diagram(
     if let Some(height) = b.max_height_pt {
         scale = scale.min(height / graphic.height);
     }
-    if graph.is_some_and(|g| matches!(g.layout.as_str(), "force" | "circular")) {
+    if graph.is_some_and(|g| {
+        matches!(g.layout.as_str(), "force" | "circular")
+            || (g.layout == "grid" && g.columns == 0 && g.groups.is_empty())
+    }) {
         scale = scale.min(space / graphic.height);
     }
-    if scale < 0.65 {
+    if scale < MIN_LABEL_SCALE {
         return Err(
             format!("{kind} labels too small to fit, use a smaller canvas or span: all").into(),
         );
@@ -429,7 +445,10 @@ impl FigureFonts {
         let mut fonts = set.cached_session(None, &paper.features)?;
         fonts.set_language(paper.language.as_deref())?;
         let (width, space) = figure_measure(b, sheet);
-        let d = diagram(&mut fonts, &self.math, b, graph, width, space)?;
+        // Prefer the sheet's network placement without shrinking the article's
+        // labels to a page height. The HTML figure can grow vertically.
+        let height = (sheet.height_mm - 2. * sheet.margin_y_mm) * MM;
+        let d = compose_diagram(&mut fonts, &self.math, b, graph, width, space, height)?;
         let prefix = format!("graph!{}-", b.node.0);
         let mut out = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{}" viewBox="0 0 {width} {}" style="width:100%"><defs>"#,

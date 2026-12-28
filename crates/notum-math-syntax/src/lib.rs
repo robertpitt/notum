@@ -5,6 +5,7 @@
 mod tree;
 use tree::Buffer;
 pub use tree::{Element, Kind, MathEnvironment, Tree};
+mod arrays;
 mod diagram;
 mod dimensions;
 mod notation;
@@ -90,6 +91,7 @@ fn parse_with_spans(
         tag: None,
         output: Buffer::default(),
         unnumbered: false,
+        array: arrays::Spacing::default(),
     };
     // A top-level display may contain explicit row separators. Each line is
     // a single centred cell, just like a gathered environment.
@@ -147,9 +149,10 @@ struct Formula<'a, 's> {
     id: &'a str,
     serial: usize,
     display: bool,
-    tag: Option<(&'a str, bool)>,
+    tag: Option<(String, bool)>,
     output: Buffer,
     unnumbered: bool,
+    array: arrays::Spacing<'a>,
 }
 
 impl<'a> Formula<'a, '_> {
@@ -193,6 +196,7 @@ impl<'a> Formula<'a, '_> {
             return Err("equation nested too deeply".into());
         }
         let row_start = self.output.len();
+        let spacing = self.array;
         let mut fraction = None;
         while !matches!(self.peek(), None | Some('}')) {
             let source_start = self.len - self.input.len();
@@ -213,18 +217,32 @@ impl<'a> Formula<'a, '_> {
                 break;
             }
             let start = self.output.len();
-            if let Some(attrs) = symbols::declaration(command) {
+            if matches!(command, "renewcommand" | "arraycolsep") {
+                self.array_spacing(command)?;
+                continue;
+            }
+            if command == "color" || symbols::declaration(command).is_some() {
                 self.input = &self.input[command.len() + 1..];
+                let attrs = if command == "color" {
+                    self.color()?
+                } else {
+                    symbols::declaration(command).unwrap()
+                };
                 self.row(depth + 1, form)?;
                 self.wrap_with("mstyle", start, attrs);
                 self.mark(source_start);
                 break;
             }
-            if matches!(command, "nonumber" | "notag") {
+            if matches!(
+                command,
+                "nonumber" | "notag" | "IEEEyesnumber" | "IEEEnonumber"
+            ) {
                 if !self.display || (depth != 0 && form != Row::Cell) {
                     return Err("number suppression requires a display".into());
                 }
-                self.unnumbered = true;
+                // An IEEE yes-number directive restores normal display
+                // numbering even after suppression earlier in this display.
+                self.unnumbered = command != "IEEEyesnumber";
                 self.input = &self.input[command.len() + 1..];
                 continue;
             }
@@ -237,24 +255,7 @@ impl<'a> Formula<'a, '_> {
                 if star {
                     self.input = &self.input[1..];
                 }
-                let value = match self.literal("tag")?.trim() {
-                    "$'$" | r"$\prime$" => "′",
-                    "$*$" | r"$\ast$" => "∗",
-                    r"$\star$" => "⋆",
-                    r"$\dagger$" => "†",
-                    r"$\ddagger$" => "‡",
-                    value => value,
-                };
-                if value.trim().is_empty()
-                    || value.chars().count() > 40
-                    || value.contains(['{', '\\', '$', '@'])
-                    || value
-                        .chars()
-                        .any(|c| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
-                {
-                    return Err("expected a plain display tag of 1 to 40 characters".into());
-                }
-                self.tag = Some((value.trim(), star));
+                self.tag = Some((notation::display_tag(self.literal("tag")?)?, star));
                 continue;
             }
             if matches!(command, "over" | "atop" | "choose") {
@@ -316,8 +317,12 @@ impl<'a> Formula<'a, '_> {
             }
             let scripts = self.output.len();
             let (mut lower, mut upper) = (false, false);
-            while let Some(c @ ('_' | '^' | '\'')) = self.peek() {
-                self.input = &self.input[1..];
+            while let Some(marker @ ('_' | '^' | '\'' | '₀'..='₉')) = self.peek() {
+                let digits = matches!(marker, '₀'..='₉');
+                let c = if digits { '_' } else { marker };
+                if !digits {
+                    self.input = &self.input[1..];
+                }
                 let slot = if c == '_' { &mut lower } else { &mut upper };
                 if *slot {
                     return Err(format!("duplicate {c} script"));
@@ -339,12 +344,22 @@ impl<'a> Formula<'a, '_> {
                     continue;
                 }
                 // MathML puts lower scripts first even when the source says x^2_i.
-                if c == '_' && upper {
-                    let superscript = self.output.split_off(scripts);
-                    self.script(depth)?;
-                    self.output.extend(superscript);
+                let saved = (c == '_' && upper).then(|| self.output.split_off(scripts));
+                if digits {
+                    let from = self.len - self.input.len();
+                    let at = self.output.len();
+                    while let Some(d @ '₀'..='₉') = self.input.chars().next() {
+                        self.output
+                            .push((b'0' + (d as u32 - '₀' as u32) as u8) as char);
+                        self.input = &self.input[d.len_utf8()..];
+                    }
+                    self.wrap("mn", at);
+                    self.mark(from);
                 } else {
                     self.script(depth)?;
+                }
+                if let Some(superscript) = saved {
+                    self.output.extend(superscript);
                 }
             }
             let tag = match (lower, upper) {
@@ -359,6 +374,7 @@ impl<'a> Formula<'a, '_> {
             self.wrap(tag, start);
             self.mark(source_start);
         }
+        self.array = spacing;
         if self.output.len() == row_start {
             return Err("expected a nonempty maths expression".into());
         }
@@ -516,7 +532,7 @@ impl<'a> Formula<'a, '_> {
             "mathbfcal" | "mathbfscr" => "bold-script",
             "pmb" | "bm" | "boldsymbol" => "bold-italic",
             "mathit" => "italic",
-            "mathbb" => "double-struck",
+            "mathbb" | "mathbbm" | "mathds" => "double-struck",
             "mathfrak" => "fraktur",
             "mathcal" | "mathscr" => "script",
             "mathsf" => "sans-serif",
@@ -651,10 +667,9 @@ impl<'a> Formula<'a, '_> {
             );
             return Ok(());
         }
-        if env == "tikzcd" {
-            return self.diagram(depth);
+        if matches!(env, "tikzcd" | "diagram") {
+            return self.diagram(depth, env == "diagram");
         }
-        let mut rules = Vec::new();
         let pairs = if matches!(env, "alignedat" | "alignat" | "alignat*") {
             Some(
                 self.literal(env)?
@@ -668,37 +683,7 @@ impl<'a> Formula<'a, '_> {
             None
         };
         let alignment = if env == "array" {
-            let spec = self.array_preamble()?;
-            let mut cols = Vec::new();
-            let mut rule = false;
-            for c in spec.chars().filter(|c| !c.is_whitespace()) {
-                if c == '|' && !cols.is_empty() && !rule {
-                    rule = true;
-                    continue;
-                }
-                if !cols.is_empty() {
-                    rules.push(if rule { "solid" } else { "none" });
-                }
-                rule = false;
-                cols.push(match c {
-                    'l' => "left",
-                    'c' => "center",
-                    'r' => "right",
-                    _ => {
-                        return Err(
-                            "array alignment requires l, c or r with optional interior rules"
-                                .into(),
-                        );
-                    }
-                });
-            }
-            if rule {
-                return Err("expected column after array rule".into());
-            }
-            if cols.is_empty() {
-                return Err("empty array alignment".into());
-            }
-            Some(cols)
+            Some(arrays::Columns::parse(&self.array_preamble()?)?)
         } else {
             None
         };
@@ -724,6 +709,11 @@ impl<'a> Formula<'a, '_> {
         let table = self.output.len();
         let mut columns = None;
         let mut rowlines = Vec::new();
+        let top_rule = if env == "array" { self.row_rules()? } else { 0 };
+        if top_rule > 0 && self.input.starts_with(&end) {
+            return Err("row rule requires a following row".into());
+        }
+        let mut bottom_rule = 0;
         let mut gaps = Vec::new();
         let mut implicit = 0usize;
         let cases = matches!(env, "cases" | "dcases");
@@ -734,6 +724,15 @@ impl<'a> Formula<'a, '_> {
             loop {
                 let cell = self.output.len();
                 self.peek();
+                if count == 0
+                    && let Some(cols) = &alignment
+                    && self.next_command() == Some("multicolumn")
+                {
+                    self.spanning_heading(cols, depth)?;
+                    self.peek();
+                    count = cols.align.len();
+                    break;
+                }
                 if self.input.starts_with('&')
                     || matches!(
                         env,
@@ -768,7 +767,7 @@ impl<'a> Formula<'a, '_> {
             }
             if let Some(cols) = alignment
                 .as_ref()
-                .map(Vec::len)
+                .map(|c| c.align.len())
                 .or_else(|| pairs.map(|p| p * 2))
             {
                 if count > cols {
@@ -840,25 +839,24 @@ impl<'a> Formula<'a, '_> {
                 self.input = rest;
                 break;
             }
-            gaps.push(gap.unwrap_or_else(|| default_gap.into()));
-            if self.next_command() == Some("hline") {
-                self.input = self.input[6..].trim_start();
-                if self.input.starts_with(&end) {
+            let lines = self.row_rules()?;
+            if self.input.starts_with(&end) {
+                if env != "array" || gap.is_some() {
                     return Err("row rule requires a following row".into());
                 }
-                rowlines.push("solid");
-            } else {
-                rowlines.push("none");
+                self.input = &self.input[end.len()..];
+                bottom_rule = lines;
+                break;
             }
+            gaps.push(gap.unwrap_or_else(|| default_gap.into()));
+            rowlines.push(lines);
         }
         // MathML repeats only the last column setting. Spell out alternating
         // left/right pairs and their gaps for systems with several relations.
         let mut attrs = match env {
             "array" => {
-                let mut attrs = format!(r#" columnalign="{}""#, alignment.unwrap().join(" "));
-                if rules.contains(&"solid") {
-                    write!(attrs, r#" columnlines="{}""#, rules.join(" ")).unwrap();
-                }
+                let mut attrs = alignment.unwrap().attributes(top_rule, bottom_rule);
+                self.array.attributes(&mut attrs)?;
                 attrs
             }
             "eqnarray" | "eqnarray*" => r#" columnalign="right center left""#.to_owned(),
@@ -888,9 +886,7 @@ impl<'a> Formula<'a, '_> {
         if env == "dcases" {
             attrs.push_str(r#" displaystyle="true""#);
         }
-        if rowlines.contains(&"solid") {
-            write!(attrs, r#" rowlines="{}""#, rowlines.join(" ")).unwrap();
-        }
+        arrays::line_attributes(&mut attrs, "row", &rowlines);
         if gaps.iter().any(|g| g != default_gap) {
             write!(attrs, r#" rowspacing="{}""#, gaps.join(" ")).unwrap();
         } else if cases {
@@ -929,33 +925,112 @@ impl<'a> Formula<'a, '_> {
         if depth > MAX_DEPTH {
             return Err("equation nested too deeply".into());
         }
-        if self.peek() != Some('{') {
-            return Err(format!("expected a braced argument for \\{name}"));
-        }
-        self.input = &self.input[1..];
         let start = self.output.len();
         let variant = match name {
             "textbf" => r#" mathvariant="bold""#,
-            "textit" => r#" mathvariant="italic""#,
+            "textit" | "emph" => r#" mathvariant="italic""#,
             "textsf" => r#" mathvariant="sans-serif""#,
             "texttt" => r#" mathvariant="monospace""#,
+            "textsc" => r#" data-small-caps="true""#,
             _ => "",
         };
+        if let Some(ch) = self.peek()
+            && name != "operatorname"
+            && ch.is_alphanumeric()
+        {
+            self.input = &self.input[ch.len_utf8()..];
+            self.output.push(ch);
+            self.wrap_with("mtext", start, variant);
+            return Ok(());
+        }
+        self.input = self
+            .input
+            .strip_prefix('{')
+            .ok_or_else(|| format!("expected a braced argument for \\{name}"))?;
+        if name == "operatorname"
+            && let Some(
+                style @ ("mathbb" | "mathbbm" | "mathds" | "mathbf" | "mathrm" | "mathsf"
+                | "mathit" | "mathtt" | "mathcal" | "mathfrak" | "mathscr"),
+            ) = self.next_command()
+        {
+            self.input = &self.input[style.len() + 1..];
+            self.variant(style, depth + 1)?;
+            self.input = self
+                .input
+                .trim_start()
+                .strip_prefix('}')
+                .ok_or("expected a single styled operator name")?;
+            return self.output.style_operator(start);
+        }
         if (name == "mbox" || (name == "text" && start > 0)) && self.input.starts_with('}') {
             self.input = &self.input[1..];
             self.empty_base();
             return Ok(());
         }
+        self.text_line(name, depth, variant).map(|_| ())
+    }
+
+    fn paragraph_box(&mut self, depth: usize) -> Result<(), String> {
+        let width = dimensions::length(self.literal("parbox")?)?;
+        if width.starts_with('-') || matches!(width.as_str(), "0pt" | "0em" | "0ex") {
+            return Err("expected a positive paragraph width".into());
+        }
+        self.input = self
+            .input
+            .trim_start()
+            .strip_prefix('{')
+            .ok_or("expected a braced paragraph")?
+            .trim_start();
+        let size = match self.next_command() {
+            Some(size @ ("tiny" | "scriptsize" | "small")) => {
+                self.input = self.input[1 + size.len()..].trim_start();
+                match size {
+                    "tiny" => "50%",
+                    "scriptsize" => "70%",
+                    _ => "90%",
+                }
+            }
+            _ => "100%",
+        };
+        let start = self.output.len();
+        loop {
+            let line = self.output.len();
+            let more = self.text_line("parbox", depth, "")?;
+            self.wrap("mtd", line);
+            self.wrap("mtr", line);
+            if !more {
+                break;
+            }
+        }
+        self.wrap_with(
+            "mtable",
+            start,
+            &format!(r#" columnalign="left" width="{width}" data-parbox="true""#),
+        );
+        self.wrap_with(
+            "mstyle",
+            start,
+            &format!(r#" scriptlevel="0" mathsize="{size}""#),
+        );
+        Ok(())
+    }
+
+    /// Parse through the closing brace or an explicit paragraph break.
+    /// Keep paragraph words separate so the line breaker can wrap them.
+    fn text_line(&mut self, name: &str, depth: usize, variant: &str) -> Result<bool, String> {
+        let start = self.output.len();
+        let paragraph = name == "parbox";
         let mut token = start;
-        let mut script_level = None;
+        let mut text_style = None;
         let mut space = false;
         let mut mixed = false;
         while let Some(mut ch) = self.input.chars().next() {
             let before_escape = self.input;
             self.input = &self.input[ch.len_utf8()..];
-            if ch == '}' {
+            let row_break = paragraph && ch == '\\' && self.input.starts_with('\\');
+            if ch == '}' || row_break {
                 if self.output.len() == start
-                    || (name == "operatorname" && self.output.blank(start))
+                    || ((name == "operatorname" || paragraph) && self.output.blank(start))
                 {
                     return Err(format!("expected nonempty plain text in \\{name}"));
                 }
@@ -968,14 +1043,17 @@ impl<'a> Formula<'a, '_> {
                     if token < self.output.len() {
                         self.wrap_with("mtext", token, variant);
                     }
-                    if mixed {
+                    if mixed || paragraph {
                         self.wrap("mrow", start);
                     }
-                    if let Some(level) = script_level {
-                        self.wrap_with("mstyle", start, level);
+                    if let Some(attrs) = text_style {
+                        self.wrap_with("mstyle", start, attrs);
                     }
                 }
-                return Ok(());
+                if row_break {
+                    self.input = self.input[1..].trim_start();
+                }
+                return Ok(row_break);
             }
             if ch == '$' && name != "operatorname" {
                 if token < self.output.len() {
@@ -995,12 +1073,34 @@ impl<'a> Formula<'a, '_> {
             }
             if ch == '\\' {
                 let escape = self.command()?;
+                if name == "operatorname" && escape == "," {
+                    self.output.push('\u{2009}');
+                    space = false;
+                    continue;
+                }
+                if escape == "/"
+                    && matches!(name, "textit" | "emph")
+                    && self.input.starts_with('}')
+                    && !self.output.blank(token)
+                {
+                    self.wrap_with(
+                        "mtext",
+                        token,
+                        r#" mathvariant="italic" data-italic-correction="true""#,
+                    );
+                    token = self.output.len();
+                    continue;
+                }
                 if name != "operatorname" {
                     if token == start
                         && self.output.len() == start
-                        && matches!(escape, "tiny" | "scriptsize")
+                        && matches!(escape, "tiny" | "scriptsize" | "bf" | "it" | "color")
                     {
-                        script_level = symbols::declaration(escape);
+                        text_style = if escape == "color" {
+                            Some(self.color()?)
+                        } else {
+                            symbols::declaration(escape)
+                        };
                         self.input = self.input.trim_start();
                         if self.input.starts_with('{') {
                             self.text_argument(name, depth + 1)?;
@@ -1018,6 +1118,13 @@ impl<'a> Formula<'a, '_> {
                             | "textsf"
                             | "texttt"
                             | "textnormal"
+                            | "emph"
+                            | "textsc"
+                            | "textcolor"
+                            | "ensuremath"
+                            | "hspace"
+                            | "enspace"
+                            | "begin"
                             | ","
                             | ";"
                             | "!"
@@ -1030,8 +1137,15 @@ impl<'a> Formula<'a, '_> {
                             self.wrap_with("mtext", token, variant);
                         }
                         // Reuse the normal command handlers with their depth check.
-                        self.input = before_escape;
-                        self.atom(depth + 1)?;
+                        if escape == "textcolor" {
+                            let attrs = self.color()?;
+                            let at = self.output.len();
+                            self.text_argument("text", depth + 1)?;
+                            self.wrap_with("mstyle", at, attrs);
+                        } else {
+                            self.input = before_escape;
+                            self.atom(depth + 1)?;
+                        }
                         mixed = true;
                         token = self.output.len();
                         space = false;
@@ -1054,6 +1168,10 @@ impl<'a> Formula<'a, '_> {
             if ch.is_whitespace() {
                 if !space {
                     self.output.push(' ');
+                    if paragraph {
+                        self.wrap_with("mtext", token, variant);
+                        token = self.output.len();
+                    }
                 }
                 space = true;
                 continue;
@@ -1126,8 +1244,9 @@ impl<'a> Formula<'a, '_> {
                 };
                 match name {
                     "," | ";" | "!" | ":" | " " | ">" | "quad" | "qquad" | "thinspace"
-                    | "medspace" | "thickspace" | "negthinspace" => {
+                    | "medspace" | "thickspace" | "negthinspace" | "enspace" => {
                         let space = match name {
+                            "enspace" => "0.5",
                             "quad" => "1",
                             "qquad" => "2",
                             "!" | "negthinspace" => "-0.166667",
@@ -1146,11 +1265,13 @@ impl<'a> Formula<'a, '_> {
                     "Big" | "Bigl" | "Bigr" => self.delimiter(Some("1.8"))?,
                     "bigg" | "biggl" | "biggr" => self.delimiter(Some("2.4"))?,
                     "Bigg" | "Biggl" | "Biggr" => self.delimiter(Some("3"))?,
-                    "mathrm" | "mathbf" | "mathbb" | "mathcal" | "mathscr" | "mathit"
-                    | "mathtt" | "mathsf" | "mathfrak" | "pmb" | "mathbfcal" | "mathbfscr"
-                    | "bm" | "boldsymbol" => self.variant(name, depth)?,
+                    "mathrm" | "mathbf" | "mathbb" | "mathbbm" | "mathds" | "mathcal"
+                    | "mathscr" | "mathit" | "mathtt" | "mathsf" | "mathfrak" | "pmb"
+                    | "mathbfcal" | "mathbfscr" | "bm" | "boldsymbol" => {
+                        self.variant(name, depth)?
+                    }
                     "acute" | "grave" | "hat" | "widehat" | "tilde" | "widetilde" | "vec"
-                    | "bar" | "overline" | "dot" | "ddot" | "breve" | "check"
+                    | "bar" | "overline" | "dot" | "ddot" | "breve" | "check" | "mathring"
                     | "overrightarrow" | "overleftarrow" | "overleftrightarrow" | "dddot" => {
                         self.atom(depth + 1)?;
                         let accent = self.output.len();
@@ -1169,6 +1290,7 @@ impl<'a> Formula<'a, '_> {
                             "dot" => '˙',
                             "ddot" => '¨',
                             "breve" => '˘',
+                            "mathring" => '˚',
                             _ => 'ˇ',
                         });
                         let wide = matches!(
@@ -1191,10 +1313,10 @@ impl<'a> Formula<'a, '_> {
                         );
                         self.wrap_with("mover", start, r#" accent="true""#);
                     }
-                    "underline" => {
+                    "underline" | "utilde" => {
                         self.atom(depth + 1)?;
                         let line = self.output.len();
-                        self.output.push('_');
+                        self.output.push(if name == "utilde" { '˜' } else { '_' });
                         self.wrap_with("mo", line, r#" stretchy="true""#);
                         self.wrap_with("munder", start, r#" accentunder="true""#);
                     }
@@ -1296,6 +1418,7 @@ impl<'a> Formula<'a, '_> {
                         self.wrap(if lower { "munderover" } else { "mover" }, start);
                     }
                     "middle" => self.delimiter(None)?,
+                    "rule" => self.strut()?,
                     "not" => {
                         let relation = self.peek().ok_or("expected relation after not")?;
                         self.input = &self.input[relation.len_utf8()..];
@@ -1311,8 +1434,28 @@ impl<'a> Formula<'a, '_> {
                         );
                     }
                     "mathop" => {
-                        self.atom(depth + 1)?;
+                        self.script(depth)?;
                         self.wrap("mrow", start);
+                    }
+                    "mathrel" | "mathord" | "mathbin" => {
+                        self.atom(depth + 1)?;
+                        let class = match name {
+                            "mathord" => r#" data-tex-class="ord""#,
+                            "mathbin" => r#" data-tex-class="bin""#,
+                            _ => r#" data-tex-class="rel""#,
+                        };
+                        self.wrap_with("mrow", start, class);
+                    }
+                    "textcolor" => {
+                        let attrs = self.color()?;
+                        self.group(depth)?;
+                        self.wrap_with("mstyle", start, attrs);
+                    }
+                    "ensuremath" => {
+                        if self.peek() != Some('{') {
+                            return Err("expected a braced maths argument".into());
+                        }
+                        self.read_atom(depth + 1)?;
                     }
                     "cfrac" | "binom" | "dbinom" | "tbinom" | "frac" | "dfrac" | "tfrac" => {
                         let choose = name.ends_with("binom");
@@ -1354,8 +1497,10 @@ impl<'a> Formula<'a, '_> {
                             self.wrap("msqrt", start);
                         }
                     }
+                    "parbox" => self.paragraph_box(depth)?,
                     "text" | "makebox" | "mbox" | "textrm" | "operatorname" | "textbf"
-                    | "textit" | "textnormal" | "texttt" | "textsf" | "textup" => {
+                    | "textit" | "textnormal" | "texttt" | "textsf" | "textup" | "textsc"
+                    | "emph" => {
                         if name == "operatorname" && self.input.starts_with('*') {
                             self.input = &self.input[1..];
                         }
@@ -1373,6 +1518,17 @@ impl<'a> Formula<'a, '_> {
                             self.leaf("mo", ')');
                             self.wrap("mrow", start);
                         }
+                    }
+                    "raisemathbox" => {
+                        let offset = dimensions::length(self.literal(name)?)?;
+                        self.group(depth)?;
+                        let (up, down, distance) = match offset.strip_prefix('-') {
+                            Some(d) => ("-", "+", d),
+                            None => ("+", "-", offset.as_str()),
+                        };
+                        self.wrap_with("mpadded", start, &format!(
+                            r#" voffset="{offset}" height="{up}{distance}" depth="{down}{distance}""#
+                        ));
                     }
                     "hspace" => {
                         if let Some(tail) = self.input.strip_prefix('*') {

@@ -164,10 +164,85 @@ Name | Value | Count
 }
 
 #[test]
+fn wide_automatic_table_repeats_headings_and_keeps_cell_order_in_both_print_paths() {
+    let mut source = String::from(
+        "@page(custom, width: 85mm, height: 182mm, margin: 12mm)\n@table(caption: \"Observations\", rules: grid, stripe: on, header: shaded) {\nPopulation | Longitude | Latitude | Elevation | Temperature | Precipitation | Visibility\n",
+    );
+    for i in 0..25 {
+        source.push_str(&format!(
+            "Region-{i} | 12.40 | 30.12 | 501 | $x_{{{i}}}$ | | **Clear**\n"
+        ));
+    }
+    source.push_str("}\n");
+    let parsed = parse_spanned(&source).unwrap();
+    let root = Path::new(".");
+    let html = notum_html::export(&parsed, root).unwrap();
+    assert_eq!(html.matches("<td ").count(), 25 * 7);
+    let (doc, report) = Document::for_output(parsed, root, true).unwrap();
+    assert!(doc.pages.len() > 1);
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    assert_eq!(
+        doc.pages
+            .concat()
+            .matches("data-kind=\"table-caption\"")
+            .count(),
+        1
+    );
+    let mut records = Vec::new();
+    let raster = notum_svg::Raster::new(&report).unwrap();
+    for (i, page) in doc.pages.iter().enumerate() {
+        let sheet = &report.pages[i];
+        let margin = 12. * 72. / 25.4 - 0.001;
+        let mut left = margin;
+        for line in sheet.lines.iter().filter(|line| line.role == "table") {
+            let b = &line.bounds;
+            assert!(b.x >= left && b.x + b.width <= sheet.width - margin);
+            assert!(b.y >= margin && b.y + b.height <= sheet.height - margin);
+            left = b.x + b.width - 0.001;
+        }
+        let xml = Xml::parse(page).unwrap();
+        let mut rows = xml
+            .descendants()
+            .filter(|n| n.attribute("role") == Some("row"));
+        let header = rows.next().unwrap();
+        assert_eq!(header.attribute("aria-rowindex"), Some("1"));
+        assert_eq!(
+            header
+                .children()
+                .filter(|c| c.attribute("role") == Some("columnheader"))
+                .count(),
+            7
+        );
+        let previous = records.len();
+        for row in rows {
+            let cells: Vec<_> = row
+                .children()
+                .filter(|c| c.attribute("role") == Some("cell"))
+                .collect();
+            assert_eq!(cells.len(), 7);
+            records.push(cells[0].attribute("aria-label").unwrap().to_owned());
+            assert!(cells[4].descendants().any(|n| n.has_tag_name("math")));
+        }
+        assert!(previous < records.len());
+        assert!(raster.preview(i + 1).unwrap() == doc.preview(i + 1).unwrap());
+    }
+    assert_eq!(
+        records,
+        (0..25).map(|n| format!("Region-{n}")).collect::<Vec<_>>()
+    );
+    let pdf = notum_pdf::export_placed(&report.pages, &font_dir()).unwrap();
+    assert!(pdf == notum_pdf::export(&doc.pages, &font_dir()).unwrap());
+    let file = lopdf::Document::load_mem(&pdf).unwrap();
+    assert_eq!(pdf::elements(&file, b"TD").count(), 25 * 7);
+    assert_eq!(pdf::elements(&file, b"TH").count(), doc.pages.len() * 7);
+}
+
+#[test]
 fn invalid_table_options_and_oversized_locked_columns_are_errors() {
     for option in [
         r#"widths: "30%""#,
         r#"widths: "45%,65%""#,
+        r#"widths: "380pt,auto""#,
         r#"widths: "600pt,auto""#,
         "rules: thick",
         "padding: -1pt",

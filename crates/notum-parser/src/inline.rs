@@ -424,6 +424,7 @@ pub(super) fn lower(
                 })?;
             let index = runs.block.math.len();
             runs.push(cursor, cursor + close + 2, InlineKind::Math(index));
+            budget.retain_notation(runs.block, &after[..close], &value);
             runs.block.math.push(value);
             runs.block.text.push_str(&rest[..close + 2]);
             cursor += close + 2;

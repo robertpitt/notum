@@ -21,7 +21,8 @@ def editor_url(pages, local):
     if not (pages or local):
         yield "http://127.0.0.1:" + os.environ.get("PORT", "8080") + "/"
         return
-    handler = partial(SimpleHTTPRequestHandler, directory=ROOT / ("build/pages" if pages else "build/web"))
+    site = ROOT / ("build/pages" if pages else os.environ.get("NOTUM_WEB_SITE", "build/web"))
+    handler = partial(SimpleHTTPRequestHandler, directory=site)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -44,6 +45,7 @@ window.Worker = class extends Worker {
         if (new URL(args[0], document.baseURI).pathname.endsWith("/raster.js")) {
             this.addEventListener("message", ({data}) => {
                 if (data.error) throw Error(data.error);
+                if (data.archive) return;
                 rasters.push(data.pixels[0]);
             });
             return;

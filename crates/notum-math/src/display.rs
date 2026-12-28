@@ -57,10 +57,11 @@ pub(super) fn fit(font: &[u8], source: &str, em: f64, width: Option<f64>) -> Res
         return Err("expected one math root".into());
     }
     for node in expr.descendants().filter(|n| n.is_element()) {
-        for attr in ["minsize", "maxsize", "width"] {
+        for attr in ["minsize", "maxsize", "width", "voffset"] {
             if let Some(size) = node.attribute(attr) {
                 let value = size
                     .trim_end_matches("em")
+                    .trim_end_matches("ex")
                     .trim_end_matches("pt")
                     .parse::<f64>()?;
                 if !value.is_finite() || value.abs() > 4096. {
@@ -82,6 +83,20 @@ pub(super) fn fit(font: &[u8], source: &str, em: f64, width: Option<f64>) -> Res
                         | "data-from"
                         | "data-to"
                         | "data-label-side"
+                        | "data-tex-class"
+                        | "data-array-stretch"
+                        | "data-array-padding"
+                        | "columnspan"
+                        | "frame"
+                        | "data-frame"
+                        | "data-parbox"
+                        | "data-double-columnlines"
+                        | "data-double-rowlines"
+                        | "data-small-caps"
+                        | "data-italic-correction"
+                        | "voffset"
+                        | "mathsize"
+                        | "mathcolor"
                         | "width"
                         | "height"
                         | "depth"

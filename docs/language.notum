@@ -1427,36 +1427,60 @@ and upwards. Clip marks to the viewport. Nonfinite samples interrupt a curve.
     Rule | Production
     **formula** | "{" mathBody "}"
     **mathBody** | mathAtom { mathAtom }
-    **mathAtom** | nucleus { ( "_" or "^" ) script or "'" }
+    **mathAtom** | nucleus { ( "_" or "^" ) script or "'" or *Unicode subscript digits* }
     **nucleus** | mathGroup or control or environment or *a mathematical character or number*
     **mathGroup** | "{" [ mathBody ] "}"
     **script** | mathGroup or *a single mathematical token with its operands*
     **control** | backslash ( letters or *one supported punctuation or spacing character* ) *operands determined by the control word*
     **letters** | letter { letter }
     **environment** | "\begin{" env "}" *environment-specific contents* "\end{" env "}"
-    **env** | "matrix" or "pmatrix" or "bmatrix" or "Bmatrix" or "vmatrix" or "Vmatrix" or "smallmatrix" or "aligned" or "alignedat" or "align" or "align\*" or "alignat" or "alignat\*" or "split" or "array" or "cases" or "dcases" or "gather" or "gather\*" or "gathered" or "multline" or "multline\*" or "multlined" or "eqnarray" or "eqnarray\*" or "scriptsize" or "tikzcd"
+    **env** | "matrix" or "pmatrix" or "bmatrix" or "Bmatrix" or "vmatrix" or "Vmatrix" or "smallmatrix" or "aligned" or "alignedat" or "align" or "align\*" or "alignat" or "alignat\*" or "split" or "array" or "cases" or "dcases" or "gather" or "gather\*" or "gathered" or "multline" or "multline\*" or "multlined" or "eqnarray" or "eqnarray\*" or "scriptsize" or "tikzcd" or "diagram"
 }
 
 @table(style: signatures) {
     Command or group | Positional fields | Named fields
-    **@equation** | — | id: Label, span: column / all = column, tag: String, style: StyleList, size: pt[6..64], tag_size: pt[6..64], space_before: pt[0..144], space_after: pt[0..144]
+    **@equation** | — | id: Label, span: column / all, tag: String, style: StyleList, size: pt[6..64], tag_size: pt[6..64], space_before: pt[0..144], space_after: pt[0..144]
 }
 
-**Scripts and groups.** Group multi-token scripts. A base accepts a subscript and a superscript, with primes marking
-superscript content. Control words consume consecutive ASCII letters. A fraction or binomial
+**Scripts and groups.** Use one subscript and one superscript per base. Consecutive subscript
+digits form one index. Primes count as superscripts. Commands use ASCII letters. A fraction or binomial
 takes two arguments, each a group or single token. A root takes an optional bracketed degree
 and a radicand. A scalable delimiter pair uses **`\left`** and **`\right`** with optional **`\middle`**.
 Use a dot for an invisible side. A text command takes a braced text run with optional nested
 styles and inline maths. Formulae cannot execute TeX or load packages.
 
+A style switch lasts to the end of the group or cell. Accents, alphabets, boxes and braces take one operand.
+**`\mathring`** adds a ring above it. **`\mathbbm`** and **`\mathds`** select the double-struck alphabet.
+**`\raisemathbox{2pt}{x}`** raises the group by a signed length. Put limits directly after an operator.
+**`\overset`** and **`\underset`** take the annotation then the base. **`\prescript`** takes upper
+and lower scripts then the base. Extensible arrows take an optional lower label in brackets
+and an upper label in braces.
+
+**Typesetting commands.** Use **`\ensuremath`** for maths. **`\mathord`**, **`\mathbin`** and **`\mathrel`**
+select ordinary, binary and relation spacing. Operator names allow **`\,`** or a styled identifier.
+**`\utilde`** puts a tilde below its argument. End italic text with **`\/`** for italic correction.
+With ordinary shorthand, **`\abs`** and **`\norm`** each take one braced argument. A **`\parbox`** takes a width
+and text with explicit line breaks. **`\emph`** selects emphasis and **`\textsc`** selects small capitals.
+**`\small`** reduces the current type size. **`\color`** changes colour in the current group and
+**`\textcolor`** takes a colour and an operand. Colours are black, white, red, green, blue, cyan,
+magenta, yellow and gray.
+
+@pagebreak
+## Display layout and numbering {#display-layout}
+
 **Displays.** The default formula size is 11 pt with a 9 pt tag, 6 pt above and 7 pt below.
 A wide formula may use the full measure, move the tag below or shrink by up to 2 pt
 to a minimum of 6 pt. Set these values on a display, named style or equation theme role.
+In equal columns a display that still cannot fit can span the text area. This applies outside
+boxes and away from explicit column breaks. Set **`span: column`** to keep it in one column
+or **`span: all`** to request the full measure. A final escaped space belongs to the formula.
 
 **Numbering.** Display equations count in order. Supply at most one top-level tag, either the native option,
 **`\tag{M}`** for (M) or **`\tag*{M}`** for M. References reuse that tag. A tagged display still
 advances the sequence. **`\notag`** or **`\nonumber`** suppresses the whole label and conflicts with
-a tag or an ID. Inline and per-row tags are invalid.
+a tag or an ID. **`\IEEEnonumber`** suppresses numbering and **`\IEEEyesnumber`** restores it.
+A tag may include inline symbols that have a plain Unicode spelling, such as **`\tag{$\star$}`**.
+References use that same spelling. Inline and per-row tags are invalid.
 
 @row(gap: 7mm) {
     @box(width: 60%) {
@@ -1486,6 +1510,35 @@ See @ref(moment).
             \mathbb{E}[\langle\mathbf{x},\mathbf{x}\rangle]
         }
         See @ref(moment).
+    }
+}
+
+**Local arguments.** The first argument of a [local command](#notation) can have a default.
+Here, omitting it gives a square. The second call supplies the exponent 3. The star appears
+both beside the equation and in its reference.
+
+@row(gap: 7mm) {
+    @box(width: 60%) {
+        @source("Powers and a symbol tag")
+~~~notum
+@math {
+    \newcommand{\Power}[2][2]{#2^{#1}}
+}
+@equation(id: powers) {
+    \Power{x} \cdot x = \Power[3]{x} \tag{$\star$}
+}
+See @ref(powers).
+~~~
+    }
+    @box {
+        @result()
+        @math {
+            \newcommand{\Power}[2][2]{#2^{#1}}
+        }
+        @equation(id: powers) {
+            \Power{x} \cdot x = \Power[3]{x} \tag{$\star$}
+        }
+        See @ref(powers).
     }
 }
 
@@ -1532,9 +1585,11 @@ gathered rows use line breaks without an alignment point. The environments **`mu
 **Alignment.** Use successive right and left column pairs in aligned equations. A split has
 two columns and an equation array three. The alignat family requires a braced count of
 1 to 64 pairs. The array environment takes a braced preamble of *`l`*, *`c`* and *`r`* with optional
-single interior rules. A single-level repetition such as *`*{3}{lr}`* repeats 1 to 1024 times.
+single or double rules at the edges or between columns. A single-level repetition such as *`*{3}{lr}`* repeats 1 to 1024 times.
 Expanded preambles occupy at most 2048 bytes. Arrays pad up to 1024 omitted trailing cells.
-A horizontal rule follows a row separator at an interior boundary.
+Use **`\hline`** once or twice at a row boundary. A **`\multicolumn`** heading must span all
+columns with matching outer rules. **`\arraycolsep=1ex`** controls the space on each side of
+a column and **`\renewcommand{\arraystretch}{1.5}`** sets the row height factor.
 
 @row(gap: 7mm) {
     @box(width: 52%) {
@@ -1559,16 +1614,18 @@ A horizontal rule follows a row separator at an interior boundary.
     }
 }
 
-**Spacing.** Explicit horizontal space and bracketed row gaps accept em, mu, pt, bp, in, cm
+**Spacing.** Explicit horizontal space and bracketed row gaps accept em, ex, mu, pt, bp, in, cm
 or mm. One mu is one eighteenth of an em. Both pt and bp denote one seventy-second of
 an inch. Magnitude is at most 20 em or 200 pt. A gap cannot force overlap.
 
 **Diagrams.** A **`tikzcd`** grid has at most 32 rows and 32 columns. An arrow connects two
-nonempty adjacent cells through an unoccupied intervening position. Use **`\arrow`** or **`\ar`**
+nonempty cells. Use **`\arrow`** or **`\ar`**
 with a bracketed direction and optional quoted label. Directions use r, l, u and d, including
 one horizontal and one vertical step together. The short commands are **`\rar`**, **`\lar`**, **`\uar`**
 and **`\dar`**. An apostrophe or *`swap`* flips the label side. Horizontal arrows allow hook,
-two heads or mapsto. Horizontal and vertical connections allow equal.
+two heads or mapsto. Horizontal and vertical connections allow equal. A horizontal arrow
+may cross one empty cell. Absolute endpoints use **`from=1-1,to=1-2`** notation.
+The **`diagram`** environment also accepts nodes joined by **`\arrow{e}`**.
 
 @row(gap: 7mm) {
     @box(width: 62%) {
@@ -1593,12 +1650,6 @@ two heads or mapsto. Horizontal and vertical connections allow equal.
     }
 }
 
-A command that changes style affects the rest of its group or cell. A grouped accent,
-alphabet, box or brace takes one operand. Put limits immediately after an operator.
-**`\overset`** and **`\underset`** take the annotation then the base. **`\prescript`** takes upper
-and lower scripts then the base. Extensible arrows take an optional lower label in brackets
-and an upper label in braces.
-
 @pagebreak
 # Reserved mathematical names {#builtins}
 
@@ -1607,19 +1658,19 @@ own operands and context. Punctuation controls and diagram-local commands are se
 
 @table(style: reserved) {
     Initial | Reserved control words
-    **A** | acute, aleph, Alpha, alpha, amalg, angle, approx, arccos, arcsin, arctan, arg, ast, asymp, atop
+    **A** | acute, aleph, Alpha, alpha, amalg, angle, approx, arccos, arcsin, arctan, arg, arraycolsep, ast, asymp, atop
     **B** | backsimeq, backslash, bar, because, begin, Beta, beta, beth, bf, Big, big, bigcap, bigcirc, bigcup, Bigg, bigg, Biggl, biggl, Biggr, biggr, Bigl, bigl, bigodot, bigoplus, bigotimes, Bigr, bigr, bigsqcup, bigtriangledown, bigtriangleup, biguplus, bigvee, bigwedge, binom, bm, bmod, boldsymbol, bot, bowtie, Box, boxed, boxminus, boxplus, boxtimes, bra, braket, breve, bullet
-    **C** | cal, cap, cdot, cdotp, cdots, cfrac, check, checkmark, Chi, chi, choose, circ, colon, coloneq, coloneqq, cong, coprod, cos, cosh, cot, coth, cr, csc, cup, curvearrowleft, curvearrowright
+    **C** | cal, cap, cdot, cdotp, cdots, cfrac, check, checkmark, Chi, chi, choose, circ, colon, coloneq, coloneqq, color, cong, coprod, cos, cosh, cot, coth, cr, csc, cup, curvearrowleft, curvearrowright
     **D** | dag, dagger, daleth, dashv, dbinom, ddag, ddagger, dddot, ddot, ddots, deg, Delta, delta, det, dfrac, diamond, digamma, dim, displaylimits, displaystyle, div, dot, Doteq, doteq, doteqdot, dots, dotsb, dotsc, dotsm, dotso, downarrow
-    **E–F** | ell, emptyset, end, Epsilon, epsilon, eqcolon, eqqcolon, equiv, Eta, eta, exists, exp, flat, forall, frac
-    **G–K** | Gamma, gamma, gcd, ge, geq, geqslant, gets, gg, gimel, grave, gtrsim, hat, hbar, hdots, hline, hom, hookleftarrow, hookrightarrow, hspace, iff, iiiint, iiint, iint, Im, imath, impliedby, implies, in, inf, infty, int, Iota, iota, it, jmath, Kappa, kappa, ker, ket
+    **E–F** | ell, emph, emptyset, end, enspace, ensuremath, Epsilon, epsilon, eqcolon, eqqcolon, equiv, Eta, eta, exists, exp, flat, forall, frac
+    **G–K** | Gamma, gamma, gcd, ge, geq, geqslant, gets, gg, gimel, grave, gtrsim, hat, hbar, hdots, hline, hom, hookleftarrow, hookrightarrow, hspace, IEEEnonumber, IEEEyesnumber, iff, iiiint, iiint, iint, Im, imath, impliedby, implies, in, inf, infty, int, Iota, iota, it, jmath, Kappa, kappa, ker, ket
     **L** | Lambda, lambda, land, langle, lbrace, lbrack, lceil, ldotp, ldots, le, leadsto, left, Leftarrow, leftarrow, Leftrightarrow, leftrightarrow, leftrightharpoons, leq, leqslant, lesssim, lfloor, lg, lim, liminf, limits, limsup, ll, llangle, llbracket, ln, lnot, log, Longleftarrow, longleftarrow, Longleftrightarrow, longleftrightarrow, longmapsto, Longrightarrow, longrightarrow, lor, lVert, lvert
-    **M** | makebox, mapsto, mathbb, mathbf, mathbfcal, mathbfscr, mathcal, mathfrak, mathit, mathop, mathrm, mathscr, mathsf, mathtt, max, mbox, medspace, mid, middle, min, mod, models, mp, Mu, mu, multimap
+    **M** | makebox, mapsto, mathbb, mathbbm, mathbf, mathbfcal, mathbfscr, mathbin, mathcal, mathds, mathfrak, mathit, mathop, mathord, mathrel, mathring, mathrm, mathscr, mathsf, mathtt, max, mbox, medspace, mid, middle, min, mod, models, mp, Mu, mu, multicolumn, multimap
     **N** | nabla, natural, ncong, ne, nearrow, neg, negthinspace, neq, nequiv, nexists, ngeq, ngtr, ni, nLeftarrow, nleftarrow, nLeftrightarrow, nleftrightarrow, nleq, nless, nmid, nolimits, nonumber, normalfont, not, notag, notin, nparallel, nprec, nRightarrow, nrightarrow, nsim, nsimeq, nsubseteq, nsucc, nsupseteq, Nu, nu, nvdash, nwarrow
-    **O–P** | odot, oiiint, oint, Omega, omega, Omicron, omicron, ominus, ooint, operatorname, oplus, oslash, otimes, over, overbrace, overleftarrow, overleftrightarrow, overline, overrightarrow, overset, owns, P, parallel, partial, perp, Phi, phi, Pi, pi, pm, pmb, pmod, Pr, prec, preccurlyeq, preceq, prescript, prime, prod, propto, Psi, psi
-    **Q–R** | qquad, quad, rangle, rbrace, rbrack, rceil, Re, rfloor, Rho, rho, right, Rightarrow, rightarrow, rightleftharpoons, rightsquigarrow, rm, rrangle, rrbracket, rVert, rvert
-    **S** | S, scriptscriptstyle, scriptsize, scriptstyle, searrow, sec, setminus, sf, sharp, sideset, Sigma, sigma, sim, simeq, sin, sinh, slash, smallsetminus, sqcap, sqcup, sqrt, sqsubset, sqsubseteq, sqsupset, sqsupseteq, square, stackrel, star, subset, subseteq, subsetneq, substack, succ, succcurlyeq, succeq, sum, sup, supset, supseteq, supsetneq, surd, swarrow
-    **T** | tag, tan, tanh, Tau, tau, tbinom, text, textbf, textit, textnormal, textrm, textsf, textstyle, texttt, textup, tfrac, therefore, Theta, theta, thickspace, thinspace, tilde, times, tiny, to, top, triangle, triangleleft, triangleq, triangleright, tt
+    **O–P** | odot, oiiint, oint, Omega, omega, Omicron, omicron, ominus, ooint, operatorname, oplus, oslash, otimes, over, overbrace, overleftarrow, overleftrightarrow, overline, overrightarrow, overset, owns, P, parallel, parbox, partial, perp, Phi, phi, Pi, pi, pm, pmb, pmod, Pr, prec, preccurlyeq, preceq, prescript, prime, prod, propto, Psi, psi
+    **Q–R** | qquad, quad, raisemathbox, rangle, rbrace, rbrack, rceil, Re, rfloor, Rho, rho, right, Rightarrow, rightarrow, rightleftharpoons, rightsquigarrow, rm, rrangle, rrbracket, rule, rVert, rvert
+    **S** | S, scriptscriptstyle, scriptsize, scriptstyle, searrow, sec, setminus, sf, sharp, sideset, Sigma, sigma, sim, simeq, sin, sinh, slash, small, smallsetminus, sqcap, sqcup, sqrt, sqsubset, sqsubseteq, sqsupset, sqsupseteq, square, stackrel, star, subset, subseteq, subsetneq, substack, succ, succcurlyeq, succeq, sum, sup, supset, supseteq, supsetneq, surd, swarrow
+    **T** | tag, tan, tanh, Tau, tau, tbinom, text, textbf, textcolor, textit, textnormal, textrm, textsc, textsf, textstyle, texttt, textup, tfrac, therefore, Theta, theta, thickspace, thinspace, tilde, times, tiny, to, top, triangle, triangleleft, triangleq, triangleright, tt
     **U** | underbrace, underline, underset, upAlpha, upalpha, uparrow, upBeta, upbeta, upChi, upchi, upDelta, updelta, updownarrow, upEpsilon, upepsilon, upEta, upeta, upGamma, upgamma, upIota, upiota, upKappa, upkappa, upLambda, uplambda, uplus, upMu, upmu, upNu, upnu, upOmega, upomega, upOmicron, upomicron, upPhi, upphi, upPi, uppi, upPsi, uppsi, upRho, uprho, upSigma, upsigma, Upsilon, upsilon, upTau, uptau, upTheta, uptheta, upUpsilon, upupsilon, upvarepsilon, upvarkappa, upvarphi, upvarpi, upvarrho, upvarsigma, upvartheta, upXi, upxi, upZeta, upzeta
     **V–Z** | varepsilon, varkappa, varnothing, varphi, varpi, varrho, varsigma, vartheta, vdash, vdots, vec, vee, Vert, vert, vline, wedge, widehat, widetilde, wp, wr, Xi, xi, xleftarrow, xrightarrow, Zeta, zeta
 }
@@ -1643,8 +1694,8 @@ $\Delta t$ and $\delta t$
 @table(style: grammar) {
     Rule | Production
     **notation** | "@math" ( args or "{" definition { definition } "}" )
-    **definition** | "@use" args or "@define" args replacement or "@define" letters "(" [ name { "," name } ] ")" replacement or "\newcommand" "{" backslash letters "}" [ "[" digit "]" ] replacement
-    **replacement** | "{" *nonempty balanced mathematical replacement* "}"
+    **definition** | "@use" args or "@define" args replacement or "@define" letters "(" [ name { "," name } ] ")" replacement or "\newcommand" "{" backslash letters "}" [ "[" digit "]" [ "[" *literal default* "]" ] ] replacement
+    **replacement** | "{" *balanced maths, empty only for a command with no arguments* "}"
 }
 
 @table(style: signatures) {
@@ -1654,10 +1705,14 @@ $\Delta t$ and $\delta t$
     **@math.use** | library!: "probability" / "statistics" / "algebra" / "calculus" / "vectors" / "sets" / "optimization" | —
 }
 
-Names contain 1 to 64 ASCII letters. Each call takes the declared number of braced arguments.
-Use **`#1`** through **`#9`** for positional operands or **`${x}`** for a named operand. A replacement
-can use only declared parameters. Expand arguments before substituting. No defaults,
-recursive expansion or literal dollar signs are allowed in a replacement.
+Names contain 1 to 64 ASCII letters. A required argument takes a braced group, a single
+letter or digit, or a control word. Thus **`\ratio xy`** supplies two arguments.
+Use **`#1`** through **`#9`** or a name like **`${x}`**. Expand arguments before substitution.
+Replacements cannot use undeclared parameters, recursion or literal dollar signs.
+
+With 1 to 9 arguments, **`\newcommand{\Power}[2][2]{#2^{#1}}`** gives **`#1`** a default.
+**`\Power{x}`** squares x. **`\Power[p]{x}`** uses p and **`[]`** supplies an empty value. Group nested
+brackets in braces. Defaults allow up to 4,096 bytes of literal maths without parameter markers.
 
 Definitions apply forward to the end of the enclosing scope. Columns and boxes can shadow
 outer names. Importing a library has the same effect as declaring its members. A duplicate

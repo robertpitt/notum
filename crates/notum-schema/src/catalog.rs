@@ -719,7 +719,11 @@ pub(super) const BLOCKS: &[Cmd] = &[
         "Typeset a numbered display equation",
         " { ${1:x^2} }",
         ID,
-        SPAN,
+        arg(
+            "span",
+            Enum(&["column", "all"]),
+            "Constrain the display to a column or use the full width. Omit for automatic fitting",
+        ),
         arg("tag", String, "Override the automatic equation number"),
         NAMED_STYLE,
         SIZE,

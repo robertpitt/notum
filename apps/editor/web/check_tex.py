@@ -134,6 +134,19 @@ def check(page, name, kit, work, first, cli):
             warnings = verify(pdf, page.locator("dialog.typeset pre").text_content(), engine, edited)
             result[variant] = {"project": digest(project), "pdf": digest(pdf), "warnings": warnings}
             print(name, variant, "passed", file=sys.stderr, flush=True)
+            if first and not edited:
+                # Start from a completed PDF. Neither cancellation nor an
+                # invalid revision may leave that PDF available for saving.
+                button(page, "Compile").click()
+                button(page, "Cancel build").click()
+                require(button(page, "Download PDF").is_disabled(), "cancel left a stale proof")
+                field.fill(r"\undefinedNotumCommand" + "\n" + tex)
+                previous = page.evaluate("buildsTex.length")
+                button(page, "Compile").click()
+                page.wait_for_function("n => buildsTex.length > n", arg=previous)
+                require(page.evaluate("!!buildsTex.at(-1).error"), "invalid TeX accepted")
+                require(button(page, "Download PDF").is_disabled(), "failure left a stale proof")
+                require(field.is_editable(), "failed proof locked the editor")
     finally:
         button(page, "Close").click()
     return result
@@ -164,6 +177,8 @@ def main():
                 for i, name in enumerate(args.template or TEMPLATES):
                     try:
                         record["templates"][name] = check(page, name, kit, Path(tmp) / name, i == 0, args.cli)
+                        if i == 0:
+                            record["cancel_and_invalid_edit_rejected"] = True
                     except ValueError as error:
                         record["failures"][name] = str(error)
                         print(name, "failed", error, file=sys.stderr, flush=True)

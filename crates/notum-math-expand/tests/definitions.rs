@@ -1,6 +1,41 @@
 use notum_math_expand::Definitions;
 
 #[test]
+fn explicit_commands_accept_single_tokens_and_keep_invocation_spans() {
+    let mut defs = Definitions::notum();
+    defs.load(
+        r#"\newcommand{\deriv}[2]{\frac{\mathrm{d} #1}{\mathrm{d} #2}}
+        @define("First", args: 1) { (#1) }
+        \newcommand{\Pwr}[2][2]{#2^{#1}}"#,
+    )
+    .unwrap();
+    for (bare, braced) in [
+        (r"\deriv ux", r"\deriv{u}{x}"),
+        (r"\deriv \rho x", r"\deriv{\rho}{x}"),
+        (r"\First αβ", r"\First{α}β"),
+        (r"\Pwr 3+\Pwr[4]z", r"\Pwr{3}+\Pwr[4]{z}"),
+    ] {
+        assert_eq!(defs.expand(bare).unwrap(), defs.expand(braced).unwrap());
+    }
+    let src = r"β+\deriv \rho x+y";
+    let mapped = defs.expand_mapped(src).unwrap();
+    let i = mapped.text.find("rho").unwrap();
+    assert_eq!(&src[mapped.original_span(i..i + 3)], r"\deriv \rho x");
+    for bad in [
+        r"\deriv a",
+        r"\First{a",
+        r"\First}",
+        r"\First&",
+        r"\First\\",
+        r"\First_1",
+    ] {
+        assert!(defs.expand(bad).is_err(), "{bad}");
+    }
+    // Conventional syntax outside the expansion engine is left alone.
+    assert_eq!(defs.expand(r"\norm x").unwrap(), r"\norm x");
+}
+
+#[test]
 fn command_tokens_and_balanced_arguments() {
     let mut defs = Definitions::default();
     defs.load(
@@ -42,7 +77,80 @@ fn lexical_shadowing_and_atomic_declarations() {
     assert!(defs.define("frac", 0, "V").is_err());
     assert!(defs.define("Bad", 1, "#2").is_err());
     assert!(defs.define("Bad", 0, "$").is_err());
-    assert!(defs.load(r"\newcommand{\Bad}[1][default]{f}").is_err());
+    assert!(defs.load(r"\newcommand{\Bad}[0][default]{f}").is_err());
+}
+
+#[test]
+fn optional_first_argument_preserves_scope_whitespace_and_spans() {
+    let mut defs = Definitions::notum();
+    defs.load(
+        r"\newcommand{\norm}[1][\cdot]{\lvert #1 \rvert}
+        \newcommand{\Tuple}[3][a]{(#1,#2,#3)}",
+    )
+    .unwrap();
+    assert_eq!(
+        defs.expand(r"\norm+\norm[β]").unwrap(),
+        r"\lvert \cdot \rvert+\lvert β \rvert"
+    );
+    assert_eq!(
+        defs.expand(r"\Tuple{x}{y} \Tuple [b]{x}{y}").unwrap(),
+        "(a,x,y) (b,x,y)"
+    );
+    assert_eq!(defs.expand(r"\Tuple[]{x}{y}").unwrap(), "(,x,y)");
+    assert_eq!(
+        defs.expand(r"\Tuple[{\sqrt[3]{x}}]{x}{y}").unwrap(),
+        r"({\sqrt[3]{x}},x,y)"
+    );
+    let input = r"β+\norm [x] + \norm y";
+    let mapped = defs.expand_mapped(input).unwrap();
+    let x = mapped.text.find('x').unwrap();
+    let dot = mapped.text.find(r"\cdot").unwrap();
+    assert_eq!(&input[mapped.original_span(x..x + 1)], r"\norm [x]");
+    assert_eq!(&input[mapped.original_span(dot..dot + 5)], r"\norm");
+    let y = mapped.text.find('y').unwrap();
+    assert_eq!(&input[mapped.original_span(y..y + 1)], "y");
+    defs.push_scope();
+    defs.load(r"\newcommand{\norm}[1][z]{#1^2}").unwrap();
+    assert_eq!(defs.expand(r"\norm+\norm[x]").unwrap(), "z^2+x^2");
+    defs.pop_scope();
+    assert_eq!(defs.expand(r"\norm").unwrap(), r"\lvert \cdot \rvert");
+}
+
+#[test]
+fn optional_arguments_keep_the_existing_expansion_limits() {
+    let mut defs = Definitions::default();
+    for default in [
+        r"\input{x}",
+        r"\def\inner{x}",
+        "#1",
+        "@",
+        "$",
+        "//",
+        "%",
+        r"\sqrt[3]{x}",
+        &"a".repeat(4097),
+    ] {
+        let input =
+            format!(r"\newcommand{{\Before}}{{x}}\newcommand{{\Unsafe}}[1][{default}]{{#1}}");
+        assert!(defs.load(&input).is_err(), "{default}");
+        assert_eq!(defs.expand(r"\Before").unwrap(), r"\Before");
+    }
+    defs.load(r"\newcommand{\Pair}[2][a]{#1+#2}\newcommand{\Loop}[1][\Loop]{#1}")
+        .unwrap();
+    for input in [
+        r"λ+\Pair[bad",
+        r"λ+\Pair[x]",
+        r"λ+\Pair[x[y]]{y}",
+        r"λ+\Loop",
+    ] {
+        assert_eq!(defs.expand(input).unwrap_err().offset, "λ+".len());
+    }
+    assert!(defs.expand_with_budget(r"\Pair{y}", &mut 8).is_err());
+    let big = "x".repeat(4096);
+    defs.load(&format!(r"\newcommand{{\BigDefault}}[1][{big}]{{#1}}"))
+        .unwrap();
+    assert_eq!(defs.expand(r"\BigDefault").unwrap(), big);
+    assert!(defs.expand(&r"\BigDefault".repeat(17)).is_err());
 }
 
 #[test]

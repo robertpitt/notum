@@ -148,6 +148,8 @@ struct Panels: View {
             if editor.doc.project != nil { link(.request, Glyph.export) }
             row("Export project…", Glyph.export) { editor.prepareExport(.project) }
             row("Export HTML", Glyph.export) { editor.prepareExport(.html) }
+            row("Export all SVG pages (.zip)", Glyph.export) { editor.prepareExport(.allSVG) }
+            row("Export all PNG pages (.zip)", Glyph.export) { editor.prepareExport(.allPNG) }
             row("Export page \(editor.reader.page) as SVG", Glyph.export) { editor.prepareExport(.svg(editor.reader.page)) }
             row("Export page \(editor.reader.page) as PNG", Glyph.export) { editor.prepareExport(.png(editor.reader.page)) }
             link(.latex, Glyph.export)
@@ -307,10 +309,14 @@ private struct TeXOptions: View {
         Section {
             Group {
                 Button(archive?.lastPathComponent ?? "Select a LaTeX ZIP…") {
+                    pending = nil
+                    issue = nil
                     pickingKit = false
                     selecting = true
                 }
                 Button(kit?.lastPathComponent ?? "Select a local TeX kit…") {
+                    pending = nil
+                    issue = nil
                     pickingKit = true
                     selecting = true
                 }

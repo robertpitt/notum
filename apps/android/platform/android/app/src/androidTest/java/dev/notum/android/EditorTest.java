@@ -6,8 +6,10 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.app.UiAutomation;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -20,6 +22,7 @@ import android.text.TextPaint;
 import android.text.style.CharacterStyle;
 import android.text.style.UpdateAppearance;
 import android.view.InputDevice;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.webkit.MimeTypeMap;
@@ -28,6 +31,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.IOException;
@@ -35,12 +39,184 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.zip.ZipInputStream;
 
 /** Exercise native input, JNI events, GPUI dispatch and the real Android document streams. */
 public class EditorTest {
     private final Instrumentation app = InstrumentationRegistry.getInstrumentation();
     private MainActivity activity;
     private SourceEditor editor;
+
+    @Test
+    public void readIllustrationAndEquation() {
+        UiAutomation automation = app.getUiAutomation();
+        AccessibilityServiceInfo info = automation.getServiceInfo();
+        int originalFlags = info.flags;
+        try {
+            info.flags |= AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE;
+            automation.setServiceInfo(info);
+            activity = (MainActivity) app.startActivitySync(
+                    new Intent(app.getTargetContext(), MainActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            app.runOnMainSync(() -> editor = activity.findViewById(android.R.id.input));
+            control("Actions", true);
+            control("New document", true);
+            control("New blank document", true);
+            await("New document", () -> editor.isShown() && editor.length() == 0);
+            String source = "Intro $x_i$ here.\n"
+                    + "@draw(alt: \"Red & green paths\") {\n"
+                    + "@canvas(width: 160, height: 100)\n@path(\"M 10 10 Q 20 60 50 50\")\n}\n"
+                    + "@equation { x_i^2 = \\frac{\\sqrt{a}}{b+1} }\nDone.\n@pagebreak\nAnother page.";
+            String first = "Page 1 of 2. Intro x subscript i end subscript here. Figure. Red & green paths "
+                    + "Equation (1) x subscript i superscript 2 end scripts equals fraction numerator "
+                    + "square root of a end root denominator b plus 1 end fraction End equation. Done.";
+            app.runOnMainSync(() -> editor.getText().insert(0, source));
+            control("Read", true);
+            awaitReading(first);
+            control("Next page", true);
+            awaitReading("Page 2 of 2. Another page.");
+            control("Previous page", true);
+            awaitReading(first);
+            control("Split", true);
+            await("Split source", editor::isShown);
+            app.runOnMainSync(() -> editor.getText().replace(0, editor.length(), "@equation {"));
+            control("1 issue", false);
+            awaitReading(null);
+            String edit = source.replace("Red & green", "Blue").replace("b+1", "c-3");
+            app.runOnMainSync(() -> editor.getText().replace(0, editor.length(), edit));
+            awaitReading(first.replace("Red & green", "Blue").replace("b plus 1", "c minus 3"));
+        } finally {
+            info.flags = originalFlags;
+            automation.setServiceInfo(info);
+        }
+    }
+
+    private void awaitReading(String expected) {
+        long deadline = SystemClock.uptimeMillis() + 15000;
+        String actual = null;
+        do {
+            AccessibilityNodeInfo root = app.getUiAutomation().getRootInActiveWindow();
+            if (root != null && activity.getPackageName().contentEquals(String.valueOf(root.getPackageName()))) {
+                actual = pageReading(root);
+                if (java.util.Objects.equals(expected, actual)) return;
+            }
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("Expected page reading " + expected + ", last observed " + actual);
+    }
+
+    private String pageReading(AccessibilityNodeInfo node) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && !node.isClickable()
+                && "android.widget.TextView".contentEquals(String.valueOf(node.getClassName()))
+                && String.valueOf(node.getText()).startsWith("Page ")) return node.getText().toString();
+        for (int i = 0; i < node.getChildCount(); i++) {
+            String label = pageReading(node.getChild(i));
+            if (label != null) return label;
+        }
+        return null;
+    }
+
+    @Test
+    public void exportAllPages() throws Exception {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q);
+        app.getUiAutomation();
+        activity = (MainActivity) app.startActivitySync(
+                new Intent(app.getTargetContext(), MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        app.runOnMainSync(() -> editor = activity.findViewById(android.R.id.input));
+        control("Actions", true);
+        control("New document", true);
+        control("New blank document", true);
+        control("Read", false);
+        await("New document", () -> editor.isShown() && editor.length() == 0);
+        app.runOnMainSync(() -> editor.getText().insert(0, "First.\n@pagebreak(A3)\nSecond."));
+        control("Read", true);
+        control("Outline, page 1 / 2", false);
+        ContentResolver resolver = activity.getContentResolver();
+        for (String format : new String[]{"SVG", "PNG"}) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, "NotumPages-" + System.nanoTime() + ".zip");
+            values.put(MediaStore.MediaColumns.MIME_TYPE, "application/zip");
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri file = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            assertNotNull(file);
+            try {
+                control("Actions", true);
+                control("Export", true);
+                IntentFilter filter = new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+                filter.addCategory(Intent.CATEGORY_OPENABLE);
+                filter.addDataType("application/zip");
+                Instrumentation.ActivityMonitor monitor = app.addMonitor(filter,
+                        new Instrumentation.ActivityResult(Activity.RESULT_OK, new Intent().setData(file)), true);
+                try {
+                    control("All " + format + " pages (.zip)", true);
+                    await("Save image ZIP", () -> monitor.getHits() == 1);
+                } finally {
+                    app.removeMonitor(monitor);
+                }
+                try (ZipInputStream zip = new ZipInputStream(awaitArchive(resolver, file))) {
+                    for (int page = 1; page <= 2; page++) {
+                        assertEquals("page-" + page + "." + format.toLowerCase(java.util.Locale.ROOT),
+                                zip.getNextEntry().getName());
+                        assertEquals(format.equals("PNG") ? 0x89 : '<', zip.read());
+                        zip.closeEntry();
+                    }
+                    assertTrue(zip.getNextEntry() == null);
+                }
+            } finally {
+                resolver.delete(file, null, null);
+            }
+        }
+    }
+
+    // The provider may expose an incomplete write. Our archives have no ZIP
+    // comment, so wait for the end-of-central-directory record at the tail.
+    private ByteArrayInputStream awaitArchive(ContentResolver resolver, Uri file) throws IOException {
+        long deadline = SystemClock.uptimeMillis() + 15000;
+        do {
+            try (InputStream input = resolver.openInputStream(file)) {
+                assertNotNull(input);
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                for (int n; (n = input.read(chunk)) > 0;) buffer.write(chunk, 0, n);
+                byte[] data = buffer.toByteArray();
+                int end = data.length - 22;
+                if (end > 0 && data[end] == 'P' && data[end + 1] == 'K'
+                        && data[end + 2] == 5 && data[end + 3] == 6) return new ByteArrayInputStream(data);
+            }
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("Image archive did not finish writing");
+    }
+
+    // Re-query the virtual button tree on each frame. The initial preview
+    // replaces the first controls as soon as it learns the page count.
+    private void control(String label, boolean click) {
+        long deadline = SystemClock.uptimeMillis() + 20000;
+        StringBuilder visible = new StringBuilder();
+        do {
+            visible.setLength(0);
+            AccessibilityNodeInfo node = findButton(app.getUiAutomation().getRootInActiveWindow(), label, visible);
+            if (node != null && (!click || node.performAction(AccessibilityNodeInfo.ACTION_CLICK))) return;
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("Missing " + label + ". Buttons:" + visible);
+    }
+
+    private AccessibilityNodeInfo findButton(AccessibilityNodeInfo node, String label, StringBuilder visible) {
+        if (node == null) return null;
+        if (activity.getPackageName().contentEquals(String.valueOf(node.getPackageName()))
+                && node.isClickable() && node.isVisibleToUser()) {
+            visible.append(" ").append(node.getContentDescription());
+            if (label.equals(String.valueOf(node.getContentDescription()))) return node;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo match = findButton(node.getChild(i), label, visible);
+            if (match != null) return match;
+        }
+        return null;
+    }
 
     @Test
     public void sourcePickerPreservesFileExtensions() {

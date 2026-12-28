@@ -59,6 +59,9 @@ impl Engine<'_> {
                 && only.attribute("mathvariant").is_none()
             {
                 let level = u8::from(only.attribute("displaystyle") == Some("false"));
+                if only.attribute("mathsize") == Some("90%") {
+                    self.em *= 0.9;
+                }
                 return Ok(self.break_row(only, width, level, false)?.mark(root));
             }
         }
@@ -73,6 +76,20 @@ impl Engine<'_> {
         align_left: bool,
     ) -> Result<Frame> {
         let args = children(root);
+        // Grouping braces and explicit display style often surround the
+        // entire right-hand side. Keep both wrappers in the placement map.
+        if let [only] = args.as_slice() {
+            if only.has_tag_name("mrow") && only.attributes.is_empty() {
+                return Ok(self.break_row(only, width, level, align_left)?.mark(root));
+            }
+            if only.has_tag_name("mstyle")
+                && only.attribute("scriptlevel") == Some("0")
+                && only.attribute("mathvariant").is_none()
+            {
+                let level = u8::from(only.attribute("displaystyle") == Some("false"));
+                return Ok(self.break_row(only, width, level, align_left)?.mark(root));
+            }
+        }
         let em = self.size(level);
         let mut segments = vec![];
         let mut current = Segment::default();
@@ -91,26 +108,38 @@ impl Engine<'_> {
                 _ => {}
             }
             // A conditional bar inside P(A|B) cannot open a top-level fence.
-            if depth == 0 && n.has_tag_name("mo") && matches!(n.text(), Some("|" | "‖")) {
-                bar = if bar == n.text() { None } else { n.text() };
-            }
+            let symbol = base(n);
+            let is_bar =
+                depth == 0 && symbol.has_tag_name("mo") && matches!(symbol.text(), Some("|" | "‖"));
+            let opens_bar = is_bar && bar.is_none();
             let before_group = args
                 .get(i + 1)
                 .is_some_and(|next| classify(next) == Atom::Open);
             let wide_gap = class == Atom::Space
                 && (item.w >= em * 0.75 || (before_group && item.w >= em * 0.25));
+            let word_break = i > 0
+                && args[i - 1].has_tag_name("mtext")
+                && args[i - 1].text().is_some_and(|v| v.ends_with(' '));
             let penalty = match (previous, class) {
+                _ if word_break => Some(0.),
                 (Some(Atom::Binary | Atom::Relation | Atom::Open | Atom::Prefix), _) => None,
                 (_, _) if wide_gap => Some(0.),
                 (Some(Atom::Punct), _) => Some(0.02),
                 (_, Atom::Relation) => Some(0.04),
                 (_, Atom::Binary) => Some(0.12),
+                // A product of closed factors may continue on another
+                // line. Prefer a relation or explicit operator if available.
+                (Some(Atom::Close | Atom::Delimited), Atom::Ordinary | Atom::Delimited)
+                    if !is_bar || opens_bar =>
+                {
+                    Some(0.5)
+                }
                 _ => None,
             };
             if depth == 0
                 && bar.is_none()
                 && i > 0
-                && i + 1 < args.len()
+                && (word_break || i + 1 < args.len())
                 && !after_gap
                 && let Some(penalty) = penalty
             {
@@ -125,7 +154,15 @@ impl Engine<'_> {
                 current.body.w += pad;
             }
             current.body.put(item, current.body.w, 0.);
-            if class != Atom::Space {
+            if is_bar {
+                if bar == symbol.text() {
+                    bar = None;
+                    previous = Some(Atom::Close);
+                } else {
+                    bar = symbol.text();
+                    previous = Some(Atom::Open);
+                }
+            } else if class != Atom::Space {
                 previous = Some(class);
             }
             after_gap = wide_gap;

@@ -69,6 +69,8 @@ pub(super) struct Inline<'a> {
     pub space_after_pt: Option<f64>,
     pub optical_limit: f64,
     pub grid: Option<f64>,
+    /// Available height when an automatic table can use the long edge.
+    pub table_height: Option<f64>,
     pub entry_styles: &'a [notum_citations::StyledRun],
     pub dropcap: Option<u8>,
     pub hyphenate: bool,

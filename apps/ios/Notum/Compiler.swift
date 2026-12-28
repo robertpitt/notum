@@ -68,7 +68,7 @@ struct PrintSettings: Equatable {
 }
 
 enum Publication: Equatable {
-    case pdf, html, review, project, svg(Int), png(Int), latex(String), specialized(PrintSettings)
+    case pdf, html, review, project, svg(Int), png(Int), allSVG, allPNG, latex(String), specialized(PrintSettings)
 
     static let templates = ["article", "report", "book", "thesis", "ieee", "acm", "springer", "elsevier", "lncs", "revtex"]
 
@@ -80,6 +80,8 @@ enum Publication: Equatable {
         case .review: "review"
         case .svg: "svg"
         case .png: "png"
+        case .allSVG: "svg.zip"
+        case .allPNG: "png.zip"
         case .latex(let template): "latex:" + template
         case .specialized(let settings): settings.approved == nil ? settings.kind.rawValue : "requested"
         }

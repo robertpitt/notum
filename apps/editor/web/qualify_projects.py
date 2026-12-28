@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
 
@@ -29,6 +30,22 @@ def compare(expected, actual):
     return hashlib.sha256(data).hexdigest()
 
 
+def images(page, stem, out, count, extension):
+    command(page, "export all " + extension + " pages")
+    with page.expect_download(timeout=240000) as download:
+        button(page, "Download ZIP").click(timeout=240000)
+    assert download.value.suggested_filename == f"{stem}.{extension}.zip"
+    archive = download.value.path()
+    names = [f"page-{n}.{extension}" for n in range(1, count + 1)]
+    with ZipFile(archive) as files:
+        assert files.namelist() == names
+        for n, name in enumerate(names, 1):
+            reference = out / (f"notum-{n}.svg" if extension == "svg" else f"{stem}-{n}.png")
+            if files.read(name) != reference.read_bytes():
+                raise ValueError(f"Browser image differs from {reference}")
+    return hashlib.sha256(archive.read_bytes()).hexdigest()
+
+
 def products(page, args, group, work):
     stem = "handout" if group == "teaching" else "main"
     source = PAPER.parent / group / f"{stem}.notum"
@@ -37,7 +54,7 @@ def products(page, args, group, work):
     package = work / "packed" / f"{stem}.notum-project"
     out = work / "published"
     run(args.cli, "build", source, "--out", out,
-        "--format", "pdf,html,pdf-a2u,pdf-ua1,press-proof", "--pdf-title", title,
+        "--format", "pdf,html,svg,png,pdf-a2u,pdf-ua1,press-proof", "--pdf-title", title,
         "--rgb-icc", args.rgb_icc, "--printer-icc", args.printer_icc,
         "--print-condition", args.condition, "--bleed-mm", str(args.bleed_mm))
 
@@ -49,6 +66,8 @@ def products(page, args, group, work):
         raise ValueError(error)
     result = {"pages": page.evaluate("builds.at(-1).pages.length"),
               "package": compare(package, download_project(page, stem))}
+    for extension in ("svg", "png"):
+        result[extension + ".zip"] = images(page, stem, out, result["pages"], extension)
     for suffix in ("pdf", "html"):
         with page.expect_download() as download:
             command(page, "export " + suffix)

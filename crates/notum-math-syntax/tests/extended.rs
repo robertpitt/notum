@@ -114,6 +114,12 @@ fn stack_order_accents_and_prescripts() {
 
 #[test]
 fn annotated_arrays_stacks_and_nested_text() {
+    tree(r"\begin{array}{c|}x\end{array}", |d| {
+        assert!(
+            d.descendants()
+                .any(|n| n.attribute("data-frame") == Some("0 1 0 0"))
+        );
+    });
     tree(
         r"\begin{array}{r|ll}x&y&\textbf{A \& B}\\z&\text{if $x_1>0$}&\substack{i\\j}\end{array}",
         |d| {
@@ -152,7 +158,11 @@ fn tag_escaping_and_syntax_boundaries() {
         r"z\limits_a",
         r"\text{bad $x}",
         r"{x\over y\over z}",
-        r"\begin{array}{c|}x\end{array}",
+        r"\begin{array}{c|||}x\end{array}",
+        r"\begin{array}{cc}\multicolumn{3}{c}{x}\end{array}",
+        r"\begin{array}{|cc|}\multicolumn{2}{c}{x}\end{array}",
+        r"\begin{array}{cc}\hline\hline\hline x\end{array}",
+        r"\rule[-3pt]{0pt}{2pt}",
     ] {
         assert!(mathml(body, 1).is_err(), "{body}");
     }

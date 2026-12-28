@@ -191,6 +191,15 @@ fn compile(
             notum_pdf::export_placed_in(&report.pages, &notum_svg::font_dir(), profile, assets)
         }
         "html" => Ok(notum_html::export(&parsed, assets)?.into_bytes()),
+        "svg.zip" | "png.zip" => {
+            let doc = Document::from_parsed(parsed, assets)?;
+            let kind = if target == "svg.zip" {
+                notum_publish::ImageFormat::Svg
+            } else {
+                notum_publish::ImageFormat::Png
+            };
+            kind.archive(&doc)
+        }
         "svg" | "png" => {
             let doc = Document::from_parsed(parsed, assets)?;
             if page == 0 || page > doc.pages.len() {
@@ -431,6 +440,33 @@ mod tests {
         assert_eq!(comment.length as usize, "// 文🦀".encode_utf16().count());
         assert!(spans.iter().any(|s| s.bold));
         assert!(highlights(&[0xff]).is_empty());
+    }
+
+    #[test]
+    fn all_pages_match_individual_exports() -> notum_svg::Result<()> {
+        let render = |target: &str, page| {
+            compile(
+                b"First sheet.\n@pagebreak(A3)\nSecond sheet.",
+                None,
+                Path::new("paper.notum"),
+                target,
+                page,
+                None,
+                None,
+            )
+        };
+        for extension in ["svg", "png"] {
+            let mut expected = notum_assets::StoredZip::new(notum_publish::MAX_ARCHIVE);
+            for page in 1..=2 {
+                expected.add(
+                    &format!("page-{page}.{extension}"),
+                    &render(extension, page)?,
+                )?;
+            }
+            let archive = render(&format!("{extension}.zip"), 1)?;
+            assert_eq!(archive, expected.finish()?);
+        }
+        Ok(())
     }
 
     #[test]

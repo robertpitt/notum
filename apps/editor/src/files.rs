@@ -6,6 +6,7 @@ use std::fs;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ExportTarget {
     File(&'static str),
+    Images(notum_publish::ImageFormat),
     Project(notum_latex::Template),
     Configured(latex::Config),
 }
@@ -15,7 +16,7 @@ impl ExportTarget {
         match self {
             Self::File(ext) => ext,
             Self::Configured(c) if c.single => "tex",
-            Self::Project(_) | Self::Configured(_) => "zip",
+            Self::Images(_) | Self::Project(_) | Self::Configured(_) => "zip",
         }
     }
 
@@ -27,6 +28,7 @@ impl ExportTarget {
     }
     pub(super) fn suffix(self) -> String {
         match self {
+            Self::Images(kind) => kind.suffix().to_owned(),
             Self::Project(template) if template != notum_latex::Template::Article => {
                 format!("{}.zip", template.name())
             }
@@ -45,6 +47,12 @@ pub(super) fn export_bytes<'a>(
     parse: impl FnOnce() -> notum_svg::Result<Arc<notum_document::ParsedPaper>>,
 ) -> notum_svg::Result<std::borrow::Cow<'a, [u8]>> {
     let config = match target {
+        ExportTarget::Images(kind) => {
+            let doc = notum_svg::Document {
+                pages: pages.to_vec(),
+            };
+            return kind.archive(&doc).map(std::borrow::Cow::Owned);
+        }
         ExportTarget::Configured(c) => c,
         ExportTarget::Project(template) => latex::Config {
             template,
@@ -495,6 +503,8 @@ mod tests {
         for target in [
             File("svg"),
             File("png"),
+            Images(notum_publish::ImageFormat::Svg),
+            Images(notum_publish::ImageFormat::Png),
             File("pdf"),
             File("html"),
             File("tex"),

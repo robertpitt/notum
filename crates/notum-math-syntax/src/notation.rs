@@ -1,6 +1,51 @@
 //! Conventional mathematical notation. These spellings are intentionally
 //! overridable: an explicit definition in the manuscript expands first.
-use super::{Formula, Row};
+use super::{Formula, Row, symbols};
+
+/// Equation references and margin labels share the same plain Unicode text.
+/// Only accept inline maths that has a lossless, one-line representation.
+pub(super) fn display_tag(raw: &str) -> Result<String, String> {
+    const ERROR: &str = "expected a plain display tag of 1 to 40 characters";
+    let mut value = String::new();
+    let mut parts = raw.trim().split('$');
+    while let Some(text) = parts.next() {
+        if text.contains(['{', '\\', '@'])
+            || text
+                .chars()
+                .any(|c| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
+        {
+            return Err(ERROR.into());
+        }
+        value.push_str(text);
+        let Some(mut math) = parts.next() else { break };
+        if math.trim().is_empty() || parts.clone().next().is_none() {
+            return Err(ERROR.into());
+        }
+        while let Some(c) = math.chars().next() {
+            math = &math[c.len_utf8()..];
+            value.push(match c {
+                '\\' => {
+                    let len = math.bytes().take_while(u8::is_ascii_alphabetic).count();
+                    let (command, rest) = math.split_at(len);
+                    math = rest;
+                    symbols::identifier(command)
+                        .or_else(|| symbols::operator(command))
+                        .ok_or(ERROR)?
+                }
+                '\'' => '′',
+                '*' => '∗',
+                '-' => '−',
+                c if c.is_alphanumeric() || "()[]+<>=/.,:".contains(c) => c,
+                c if c.is_whitespace() => continue,
+                _ => return Err(ERROR.into()),
+            });
+        }
+    }
+    if value.is_empty() || value.chars().count() > 40 {
+        return Err(ERROR.into());
+    }
+    Ok(value)
+}
 
 pub(super) fn extrema(name: &str) -> Option<&'static str> {
     match name {
@@ -62,6 +107,39 @@ impl Formula<'_, '_> {
         Ok(())
     }
 
+    fn paren(&mut self, depth: usize) -> Result<(), String> {
+        self.peek();
+        let Some(tail) = self.input.strip_prefix("[auto]") else {
+            return self.paired_argument(depth, '(', ')');
+        };
+        self.input = tail;
+        let start = self.output.len();
+        self.delimiter(None)?;
+        let after_open = self.output.len();
+        self.delimiter(None)?;
+        let close = self.output.split_off(after_open);
+        self.group(depth)?;
+        self.output.extend(close);
+        self.wrap("mrow", start);
+        Ok(())
+    }
+
+    /// Emit only fixed sRGB colours, with no CSS, URLs or author markup.
+    pub(super) fn color(&mut self) -> Result<&'static str, String> {
+        match self.literal("color")?.trim() {
+            "black" => Ok(r##" mathcolor="#000000""##),
+            "white" => Ok(r##" mathcolor="#ffffff""##),
+            "red" => Ok(r##" mathcolor="#ff0000""##),
+            "green" => Ok(r##" mathcolor="#00ff00""##),
+            "blue" => Ok(r##" mathcolor="#0000ff""##),
+            "cyan" => Ok(r##" mathcolor="#00ffff""##),
+            "magenta" => Ok(r##" mathcolor="#ff00ff""##),
+            "yellow" => Ok(r##" mathcolor="#ffff00""##),
+            "gray" => Ok(r##" mathcolor="#808080""##),
+            _ => Err("unsupported math colour".into()),
+        }
+    }
+
     // qty(a + b) and qty[a + b] must honour nested ordinary delimiters
     // as well as nested commands such as sqrt[3]{x}.
     pub(super) fn quantity(&mut self, depth: usize) -> Result<(), String> {
@@ -118,7 +196,8 @@ impl Formula<'_, '_> {
             }
             "abs" => self.paired_argument(depth, '|', '|')?,
             "norm" => self.paired_argument(depth, '‖', '‖')?,
-            "paren" | "pqty" => self.paired_argument(depth, '(', ')')?,
+            "paren" => self.paren(depth)?,
+            "pqty" => self.paired_argument(depth, '(', ')')?,
             "set" | "brace" | "Bqty" => self.paired_argument(depth, '{', '}')?,
             "bracks" | "bqty" => self.paired_argument(depth, '[', ']')?,
             "floor" => self.paired_argument(depth, '⌊', '⌋')?,

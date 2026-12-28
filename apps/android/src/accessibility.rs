@@ -1,7 +1,8 @@
 //! Report only visible GPUI controls to Android's virtual view provider. The
 //! native editor and WebView already supply their own accessibility trees.
-use crate::{Command, document::Document};
-use gpui::{Div, Stateful, canvas, prelude::*};
+mod reading;
+use crate::{Command, Viewer, document::Document};
+use gpui::{Context, Div, Stateful, Task, canvas, prelude::*};
 use std::sync::{Arc, Weak};
 use std::{cell::RefCell, rc::Rc};
 
@@ -9,8 +10,15 @@ use std::{cell::RefCell, rc::Rc};
 pub struct Controls {
     active: bool,
     reading: bool,
-    text: Option<(Weak<Document>, usize, String)>,
+    page: Option<PageReading>,
     frame: Rc<RefCell<Frame>>,
+}
+
+struct PageReading {
+    document: Weak<Document>,
+    index: usize,
+    label: Option<String>,
+    _task: Task<()>,
 }
 
 #[derive(Default)]
@@ -24,45 +32,54 @@ impl Controls {
     pub fn enable(&mut self, enabled: bool, reading: bool) {
         self.active = enabled;
         self.reading = reading;
-        self.text = None;
+        self.page = None;
         self.frame = Rc::default();
     }
 
-    /// Only inspect the current revision's page map when a screen reader
-    /// requests touch exploration. Never speak text from an outdated preview.
+    /// Do not parse a page on the UI thread or speak a retained preview
+    /// while its replacement is pending or has failed.
     pub fn page(
         &mut self,
         preview: Stateful<Div>,
         doc: Option<&Arc<Document>>,
-        source: &str,
         index: usize,
+        cx: &mut Context<Viewer>,
     ) -> Stateful<Div> {
-        let Some(doc) = doc.filter(|_| self.active && self.reading) else {
+        let Some(doc) = doc.filter(|d| self.active && self.reading && index < d.pages.len()) else {
+            self.page = None;
             return preview;
         };
         let key = Arc::downgrade(doc);
-        if self
-            .text
-            .as_ref()
-            .is_none_or(|(old, page, _)| !old.ptr_eq(&key) || *page != index)
+        if let Some(page) = &self.page
+            && page.document.ptr_eq(&key)
+            && page.index == index
         {
-            let mut label = format!("Page {} of {}.", index + 1, doc.pages.len());
-            for row in doc.rows.iter().filter(|r| r.page == index + 1) {
-                if let Some(word) = source.get(row.span.clone()) {
-                    if label.len() + word.len() > 8192 {
-                        break;
-                    }
-                    label.push(' ');
-                    label.push_str(word);
+            return match &page.label {
+                Some(label) => self.node(preview, label.clone(), None),
+                None => preview,
+            };
+        }
+        let document = doc.clone();
+        let read = cx.background_spawn(async move { reading::page(&document, index) });
+        let task = cx.spawn(async move |this, cx| {
+            let label = read.await;
+            let _ = this.update(cx, |view, cx| {
+                if let Some(page) = &mut view.access.page
+                    && page.document.ptr_eq(&key)
+                    && page.index == index
+                {
+                    page.label = Some(label);
+                    cx.notify();
                 }
-            }
-            self.text = Some((key, index, label));
-        }
-        if let Some((_, _, label)) = &self.text {
-            self.node(preview, label.clone(), None)
-        } else {
-            preview
-        }
+            });
+        });
+        self.page = Some(PageReading {
+            document: Arc::downgrade(doc),
+            index,
+            label: None,
+            _task: task,
+        });
+        preview
     }
 
     pub fn command(&self, action: &str) -> Option<Command> {

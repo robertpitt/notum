@@ -352,8 +352,8 @@ impl Viewer {
             self.access.page(
                 pages,
                 self.raster.document(),
-                &self.docs.current().source,
                 self.viewport.current_page(),
+                cx,
             )
         };
         if let Some(error) = &self.error

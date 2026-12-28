@@ -6,6 +6,42 @@ use std::collections::BTreeMap;
 type Point = (usize, usize);
 type Nodes = Vec<Element>;
 const END: &str = r"\end{tikzcd}";
+const LEGACY_END: &str = r"\end{diagram}";
+
+fn coordinate(value: &str) -> Result<Point, String> {
+    let parse = |part: &str| {
+        part.trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=32).contains(n))
+            .map(|n| n - 1)
+            .ok_or("invalid tikzcd coordinate")
+    };
+    let (row, col) = value
+        .trim()
+        .split_once('-')
+        .ok_or("expected tikzcd row-column")?;
+    Ok((parse(row)?, parse(col)?))
+}
+
+fn direction(from: Point, to: Point) -> Result<&'static str, String> {
+    match (
+        to.0 as isize - from.0 as isize,
+        to.1 as isize - from.1 as isize,
+    ) {
+        (0, 1) => Ok("r"),
+        (0, -1) => Ok("l"),
+        (0, 2) => Ok("rr"),
+        (0, -2) => Ok("ll"),
+        (1, 0) => Ok("d"),
+        (-1, 0) => Ok("u"),
+        (1, 1) => Ok("dr"),
+        (1, -1) => Ok("dl"),
+        (-1, 1) => Ok("ur"),
+        (-1, -1) => Ok("ul"),
+        _ => Err("unsupported tikzcd arrow endpoints".into()),
+    }
+}
 
 fn arrow_command(name: &str) -> bool {
     matches!(name, "arrow" | "ar" | "rar" | "lar" | "uar" | "dar")
@@ -15,6 +51,8 @@ fn arrow_glyph(dir: &str, style: &str) -> Result<(isize, isize, char), String> {
     let (dy, dx, glyph) = match dir {
         "r" => (0, 1, '→'),
         "l" => (0, -1, '←'),
+        "rr" => (0, 2, '→'),
+        "ll" => (0, -2, '←'),
         "d" => (1, 0, '↓'),
         "u" => (-1, 0, '↑'),
         "dr" | "rd" => (1, 1, '↘'),
@@ -57,7 +95,13 @@ impl Formula<'_, '_> {
             || self.next_command().is_some_and(arrow_command)
     }
 
-    fn diagram_arrow(&mut self, depth: usize, from: Point, command: &str) -> Result<Edge, String> {
+    fn diagram_arrow(
+        &mut self,
+        depth: usize,
+        origin: Point,
+        command: &str,
+        legacy: bool,
+    ) -> Result<Edge, String> {
         let source = self.len - self.input.len();
         self.input = &self.input[command.len() + 1..];
         let mut dir = match command {
@@ -66,6 +110,7 @@ impl Formula<'_, '_> {
         };
         let mut swap = false;
         let mut style = "";
+        let (mut from, mut to) = (None, None);
         let start = self.output.len();
         let mut has_label = false;
         // Both \arrow[r, "f"'] and \arrow{r}[swap]{f} are common.
@@ -73,6 +118,27 @@ impl Formula<'_, '_> {
             if self.peek() == Some('{') {
                 if dir.is_empty() {
                     dir = self.literal("arrow direction")?.trim();
+                    if legacy {
+                        let (point, side) = dir.split_once(',').unwrap_or((dir, ""));
+                        dir = match point.trim() {
+                            "e" => "r",
+                            "w" => "l",
+                            "n" => "u",
+                            "s" => "d",
+                            "ne" => "ur",
+                            "nw" => "ul",
+                            "se" => "dr",
+                            "sw" => "dl",
+                            _ => {
+                                return Err("expected a compass direction for diagram arrow".into());
+                            }
+                        };
+                        swap = match side.trim() {
+                            "" | "t" => false,
+                            "b" => true,
+                            _ => return Err("unsupported diagram label side".into()),
+                        };
+                    }
                     if dir.is_empty() {
                         return Err("empty tikzcd direction".into());
                     }
@@ -121,6 +187,12 @@ impl Formula<'_, '_> {
                     self.input = &self.input[i..];
                     match opt {
                         "swap" => swap = true,
+                        s if s.starts_with("from=") && from.is_none() => {
+                            from = Some(coordinate(&s[5..])?)
+                        }
+                        s if s.starts_with("to=") && to.is_none() => {
+                            to = Some(coordinate(&s[3..])?)
+                        }
                         "" => {}
                         s if dir.is_empty() && s.bytes().all(|b| b"lrud".contains(&b)) => dir = s,
                         s if style.is_empty() => style = s,
@@ -137,6 +209,13 @@ impl Formula<'_, '_> {
                 }
             }
         }
+        let from = from.unwrap_or(origin);
+        if let Some(target) = to {
+            if !dir.is_empty() {
+                return Err("tikzcd arrow specifies both direction and destination".into());
+            }
+            dir = direction(from, target)?;
+        }
         let (dy, dx, glyph) = arrow_glyph(dir, style)?;
         let to = (
             from.0
@@ -152,7 +231,9 @@ impl Formula<'_, '_> {
         self.wrap_with(
             "mo",
             start,
-            if horizontal {
+            if dx.unsigned_abs() == 2 {
+                r#" stretchy="true" data-arrow-width="2em""#
+            } else if horizontal {
                 r#" stretchy="true""#
             } else if dx == 0 && style.is_empty() {
                 r#" minsize="1.35em""#
@@ -195,11 +276,12 @@ impl Formula<'_, '_> {
         })
     }
 
-    pub(super) fn diagram(&mut self, depth: usize) -> Result<(), String> {
+    pub(super) fn diagram(&mut self, depth: usize, legacy: bool) -> Result<(), String> {
+        let end = if legacy { LEGACY_END } else { END };
         let mut separator = "&";
         let mut col_gap = "0.32em".to_owned();
         let mut row_gap = "0.12em".to_owned();
-        if self.peek() == Some('[') {
+        if !legacy && self.peek() == Some('[') {
             let (spec, tail) = self.input[1..]
                 .split_once(']')
                 .ok_or("unclosed tikzcd settings")?;
@@ -251,10 +333,24 @@ impl Formula<'_, '_> {
             }
             let pos = (row, col);
             self.peek();
-            while !self.diagram_boundary() || self.next_command().is_some_and(arrow_command) {
+            if legacy {
+                if self.next_command() != Some("node") {
+                    return Err(r"expected \node in diagram".into());
+                }
+                self.input = self.input[5..].trim_start();
+                if let Some(rest) = self.input.strip_prefix("{}") {
+                    self.input = rest;
+                } else {
+                    self.group(depth + 1)?;
+                }
+                self.peek();
+            }
+            while (!legacy && !self.diagram_boundary())
+                || self.next_command().is_some_and(arrow_command)
+            {
                 if let Some(command) = self.next_command().filter(|c| arrow_command(c)) {
-                    let edge = self.diagram_arrow(depth + 1, pos, command)?;
-                    let slot = (pos.0 + edge.to.0, pos.1 + edge.to.1);
+                    let edge = self.diagram_arrow(depth + 1, pos, command, legacy)?;
+                    let slot = (edge.from.0 + edge.to.0, edge.from.1 + edge.to.1);
                     if edges.insert(slot, edge).is_some() {
                         return Err("tikzcd arrows occupy the same grid slot".into());
                     }
@@ -270,7 +366,9 @@ impl Formula<'_, '_> {
                 objects.insert(pos, self.output.split_off(start));
             }
             columns = columns.max(col + 1);
-            if let Some(tail) = self.input.strip_prefix(separator) {
+            if legacy && self.next_command() == Some("node") {
+                col += 1;
+            } else if !legacy && let Some(tail) = self.input.strip_prefix(separator) {
                 self.input = tail;
                 if let Some(s) = tail.strip_prefix('[') {
                     let (value, tail) = s.split_once(']').ok_or("unclosed tikzcd column gap")?;
@@ -285,7 +383,7 @@ impl Formula<'_, '_> {
             } else {
                 if let Some(tail) = self.input.strip_prefix(r"\\") {
                     self.input = tail.trim_start();
-                    if !self.input.starts_with(END) {
+                    if !self.input.starts_with(end) {
                         row += 1;
                         col = 0;
                         continue;
@@ -293,7 +391,7 @@ impl Formula<'_, '_> {
                 }
                 self.input = self
                     .input
-                    .strip_prefix(END)
+                    .strip_prefix(end)
                     .ok_or("expected tikzcd separator or end")?;
                 break;
             }
@@ -301,9 +399,12 @@ impl Formula<'_, '_> {
         if objects.is_empty() {
             return Err("empty tikzcd diagram".into());
         }
-        for edge in edges.values() {
+        for (&(i, j), edge) in &edges {
             if !objects.contains_key(&edge.from) || !objects.contains_key(&edge.to) {
                 return Err("tikzcd arrow requires a source and destination object".into());
+            }
+            if i % 2 == 0 && j % 2 == 0 && objects.contains_key(&(i / 2, j / 2)) {
+                return Err("tikzcd arrow would cover a diagram object".into());
             }
         }
         for i in 0..=2 * row {

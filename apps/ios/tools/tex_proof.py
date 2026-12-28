@@ -138,6 +138,20 @@ def verify_proof(folder, paper, cli):
     return {"pdf": cli.digest(pdf), "zip": cli.digest(paper), "warnings": sorted(details["warnings"])}
 
 
+def compare_browser(results, browser, kit):
+    """Compare proof bytes even when the edited ZIP was repacked by Python."""
+    if browser["kit"] != kit:
+        raise ValueError("The Chromium and mobile TeX kits differ.")
+    for name, result in results.items():
+        edited = name.endswith("-edited")
+        template = name.removesuffix("-edited")
+        proof = browser["templates"][template]["edited" if edited else "original"]
+        if not edited and proof["project"] != result["zip"]:
+            raise ValueError(f"Different source ZIP for {template}")
+        if proof["pdf"] != result["pdf"]:
+            raise ValueError(f"Different proof PDF for {name}")
+
+
 def main():
     import qualify_mobile as mobile
 
@@ -145,26 +159,45 @@ def main():
     import qualify_publications as cli
 
     parser = argparse.ArgumentParser(description=__doc__)
-    for flag in ("kit", "verified", "out", "emulator"):
+    for flag in ("kit", "out"):
         parser.add_argument("--" + flag, required=True, type=lambda p: Path(p).resolve())
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--verified", type=Path, help="Verified mobile project report directory")
+    inputs.add_argument("--archives", type=Path, help="Browser ZIP directory from qualify_projects.py --zips")
+    parser.add_argument("--browser-report", type=Path, help="Matching qualify_projects.py JSON")
+    parser.add_argument("--browser-proofs", type=Path, help="Compare PDFs against check_tex.py JSON")
+    parser.add_argument("--ios-runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-6")
+    parser.add_argument("--emulator", type=Path)
     parser.add_argument("--device", action="append", choices=("android", *mobile.SIMULATORS))
     parser.add_argument("--template", action="append", choices=mobile.TEMPLATES)
     args = parser.parse_args()
     mobile.verify(args.kit.is_file() and args.kit.stat().st_size <= 96 << 20, "Expected a private .notum-tex kit")
-    args.out.mkdir(parents=True, exist_ok=False)
-    baseline = json.loads((args.verified / "report.json").read_bytes())
     devices = args.device or ["android", *mobile.SIMULATORS]
+    if bool(args.archives) != bool(args.browser_report):
+        parser.error("Use --archives and --browser-report together.")
+    if args.browser_proofs and not args.archives:
+        parser.error("--browser-proofs requires --archives.")
+    if "android" in devices and not args.emulator:
+        parser.error("Specify --emulator for Android.")
+    baseline = json.loads(((args.verified / "report.json") if args.verified else args.browser_report).read_bytes())
+    browser = json.loads(args.browser_proofs.read_bytes()) if args.browser_proofs else None
+    args.out.mkdir(parents=True, exist_ok=False)
     run = mobile.run
     report = {"kit": cli.digest(args.kit), "worker": cli.digest(ROOT / "apps/editor/web/tex-worker.js"),
               "bridge": cli.digest(IOS / "Notum/TeXBridge.js"), "targets": {}}
-    with tempfile.TemporaryDirectory(prefix="tex-", dir=mobile.SCRATCH) as tmp:
+    with tempfile.TemporaryDirectory(prefix="tex-", dir=args.out) as tmp:
         work = Path(tmp)
         app = None
         for device in devices:
             print(f"Checking {device}", flush=True)
-            source = args.verified / device / "paper"
-            digests = json.dumps(mobile.checksums(source), sort_keys=True).encode()
-            mobile.verify(mobile.sha(digests) == baseline[device]["paper"]["sha256"], "Paper artifacts changed")
+            if args.archives:
+                source = args.archives
+                mobile.verify(mobile.checksums(source) == {k + ".zip": v for k, v in baseline["templates"].items()},
+                              "Browser exports changed")
+            else:
+                source = args.verified / device / "paper"
+                digests = json.dumps(mobile.checksums(source), sort_keys=True).encode()
+                mobile.verify(mobile.sha(digests) == baseline[device]["paper"]["sha256"], "Paper artifacts changed")
             edited = work / device
             edited.mkdir()
             papers = []
@@ -181,10 +214,13 @@ def main():
                     android(adb, args.kit, papers, out)
             else:
                 app = app or build_ios(run, work)
-                with mobile.simulator(mobile.SIMULATORS[device], baseline["ios_runtime"]) as uid:
+                runtime = args.ios_runtime if args.archives else baseline["ios_runtime"]
+                with mobile.simulator(mobile.SIMULATORS[device], runtime) as uid:
                     print("iOS ready", flush=True)
                     ios(run, uid, app, args.kit, papers, out)
             results = {paper.stem: verify_proof(out, paper, cli) for paper in papers}
+            if browser is not None:
+                compare_browser(results, browser, report["kit"])
             report["targets"][device] = results
             (args.out / "report.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
             print(device, "all proof checks passed", flush=True)

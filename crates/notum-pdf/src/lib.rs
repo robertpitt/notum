@@ -6,6 +6,7 @@ mod fonts;
 mod paint;
 mod profile;
 pub use profile::Profile;
+mod reuse;
 mod serialize;
 mod vector;
 
@@ -279,9 +280,16 @@ impl Structure {
     ) -> Result<()> {
         let mcid = nodes.len();
         let element = painter.doc.get_object_mut(key)?.as_dict_mut()?;
+        let role = element.get(b"S")?.as_name()?;
+        if painter
+            .reuse
+            .begin(key, role, &mut painter.content, painter.links.len())
+        {
+            return Ok(());
+        }
         // PDFKit needs the page on the figure itself to expose its label
         // beyond page one. A split figure can only name pages on its MCRs.
-        if element.get(b"S")?.as_name()? == b"Figure" {
+        if role == b"Figure" {
             if element.get(b"K")?.as_array()?.is_empty() {
                 element.set("Pg", page);
             } else if let Ok(previous) = element.get(b"Pg")
@@ -293,7 +301,8 @@ impl Structure {
         let children = element.get_mut(b"K")?.as_array_mut()?;
         children.push(dictionary! {"Type"=>"MCR","Pg"=>page,"MCID"=>mcid as i64}.into());
         nodes.push(key.into());
-        writeln!(painter.content, "/Span << /MCID {mcid} >> BDC")?;
+        writeln!(painter.content, "/Span<</MCID {mcid}>>BDC")?;
+        painter.reuse.body(painter.content.len());
         painter.owner = Some(key);
         Ok(())
     }
@@ -376,6 +385,7 @@ impl Structure {
                 painter.owner = None;
             }
             painter.draw(&line.ink, pos)?;
+            painter.reuse.end(painter.content.len());
             painter.content.push_str("EMC\n");
         }
         Ok(())
@@ -576,6 +586,7 @@ fn export_pages(
         .map(|v| Font::new(v))
         .collect::<Result<Vec<_>>>()?;
     let mut image_cache = paint::ImageCache::default();
+    let mut repeated = reuse::Forms::default();
     for (index, &page) in ids.iter().enumerate() {
         let xml;
         let (w, h) = match pages {
@@ -591,6 +602,7 @@ fn export_pages(
             }
         };
         let mut painter = paint::Painter::new(&mut doc, &mut fonts, &mut image_cache, h);
+        painter.reuse.enabled = count > 1 && matches!(profile, Profile::Standard);
         let mut nodes = Vec::new();
         if let Some(xml) = xml {
             let root = xml.root_element();
@@ -615,6 +627,7 @@ fn export_pages(
                     return Err("unexpected element outside page content".into());
                 }
                 painter.paint(n, paint::Position::default())?;
+                painter.reuse.end(painter.content.len());
                 painter.content.push_str("EMC\n");
             }
         } else if let Pages::Fixed(fixed) = pages {
@@ -627,6 +640,7 @@ fn export_pages(
         let paint::Painter {
             links,
             content,
+            reuse,
             images,
             graphics_states,
             ..
@@ -682,6 +696,7 @@ fn export_pages(
             annotations.push(ann.into());
         }
         let content = doc.add_object(Stream::new(dictionary! {}, content.into_bytes()));
+        repeated.collect(page, content, reuse, w, h);
         let mut page_resources = dictionary! {"Font"=>resources, "XObject"=>images};
         if !graphics_states.is_empty() {
             page_resources.set("ExtGState", graphics_states);
@@ -695,6 +710,7 @@ fn export_pages(
             .into(),
         );
     }
+    repeated.apply(&mut doc, resources)?;
     let mut font_dict = Dictionary::new();
     for (index, font) in fonts.iter().enumerate() {
         font.embed(&mut doc, &mut font_dict, index)?;

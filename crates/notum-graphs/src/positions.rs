@@ -73,7 +73,7 @@ fn cluster(g: &Graph, sizes: &[Point], parent: Option<usize>) -> Result<Cluster,
             (u != v && seen.insert((u.min(v), u.max(v)))).then_some((u, v))
         })
         .collect::<Vec<_>>();
-    let mut centers = arrange(g, &dims, &edges)?;
+    let mut centers = arrange(g, &dims, &edges, g.columns)?;
     let (mut w, mut h) = normalize(&mut centers, &dims);
     let content_width = w;
     let mut members = Vec::new();
@@ -114,7 +114,7 @@ fn normalize(points: &mut [Point], sizes: &[Point]) -> Point {
     (width, height)
 }
 
-fn arrange(g: &Graph, dims: &[Point], edges: &[Edge]) -> Centers {
+fn arrange(g: &Graph, dims: &[Point], edges: &[Edge], columns: usize) -> Centers {
     let horizontal = matches!(g.direction.as_str(), "left" | "right");
     let flip = matches!(g.direction.as_str(), "up" | "left");
     let swap = |(w, h)| if horizontal { (h, w) } else { (w, h) };
@@ -124,7 +124,7 @@ fn arrange(g: &Graph, dims: &[Point], edges: &[Edge]) -> Centers {
         return Ok(vec![(0., 0.)]);
     }
     let mut points = match g.layout.as_str() {
-        "grid" => grid(&sizes, gap, g.columns),
+        "grid" => grid(&sizes, gap, columns),
         "circular" | "force" => network(&sizes, edges, gap, g.layout == "force"),
         "tree" => tree(&sizes, edges, gap)?,
         "layered" | "layout-rs" if edges.is_empty() => grid(&sizes, gap, sizes.len()),
@@ -371,12 +371,59 @@ fn network(sizes: &[Point], edges: &[Edge], gap: f64, force: bool) -> Vec<Point>
     pos
 }
 
-// Rotate and rescale the network, never the labels. At each angle, the
-// closest pair of axis-aligned boxes sets a lower bound on centre spacing.
-// Keep a gutter for arrowheads and avoid turning a wide drawing into a tall one.
+// Keep the usual gutter and avoid turning a wide drawing into a tall one.
 pub(super) fn compact(seed: &[Point], sizes: &[Point], gap: f64, width: f64) -> Option<Vec<Point>> {
+    rotate(seed, sizes, gap, |w, h| {
+        (w + 6. - width).max(0.) + 0.8 * (h - 1.25 * width).max(0.) + 0.14 * h + 0.05 * w
+    })
+}
+
+/// Last resort for unreadable ungrouped graphs. Maximise the label scale
+/// across both axes, including the three-point canvas margin on each side.
+pub(super) fn fit(
+    g: &Graph,
+    seed: &[Point],
+    sizes: &[Point],
+    width: f64,
+    height: f64,
+) -> Option<Vec<Point>> {
+    let cost = |w: f64, h: f64| ((w + 6.) / width).max((h + 6.) / height);
+    match g.layout.as_str() {
+        "grid" if g.columns == 0 => {
+            // The default square grid counts nodes, not their measured widths.
+            // Keep source order and direction, breaking ties toward that grid.
+            let preferred = (sizes.len() as f64).sqrt().ceil() as usize;
+            let mut best = None;
+            let mut score = (f64::INFINITY, usize::MAX);
+            for cols in 1..=sizes.len() {
+                let mut points = arrange(g, sizes, &[], cols).ok()?;
+                let (w, h) = normalize(&mut points, sizes);
+                let trial = (cost(w, h).max(1.), cols.abs_diff(preferred));
+                if trial < score {
+                    best = Some(points);
+                    score = trial;
+                }
+            }
+            best
+        }
+        // Give back half the nominal spacing before reducing the type. The
+        // arrowhead gutter is still mandatory. Only the centres can rotate.
+        "force" | "circular" => rotate(seed, sizes, g.spacing / 2., cost),
+        _ => None,
+    }
+}
+
+// At each angle, the closest pair of upright boxes sets a lower bound on
+// centre spacing. Every box has room for two opposing arrowheads.
+fn rotate(
+    seed: &[Point],
+    sizes: &[Point],
+    gap: f64,
+    cost: impl Fn(f64, f64) -> f64,
+) -> Option<Vec<Point>> {
     let mut best = None;
     let mut score = f64::INFINITY;
+    let gutter = gap.max(14.);
     for step in 0..36 {
         let (s, c) = (step as f64 * std::f64::consts::PI / 36.).sin_cos();
         let mut points = seed
@@ -386,7 +433,6 @@ pub(super) fn compact(seed: &[Point], sizes: &[Point], gap: f64, width: f64) -> 
         let mut scale = 0_f64;
         for (i, &(x, y)) in points.iter().enumerate() {
             for (j, &(u, v)) in points[..i].iter().enumerate() {
-                let gutter = gap.max(14.);
                 let horizontal = ((sizes[i].0 + sizes[j].0) * 0.5 + gutter) / (x - u).abs();
                 let vertical = ((sizes[i].1 + sizes[j].1) * 0.5 + gutter) / (y - v).abs();
                 scale = scale.max(horizontal.min(vertical));
@@ -400,11 +446,10 @@ pub(super) fn compact(seed: &[Point], sizes: &[Point], gap: f64, width: f64) -> 
             *y *= scale;
         }
         let (w, h) = normalize(&mut points, sizes);
-        let cost =
-            (w + 6. - width).max(0.) + 0.8 * (h - 1.25 * width).max(0.) + 0.14 * h + 0.05 * w;
-        if cost < score {
+        let trial = cost(w, h);
+        if trial < score {
             best = Some(points);
-            score = cost;
+            score = trial;
         }
     }
     best
@@ -479,19 +524,51 @@ mod tests {
     #[test]
     fn compact_networks_preserve_angles_and_keep_upright_boxes_apart() {
         for kind in ["force", "circular"] {
-            let seed = layout(&fixture(kind, &EDGES), &SIZES).unwrap();
-            let points = compact(&seed, &SIZES, 24., 200.).unwrap();
-            nonoverlap(&points);
-            assert_eq!(points, compact(&seed, &SIZES, 24., 200.).unwrap());
+            let g = fixture(kind, &EDGES);
+            let seed = layout(&g, &SIZES).unwrap();
+            let candidates = || {
+                [
+                    compact(&seed, &SIZES, 24., 200.).unwrap(),
+                    fit(&g, &seed, &SIZES, 120., 150.).unwrap(),
+                ]
+            };
+            assert_eq!(candidates(), candidates());
             let distance =
                 |p: &[Point], i: usize, j: usize| (p[i].0 - p[j].0).hypot(p[i].1 - p[j].1);
-            let scale = distance(&points, 0, 1) / distance(&seed, 0, 1);
-            for i in 1..points.len() {
-                for j in 0..i {
-                    assert!((distance(&points, i, j) - distance(&seed, i, j) * scale).abs() < 1e-8);
+            for points in candidates() {
+                let scale = distance(&points, 0, 1) / distance(&seed, 0, 1);
+                for i in 1..points.len() {
+                    for j in 0..i {
+                        assert!(
+                            (distance(&points, i, j) - distance(&seed, i, j) * scale).abs() < 1e-8
+                        );
+                        let dx = (points[i].0 - points[j].0).abs() - (SIZES[i].0 + SIZES[j].0) / 2.;
+                        let dy = (points[i].1 - points[j].1).abs() - (SIZES[i].1 + SIZES[j].1) / 2.;
+                        assert!(dx.max(dy) >= 14. - 1e-8);
+                    }
                 }
             }
         }
+    }
+
+    #[test]
+    fn automatic_grid_trades_columns_for_rows_and_respects_direction() {
+        let mut g = fixture("grid", &EDGES);
+        let sizes = [(96., 20.); 6];
+        for direction in ["down", "up", "left", "right"] {
+            g.direction = direction.into();
+            let seed = layout(&g, &sizes).unwrap();
+            let mut points = fit(&g, &seed, &sizes, 225., 150.).unwrap();
+            assert_eq!(normalize(&mut points, &sizes), (216., 108.));
+            match direction {
+                "down" => assert!(points[0].1 < points[2].1),
+                "up" => assert!(points[0].1 > points[2].1),
+                "left" => assert!(points[0].0 > points[3].0),
+                _ => assert!(points[0].0 < points[3].0),
+            }
+        }
+        g.columns = 3;
+        assert!(fit(&g, &[], &sizes, 225., 150.).is_none());
     }
 
     #[test]

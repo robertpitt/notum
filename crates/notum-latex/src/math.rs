@@ -8,6 +8,12 @@ pub(crate) fn render(tree: &Tree) -> Result<String> {
     sequence(&tree.root().children)
 }
 
+/// Select the enclosing script style before raising the boxed expression.
+pub(crate) const RAISE_PREAMBLE: &str = r"\newcommand{\NotumRaiseMath}[2]{%
+  \mathpalette{\NotumRaiseMathBox{#1}}{#2}}
+\newcommand{\NotumRaiseMathBox}[3]{\raisebox{#1}{\mathsurround=0pt $#2#3$}}
+";
+
 /// Keep the native commands if supplied by the class. Otherwise overlay one
 /// closed path on the AMS double or triple integral at the current math size.
 pub(crate) const CONTOUR_PREAMBLE: &str = r"\newcommand{\NotumContour}[2]{%
@@ -55,7 +61,8 @@ pub(crate) fn needs_fit(tree: &Tree, narrow: bool) -> bool {
     weight(tree.root()) > budget(narrow)
 }
 
-pub(crate) fn display(tree: &Tree, narrow: bool) -> Result<String> {
+/// Top-level operator indices. The bool marks a space consumed at the break.
+pub(crate) fn breaks(tree: &Tree, narrow: bool) -> Vec<(usize, bool)> {
     let nodes = tree.root().children.as_slice();
     // An intentionally separated array and its trailing conditions have
     // an unambiguous line boundary in two-column proceedings.
@@ -63,19 +70,10 @@ pub(crate) fn display(tree: &Tree, narrow: bool) -> Result<String> {
         && matches!(nodes,
         [table,gap,_,..] if table.kind==Kind::Table && columns(table)>=4
             && gap.kind==Kind::Space && gap.attribute("width")==Some("2em"));
-    let fit = needs_fit(tree, narrow);
-    if !fit && !array_gap {
-        // AMS split requires a surrounding equation. A measured formula is
-        // instead set in a math box, where the equivalent aligned is valid.
-        if let [grid] = nodes
-            && grid.environment == Some(MathEnvironment::Split)
-            && grid.attribute("rowlines").is_none()
-        {
-            return table(grid, Some("split"));
-        }
-        return render(tree);
+    if !array_gap && !needs_fit(tree, narrow) {
+        return Vec::new();
     }
-    let mut lines = Vec::new();
+    let mut breaks = Vec::new();
     let mut start = 0;
     let mut width = 0;
     let mut depth = 0usize;
@@ -92,7 +90,7 @@ pub(crate) fn display(tree: &Tree, narrow: bool) -> Result<String> {
             );
         if top && ((array_gap && i == 1) || ((gap || operator) && width >= budget(narrow) * 2 / 3))
         {
-            lines.push(sequence(&nodes[start..i])?);
+            breaks.push((i, gap));
             start = i + usize::from(gap);
             width = 0;
         }
@@ -104,6 +102,30 @@ pub(crate) fn display(tree: &Tree, narrow: bool) -> Result<String> {
             }
         }
         width += weight(node);
+    }
+    breaks
+}
+
+pub(crate) fn display(tree: &Tree, narrow: bool) -> Result<String> {
+    let nodes = tree.root().children.as_slice();
+    let fit = needs_fit(tree, narrow);
+    let breaks = breaks(tree, narrow);
+    if !fit && breaks.is_empty() {
+        // AMS split requires a surrounding equation. A measured formula is
+        // instead set in a math box, where the equivalent aligned is valid.
+        if let [grid] = nodes
+            && grid.environment == Some(MathEnvironment::Split)
+            && grid.attribute("rowlines").is_none()
+        {
+            return table(grid, Some("split"));
+        }
+        return render(tree);
+    }
+    let mut lines = Vec::new();
+    let mut start = 0;
+    for (i, gap) in breaks {
+        lines.push(sequence(&nodes[start..i])?);
+        start = i + usize::from(gap);
     }
     lines.push(sequence(&nodes[start..])?);
     let body = if lines.len() > 1 {
@@ -236,11 +258,20 @@ fn symbols(value: &str) -> Result<String> {
 fn operator(e: &Element) -> Result<String> {
     let value = e.text().unwrap_or_default();
     if e.attribute("form") == Some("prefix") {
+        if e.attribute("mathvariant").is_some() {
+            return Ok(format!(
+                r"\operatorname{{{}}}",
+                variant(e, symbols(value)?)?
+            ));
+        }
         return Ok(match value {
             "sin" | "cos" | "tan" | "cot" | "sec" | "csc" | "arcsin" | "arccos" | "arctan"
             | "sinh" | "cosh" | "tanh" | "coth" | "log" | "ln" | "lg" | "exp" | "arg" | "det"
             | "dim" | "gcd" | "ker" | "Pr" | "deg" | "hom" => format!(r"\{value}"),
-            _ => format!(r"\operatorname{{{}}}", escape(value)),
+            _ => format!(
+                r"\operatorname{{{}}}",
+                escape(value).replace('\u{2009}', r"\,")
+            ),
         });
     }
     let mut op = match value {
@@ -294,6 +325,9 @@ fn variant(e: &Element, value: String) -> Result<String> {
 }
 
 fn space(e: &Element) -> String {
+    if let (Some(up), Some(down)) = (e.attribute("height"), e.attribute("depth")) {
+        return format!(r"\rule[-{down}]{{0pt}}{{\dimexpr {up}+{down}\relax}}");
+    }
     match e.attribute("width").unwrap_or("0em") {
         "0em" => "{}",
         "1em" => r"\quad",
@@ -328,6 +362,7 @@ fn accent(mark: &Element) -> Result<&'static str> {
         "¨" => "ddot",
         "˘" => "breve",
         "ˇ" => "check",
+        "˚" => "mathring",
         "_" => "underline",
         "⏞" => "overbrace",
         "⏟" => "underbrace",
@@ -346,6 +381,9 @@ fn scripts(e: &Element) -> Result<String> {
         (SubSup | UnderOver, [lo, hi]) => (Some(lo), Some(hi)),
         _ => return Err("invalid math script".into()),
     };
+    if e.attribute("accentunder").is_some() && rest[0].text() == Some("˜") {
+        return Ok(format!(r"\underset{{\sim}}{{{}}}", element(base)?));
+    }
     if e.attribute("accent").is_some() || e.attribute("accentunder").is_some() {
         return Ok(format!(r"\{}{{{}}}", accent(&rest[0])?, element(base)?));
     }
@@ -458,14 +496,92 @@ fn row(children: &[Element]) -> Result<String> {
 }
 
 fn columns(e: &Element) -> usize {
-    e.children.first().map_or(0, |row| row.children.len())
+    e.children.first().map_or(0, |row| {
+        row.first_element_child()
+            .and_then(|c| c.attribute("columnspan"))
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(row.children.len())
+    })
+}
+
+fn alignment(value: Option<&str>) -> char {
+    match value {
+        Some("right") => 'r',
+        Some("left") => 'l',
+        _ => 'c',
+    }
+}
+
+fn border(e: &Element) -> Result<[usize; 4]> {
+    if e.attribute("frame") == Some("solid") {
+        return Ok([1; 4]);
+    }
+    let mut sides = [0; 4];
+    if let Some(values) = e.attribute("data-frame") {
+        let mut values = values.split_whitespace();
+        for n in &mut sides {
+            *n = values
+                .next()
+                .and_then(|v| v.parse().ok())
+                .filter(|&n| n <= 2)
+                .ok_or("invalid array border")?;
+        }
+    }
+    Ok(sides)
+}
+
+fn repeated(e: &Element, attribute: &str, index: usize) -> bool {
+    e.attribute(attribute)
+        .unwrap_or("")
+        .split_whitespace()
+        .any(|n| n.parse::<usize>() == Ok(index))
+}
+
+fn paragraph_box(grid: &Element, size: &str) -> Result<String> {
+    let width = grid.attribute("width").ok_or("missing paragraph width")?;
+    let size = match size {
+        "50%" => r"\tiny ",
+        "70%" => r"\scriptsize ",
+        "90%" => r"\small ",
+        "100%" => "",
+        _ => return Err("invalid paragraph size".into()),
+    };
+    let mut out = format!(r"\parbox{{{width}}}{{{size}");
+    for (index, line) in grid.children.iter().enumerate() {
+        if index != 0 {
+            out.push_str(r" \\ ")
+        }
+        let body = line
+            .first_element_child()
+            .and_then(Element::first_element_child)
+            .ok_or("missing paragraph line")?;
+        for part in &body.children {
+            if part.kind == Kind::Text {
+                out.push_str(&escape(part.text().unwrap_or("")));
+            } else {
+                out.push('$');
+                out.push_str(&element(part)?);
+                out.push('$');
+            }
+        }
+    }
+    out.push('}');
+    Ok(out)
 }
 
 fn table(e: &Element, env: Option<&str>) -> Result<String> {
     let align = e.attribute("columnalign");
     let cols = columns(e);
+    let [top, right, bottom, left] = border(e)?;
+    let padding = e.attribute("data-array-padding");
+    let stretch = e.attribute("data-array-stretch");
     let env = env.unwrap_or_else(|| {
-        if e.attribute("rowlines").is_some() || e.attribute("columnlines").is_some() {
+        if e.attribute("rowlines").is_some()
+            || e.attribute("columnlines").is_some()
+            || padding.is_some()
+            || stretch.is_some()
+            || top + right + left + bottom > 0
+        {
             "array"
         } else if let Some(hint) = e.environment {
             match hint {
@@ -500,19 +616,21 @@ fn table(e: &Element, env: Option<&str>) -> Result<String> {
             .attribute("columnlines")
             .unwrap_or_default()
             .split_whitespace();
-        let mut alignment = align.unwrap_or_default().split_whitespace();
+        let mut alignments = align.unwrap_or_default().split_whitespace();
         out.push('{');
+        out.push_str(&"|".repeat(left));
         for col in 0..cols {
             if col > 0 && lines.next() == Some("solid") {
                 out.push('|');
+                if repeated(e, "data-double-columnlines", col) {
+                    out.push('|');
+                }
             }
-            out.push(match alignment.next().or(align) {
-                Some("right") => 'r',
-                Some("left") => 'l',
-                _ => 'c',
-            });
+            out.push(alignment(alignments.next().or(align)));
         }
+        out.push_str(&"|".repeat(right));
         out.push('}');
+        out.push_str(&r"\hline ".repeat(top));
     }
     let mut rules = e
         .attribute("rowlines")
@@ -523,12 +641,23 @@ fn table(e: &Element, env: Option<&str>) -> Result<String> {
         .unwrap_or_default()
         .split_whitespace();
     for (i, row) in e.children.iter().enumerate() {
-        let cells = row
-            .children
-            .iter()
-            .map(element)
-            .collect::<Result<Vec<_>>>()?
-            .join(" & ");
+        let cells = if let [cell] = row.children.as_slice()
+            && cell.attribute("columnspan").is_some()
+        {
+            let spec = format!(
+                "{}{}{}",
+                "|".repeat(left),
+                alignment(cell.attribute("columnalign")),
+                "|".repeat(right)
+            );
+            format!(r"\multicolumn{{{cols}}}{{{spec}}}{{{}}}", element(cell)?)
+        } else {
+            row.children
+                .iter()
+                .map(element)
+                .collect::<Result<Vec<_>>>()?
+                .join(" & ")
+        };
         if i > 0 {
             out.push_str(r" \\");
             if let Some(gap) = gaps.next()
@@ -538,6 +667,9 @@ fn table(e: &Element, env: Option<&str>) -> Result<String> {
             }
             if rules.next() == Some("solid") {
                 out.push_str(r" \hline");
+                if repeated(e, "data-double-rowlines", i) {
+                    out.push_str(r"\hline");
+                }
             }
             out.push(' ');
         }
@@ -547,10 +679,26 @@ fn table(e: &Element, env: Option<&str>) -> Result<String> {
         }
         out.push_str(&cells);
     }
+    if bottom > 0 {
+        out.push_str(r" \\ ");
+        out.push_str(&r"\hline ".repeat(bottom));
+    }
     if env == "substack" {
         out.push('}');
     } else {
         out.push_str(&format!(r"\end{{{env}}}"));
+    }
+    if padding.is_some() || stretch.is_some() {
+        let mut local = String::from("{");
+        if let Some(value) = stretch {
+            local.push_str(&format!(r"\renewcommand{{\arraystretch}}{{{value}}}"));
+        }
+        if let Some(value) = padding {
+            local.push_str(&format!(r"\setlength{{\arraycolsep}}{{{value}}}"));
+        }
+        local.push_str(&out);
+        local.push('}');
+        return Ok(local);
     }
     Ok(out)
 }
@@ -580,7 +728,12 @@ fn element(e: &Element) -> Result<String> {
     let value = e.text().unwrap_or_default();
     Ok(match e.kind {
         Math | Cell => sequence(children)?,
-        Row => row(children)?,
+        Row => match e.attribute("data-tex-class") {
+            Some("rel") => format!(r"\mathrel{{{}}}", row(children)?),
+            Some("bin") => format!(r"\mathbin{{{}}}", row(children)?),
+            Some("ord") => format!(r"\mathord{{{}}}", row(children)?),
+            _ => row(children)?,
+        },
         Number => value.into(),
         Identifier => variant(e, symbols(value)?)?,
         Operator => operator(e)?,
@@ -591,6 +744,9 @@ fn element(e: &Element) -> Result<String> {
         {
             symbols(value)?
         }
+        Text if e.attribute("data-small-caps") == Some("true") => {
+            format!(r"\text{{\textsc{{{}}}}}", escape(value))
+        }
         Text => {
             let cmd = match e.attribute("mathvariant") {
                 Some("bold") => "textbf",
@@ -599,9 +755,24 @@ fn element(e: &Element) -> Result<String> {
                 Some("monospace") => "texttt",
                 _ => "text",
             };
-            format!(r"\{cmd}{{{}}}", escape(value))
+            let correction =
+                if cmd == "textit" && e.attribute("data-italic-correction") == Some("true") {
+                    r"\/"
+                } else {
+                    ""
+                };
+            format!(r"\{cmd}{{{}{correction}}}", escape(value))
         }
         Space => space(e),
+        Padded => {
+            let [body] = children.as_slice() else {
+                return Err("invalid raised mathematical expression".into());
+            };
+            let offset = e
+                .attribute("voffset")
+                .ok_or("missing mathematical raise offset")?;
+            format!(r"\NotumRaiseMath{{{offset}}}{{{}}}", element(body)?)
+        }
         Fraction if e.attribute("linethickness") == Some("0") => fraction(e, "genfrac{}{}{0pt}{}")?,
         Fraction => fraction(e, "frac")?,
         SquareRoot => format!(r"\sqrt{{{}}}", sequence(children)?),
@@ -624,8 +795,20 @@ fn element(e: &Element) -> Result<String> {
             element(&children[0])?
         }
         Style => {
+            if let [grid] = children.as_slice()
+                && grid.attribute("data-parbox") == Some("true")
+            {
+                return paragraph_box(grid, e.attribute("mathsize").unwrap_or("100%"));
+            }
             let text = sequence(children)?;
-            if e.attribute("mathvariant").is_some() {
+            if let Some(color) = e.attribute("mathcolor").and_then(|v| v.strip_prefix('#')) {
+                format!(
+                    r"\textcolor[HTML]{{{}}}{{{text}}}",
+                    color.to_ascii_uppercase()
+                )
+            } else if e.attribute("mathsize") == Some("90%") {
+                format!(r"\text{{\small$\displaystyle {text}$}}")
+            } else if e.attribute("mathvariant").is_some() {
                 variant(e, text)?
             } else {
                 let style = match (e.attribute("scriptlevel"), e.attribute("displaystyle")) {

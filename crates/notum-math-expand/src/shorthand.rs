@@ -11,6 +11,7 @@ pub(super) static SYMBOLS: LazyLock<Scope> = LazyLock::new(|| {
                 key,
                 Command {
                     args: 0,
+                    default: None,
                     body: format!("\\{style}{{{letter}}}"),
                 },
             );
@@ -63,6 +64,7 @@ pub(super) static SYMBOLS: LazyLock<Scope> = LazyLock::new(|| {
                 name.to_owned(),
                 Command {
                     args: 0,
+                    default: None,
                     body: body.to_owned(),
                 },
             );

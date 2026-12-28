@@ -30,6 +30,18 @@ fn commutative_diagrams_have_addressable_math_and_vector_geometry() -> Result<()
             r#"\begin{tikzcd} V \arrow[r, "{\begin{scriptsize}\begin{pmatrix} x&y\\-y&x \end{pmatrix}\end{scriptsize}}"] &[10em] W \arrow[r] &[4em] Q \end{tikzcd}"#,
             2,
         ),
+        (
+            r"\begin{diagram}\node{X}\arrow{e}\arrow{se,b}{h}\node{Y}\arrow{s,t}{k}\\\node{}\node{Z}\end{diagram}",
+            3,
+        ),
+        (
+            r#"\text{\begin{tikzcd}[ampersand replacement=\&]X\&Y\&Z \arrow["u",from=1-1,to=1-2] \arrow["v",from=1-2,to=1-3]\end{tikzcd} commute}"#,
+            2,
+        ),
+        (
+            r"\begin{tikzcd}X\arrow{rr}{f}\arrow[swap]{dr}{g}&&Y\arrow{dl}{h}\\&Z&\end{tikzcd}",
+            3,
+        ),
     ] {
         let f = engine.typeset(body, Style::display())?;
         let math = Document::parse(f.mathml())?;
@@ -66,6 +78,10 @@ fn reject_dangling_edges_and_unsupported_settings() -> Result<()> {
         r"A \rar &",
         r"A \ar[r, bend left] & B",
         r"A \arrow[r] & B \lar",
+        r"A \arrow[rr] & B & C",
+        r"A \arrow[from=0-1,to=1-2] & B",
+        r"A \arrow[from=1-1,to=1-4] & B",
+        r"A \arrow[from=1-1,to=1-2,r] & B",
         r#"\ar[r,"foo] & B"#,
         r"A \ar[r] & \missing",
         r"[column sep=-2pt] A",

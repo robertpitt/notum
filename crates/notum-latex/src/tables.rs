@@ -1,6 +1,6 @@
 //! Keep compact grids as ordinary tabulars. Paragraph columns use the
 //! destination's line width rather than assuming Notum's page geometry.
-use crate::{Result, escape, math, typography::breakable};
+use crate::{Result, escape, math, notation::Notation, typography::breakable};
 use notum_model::{Block, CellRun, ColumnWidth, Paper, Table, TableCell, TableRules};
 use std::{fmt::Write, ops::Range};
 
@@ -176,7 +176,13 @@ pub(crate) fn packages(out: &mut String, paper: &Paper, conference: bool) {
 }
 
 /// Return whether a two-column class received multiple continuation floats.
-pub(crate) fn write(out: &mut String, b: &Block, conference: bool, note: &str) -> Result<bool> {
+pub(crate) fn write(
+    out: &mut String,
+    b: &Block,
+    conference: bool,
+    note: &str,
+    notation: &Notation<'_>,
+) -> Result<bool> {
     let t = b.table.as_ref().ok_or("missing table")?;
     let layout = Layout::new(t, conference, b.span_all);
     let spacing = if layout.fractions.is_empty() {
@@ -206,11 +212,11 @@ pub(crate) fn write(out: &mut String, b: &Block, conference: bool, note: &str) -
         } else {
             writeln!(out, "\\noalign{{\\label{{{id}}}}}")?;
         }
-        header(out, t, &layout)?;
+        header(out, t, &layout, notation)?;
         out.push_str("\\endfirsthead\n");
-        header(out, t, &layout)?;
+        header(out, t, &layout, notation)?;
         out.push_str("\\endhead\n");
-        rows(out, t, &layout, 1..t.rows.len())?;
+        rows(out, t, &layout, 1..t.rows.len(), notation)?;
         out.push_str("\\end{longtable}\n");
         if !note.is_empty() {
             writeln!(out, "\\noindent{{\\small {note}\\par}}")?;
@@ -229,7 +235,7 @@ pub(crate) fn write(out: &mut String, b: &Block, conference: bool, note: &str) -
         // Bound repeated content when an unusually large header would
         // otherwise get copied once for every body row.
         let mut head = String::new();
-        header(&mut head, t, &layout)?;
+        header(&mut head, t, &layout, notation)?;
         if (head.len() + columns.len()).saturating_mul(parts.len().saturating_sub(1)) > 8 << 20 {
             return Err("repeated table headings exceed 8 MiB".into());
         }
@@ -258,7 +264,7 @@ pub(crate) fn write(out: &mut String, b: &Block, conference: bool, note: &str) -
             }
             writeln!(out, "{spacing}\\begin{{tabular}}{{{columns}}}")?;
             out.push_str(&head);
-            rows(out, t, &layout, part)?;
+            rows(out, t, &layout, part, notation)?;
             out.push_str("\\end{tabular}\n");
             if i == 0 && !note.is_empty() {
                 writeln!(out, "\\par{{\\small\\raggedright {note}\\par}}")?;
@@ -270,14 +276,20 @@ pub(crate) fn write(out: &mut String, b: &Block, conference: bool, note: &str) -
     Ok(false)
 }
 
-fn header(s: &mut String, t: &Table, layout: &Layout) -> Result<()> {
+fn header(s: &mut String, t: &Table, layout: &Layout, notation: &Notation<'_>) -> Result<()> {
     if t.rules != TableRules::None {
         s.push_str("\\hline\n");
     }
-    rows(s, t, layout, 0..1)
+    rows(s, t, layout, 0..1, notation)
 }
 
-fn rows(s: &mut String, t: &Table, layout: &Layout, range: Range<usize>) -> Result<()> {
+fn rows(
+    s: &mut String,
+    t: &Table,
+    layout: &Layout,
+    range: Range<usize>,
+    notation: &Notation<'_>,
+) -> Result<()> {
     let wrapped = !layout.fractions.is_empty();
     let mut span_end = 0;
     for i in range {
@@ -325,7 +337,7 @@ fn rows(s: &mut String, t: &Table, layout: &Layout, range: Range<usize>) -> Resu
                         CellRun::Emphasis(t) => write!(s, "\\emph{{{}}}", content(t))?,
                         CellRun::Math(tree) => {
                             s.push('$');
-                            s.push_str(&math::render(tree)?);
+                            s.push_str(&notation.select(tree, math::render(tree)?));
                             s.push('$');
                         }
                     }

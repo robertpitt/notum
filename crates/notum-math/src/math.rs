@@ -32,6 +32,43 @@ pub(crate) struct Frame {
     pub ink: Drawing,
 }
 impl Frame {
+    // Neither bundled MATH face includes U+03DD. An original outline keeps
+    // the descending stem and hooked middle arm, in 1000 design units. Both
+    // painting paths share this shape and the original ϝ stays in MathML.
+    fn digamma(em: f64, color: Option<&str>) -> Self {
+        // A PDF vector is painted as its own SVG document. Copy the inherited
+        // colour into the path so it also survives outside its SVG parent.
+        let fill = color.map(|c| format!(r#" fill="{c}""#)).unwrap_or_default();
+        let vector = format!(
+            concat!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="500" height="640">"#,
+                r#"<path{} d="M145 5H475L455 108H431Q437 44 379 44H212L179 220H390L354 396H327Q340 261 294 261H171L103 617Q99 637 69 637Q31 637 37 608Z"/>"#,
+                "</svg>"
+            ),
+            fill
+        );
+        let scale = em / 1000.;
+        let up = 440. * scale;
+        let svg = format!(
+            r#"<g data-role="vector" transform="translate(0 -{up}) scale({scale})">{vector}</g>"#
+        );
+        let mut ink = Drawing::default();
+        ink.put(
+            0.,
+            -up,
+            Drawing::one(Paint::Vector {
+                source: vector,
+                scale,
+            }),
+        );
+        Self {
+            w: 500. * scale,
+            up,
+            down: 200. * scale,
+            ink,
+            svg,
+        }
+    }
     fn put(&mut self, b: Frame, x: f64, y: f64) {
         self.ink.put(
             notum_page::precision::<5>(x),
@@ -79,6 +116,10 @@ impl Frame {
     }
     fn mark(mut self, n: Elem) -> Self {
         let id = n.attribute("id").unwrap();
+        if let Some(color) = n.attribute("mathcolor") {
+            self.svg = format!(r#"<g fill="{color}">{}</g>"#, self.svg);
+            self.ink = self.ink.fill(color.to_owned());
+        }
         let mut svg = String::with_capacity(self.svg.len() + id.len() + 80);
         let _ = write!(
             svg,
@@ -177,19 +218,29 @@ enum Atom {
     Punct,
     Space,
 }
-fn classify(mut node: Elem) -> Atom {
-    use Atom::*;
+fn base(mut node: Elem) -> Elem {
     while matches!(
         node.kind.name(),
         "msup" | "msub" | "msubsup" | "mover" | "munder" | "munderover" | "mmultiscripts"
     ) {
         let Some(base) = node.first_element_child() else {
-            return Ordinary;
+            break;
         };
         node = base;
     }
+    node
+}
+fn classify(node: Elem) -> Atom {
+    use Atom::*;
+    let node = base(node);
     if node.has_tag_name("mspace") {
         return Space;
+    }
+    match node.attribute("data-tex-class") {
+        Some("rel") => return Relation,
+        Some("bin") => return Binary,
+        Some("ord") => return Ordinary,
+        _ => {}
     }
     if node.has_tag_name("mrow")
         && node
@@ -254,13 +305,22 @@ fn spacing(args: &[Elem], level: u8, em: f64) -> Vec<f64> {
     pads
 }
 
-fn length(input: &str, em: f64) -> Result<f64> {
+fn length(input: &str, em: f64, face: &Face<'_>) -> Result<f64> {
     let (number, unit) = if let Some(value) = input.strip_suffix("em") {
         (value, em)
+    } else if let Some(value) = input.strip_suffix("ex") {
+        let height = face
+            .x_height()
+            .filter(|&x| x > 0)
+            .ok_or("font lacks x-height")?;
+        (
+            value,
+            em * f64::from(height) / f64::from(face.units_per_em()),
+        )
     } else if let Some(value) = input.strip_suffix("pt") {
         (value, 1.)
     } else {
-        return Err("expected em or pt math dimension".into());
+        return Err("expected em, ex or pt math dimension".into());
     };
     let value = number.parse::<f64>()?;
     if !value.is_finite() || value.abs() > 4096. {
@@ -278,6 +338,7 @@ pub(super) struct GlyphDefinition {
 
 struct Engine<'a> {
     inherited: Option<String>,
+    vector_colors: BTreeMap<&'a str, &'a str>,
     face: Face<'a>,
     c: Constants<'a>,
     defs: BTreeMap<u16, GlyphDefinition>,
@@ -483,6 +544,21 @@ impl Engine<'_> {
 
     fn layout(&mut self, n: Elem, level: u8) -> Result<Frame> {
         if n.has_tag_name("mstyle")
+            && let Some(size) = n.attribute("mathsize")
+        {
+            let prior = self.em;
+            self.em *= match size {
+                "100%" => 1.,
+                "90%" => 0.9,
+                "70%" => 0.7,
+                "50%" => 0.5,
+                _ => return Err("unsupported math size".into()),
+            };
+            let out = self.place_node(n, level);
+            self.em = prior;
+            return out;
+        }
+        if n.has_tag_name("mstyle")
             && let Some(variant) = n.attribute("mathvariant")
         {
             let prior = self.inherited.replace(variant.to_string());
@@ -519,7 +595,7 @@ impl Engine<'_> {
         let args = children(n);
         let arity = match tag {
             Kind::Identifier | Kind::Operator | Kind::Number | Kind::Text | Kind::Space => Some(0),
-            Kind::SquareRoot | Kind::Cell | Kind::Enclosure => Some(1),
+            Kind::SquareRoot | Kind::Cell | Kind::Enclosure | Kind::Padded => Some(1),
             Kind::Fraction
             | Kind::Root
             | Kind::Subscript
@@ -537,7 +613,7 @@ impl Engine<'_> {
             && matches!(n.text(), Some("←" | "→"))
             && let Some(width) = n.attribute("data-arrow-width")
         {
-            let arrow = self.accent(n, length(width, em)?, s)?;
+            let arrow = self.accent(n, length(width, em, &self.face)?, s)?;
             let dy = -axis - arrow.down / 2.;
             let mut aligned = Frame::default();
             aligned.put(arrow, 0., dy);
@@ -552,7 +628,13 @@ impl Engine<'_> {
                 let variable = tag == Kind::Identifier
                     && value.chars().count() == 1
                     && n.attribute("mathvariant") != Some("normal");
-                for mut ch in value.chars() {
+                let correction = n.attribute("data-italic-correction") == Some("true");
+                for (index, mut ch) in value.char_indices() {
+                    let last = index + ch.len_utf8() == value.len();
+                    if ch == '\u{2009}' && tag == Kind::Operator {
+                        out.w += em / 6.;
+                        continue;
+                    }
                     if ch.is_whitespace() {
                         // A space advances the pen but has no drawable outline.
                         let advance = self
@@ -562,6 +644,11 @@ impl Engine<'_> {
                             .ok_or("missing space in mathematics font")?;
                         out.w += f64::from(advance) * s;
                         continue;
+                    }
+                    let small_cap =
+                        n.attribute("data-small-caps") == Some("true") && ch.is_ascii_lowercase();
+                    if small_cap {
+                        ch = ch.to_ascii_uppercase();
                     }
                     if let Some(variant) = variant {
                         // Punctuation and operators have no Unicode alphabet variant.
@@ -583,22 +670,44 @@ impl Engine<'_> {
                         && matches!(ch, '∑' | '∏' | '∐' | '∫'..='∳' | '⋀'..='⋃' | '⨀'..='⨆')
                     {
                         self.stretch(ch, f64::from(c.display_operator_min_height()) * s, s)?
+                    } else if let Some(id) = self.face.glyph_index(ch) {
+                        self.glyph(id, if small_cap { s * 0.8 } else { s })?
+                    } else if ch == 'ϝ' {
+                        let color = n.attribute("id").and_then(|id| self.vector_colors.get(id));
+                        Frame::digamma(em, color.copied())
                     } else {
-                        self.glyph(
-                            self.face
-                                .glyph_index(ch)
-                                .ok_or_else(|| format!("missing {ch}"))?,
-                            s,
-                        )?
+                        return Err(format!("missing {ch}").into());
                     };
-                    out.put(glyph, out.w, 0.)
+                    out.put(glyph, out.w, 0.);
+                    if correction
+                        && last
+                        && let Some(id) = self.face.glyph_index(ch)
+                        && let Some(extra) = self
+                            .face
+                            .tables()
+                            .math
+                            .and_then(|m| m.glyph_info)
+                            .and_then(|g| g.italic_corrections)
+                            .and_then(|c| c.get(id))
+                    {
+                        out.w += pt(extra.value);
+                    }
                 }
             }
             Kind::Space => {
                 out.w = match n.attribute("width") {
                     Some("0.166667em") | None => em / 6.,
-                    Some(v) => length(v, em)?,
+                    Some(v) => length(v, em, &self.face)?,
                 };
+                if let Some(h) = n.attribute("height") {
+                    out.up = length(h, em, &self.face)?;
+                }
+                if let Some(d) = n.attribute("depth") {
+                    out.down = length(d, em, &self.face)?;
+                }
+                if out.up < 0. || out.down < 0. {
+                    return Err("negative strut extent".into());
+                }
             }
             // Balance the empty side of a labelled arrow so the shaft aligns
             // with both endpoint centres, independently of the label width.
@@ -682,6 +791,15 @@ impl Engine<'_> {
                 }
                 out.center(a, -y1);
                 out.center(b, y2);
+            }
+            Kind::Padded => {
+                let offset = length(
+                    n.attribute("voffset").ok_or("missing vertical offset")?,
+                    em,
+                    &self.face,
+                )?;
+                let contents = self.layout(args[0], level)?;
+                out.put(contents, 0., -offset);
             }
             Kind::Enclosure => {
                 if n.attribute("notation") != Some("box") {
@@ -790,7 +908,7 @@ impl Engine<'_> {
                         + em * 0.5;
                     let minimum = args[0]
                         .attribute("data-arrow-width")
-                        .map(|w| length(w, em))
+                        .map(|w| length(w, em, &self.face))
                         .transpose()?
                         .unwrap_or_default();
                     let arrow = self.accent(args[0], width.max(minimum), s)?;
@@ -894,10 +1012,25 @@ pub(crate) fn layout(
         .and_then(|m| m.constants)
         .ok_or("font lacks MATH")?;
     let mut ids = HashSet::new();
-    let mut stack = vec![math];
-    while let Some(elem) = stack.pop() {
-        stack.extend(&elem.children);
+    let mut vector_colors = BTreeMap::new();
+    let mut stack = vec![(math, None)];
+    while let Some((elem, inherited)) = stack.pop() {
         let id = elem.attribute("id").ok_or("missing ID")?;
+        let local = elem.attribute("mathcolor");
+        if let Some(color) = local
+            && (color.len() != 7
+                || !color.starts_with('#')
+                || !color[1..].bytes().all(|c| c.is_ascii_hexdigit()))
+        {
+            return Err("invalid math colour".into());
+        }
+        let color = local.or(inherited);
+        if let Some(value) = color
+            && elem.text().is_some_and(|text| text.contains('ϝ'))
+        {
+            vector_colors.insert(id, value);
+        }
+        stack.extend(elem.children.iter().map(|child| (child, color)));
         if id.is_empty()
             || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
             || !ids.insert(id)
@@ -908,6 +1041,7 @@ pub(crate) fn layout(
 
     let mut engine = Engine {
         inherited: None,
+        vector_colors,
         face,
         c,
         em,

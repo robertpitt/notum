@@ -27,7 +27,10 @@ in Read mode. Typesetting and export run on the device.
   for a destination. **Save as** creates a separate copy. A dot beside the
   filename and a purple Save button indicate unsaved edits. If another editor
   changed the original, use **Save as** to preserve both copies.
-- **Actions → Export** generates a PDF or HTML document or a single SVG or PNG page.
+- **Actions → Export** generates PDF, HTML or the current SVG or PNG page.
+  Choose **All SVG pages (.zip)** or **All PNG pages (.zip)** to save
+  the complete set in document order. Files start at `page-1.svg` or
+  `page-1.png`. If the ZIP exceeds 64 MiB the export stops before saving.
   Export leaves the source and its saved state alone.
 
 ## Project exchange and printing
@@ -144,8 +147,13 @@ The provider is checked again immediately before writing.
   previews render additional detail at high magnification. When an edit fails,
   the last good pages stay visible and stale exports remain disabled.
 - Android's accessibility service can inspect and activate GPUI controls
-  and scroll menus. Touch exploration exposes mapped text on the current
-  page. The source editor and HTML view expose their native Android trees.
+  and scroll menus. With TalkBack touch exploration enabled, focus the
+  current page in Read or Split. A single text view presents the page number,
+  prose in reading order, illustration descriptions, captions and equations.
+  Fractions identify the numerator and denominator, scripts identify their
+  position and tables in equations announce rows and cells. Use **Next page**
+  and **Previous page** to move between sheets in Read. The source editor
+  and HTML view expose their native Android trees.
 
 ## Unsigned release APK
 
@@ -183,10 +191,8 @@ The test device was a Pixel 4 API 33 ARM64 virtual device with Android Emulator
 ```
 
 On this Mac, emulator 32.1.15 stalled in SwiftShader's Vulkan pipeline creation.
-The newer emulator selected the Apple GPU through Vulkan. To reuse the temporary
-37.3.10 installation in this worktree, set
-`EMULATOR="$PWD/apps/android/target/emulator/emulator"` before the command above.
-That directory is ignored and can disappear after a Cargo clean.
+Emulator 37.3.10 selected the Apple GPU through Vulkan. Set `EMULATOR` to a
+local executable when the installed SDK lacks working host Vulkan support.
 
 ## Verify
 
@@ -201,8 +207,14 @@ cargo ndk -t arm64-v8a -P 26 clippy --locked --lib -- -D warnings
 The [editor tests](platform/android/app/src/androidTest/java/dev/notum/android/EditorTest.java)
 exercise keyboard input, Unicode, highlighting, undo, flick scrolling in Split,
 Activity recreation with unsaved changes, save conflicts and reopening.
+The `exportAllPages` test uses Actions → Export on a two-page draft. It
+checks the ordered SVG and PNG entries from the saved archives.
 They substitute the picker result and use real Android content streams with
-a temporary file. The [reader test](platform/android/app/src/androidTest/java/dev/notum/android/ReaderTest.java)
+a temporary file. The `readIllustrationAndEquation` test requests touch
+exploration through Android UI Automation, reads the actual virtual page
+node, navigates both pages and checks an invalid edit and repair. Verify
+pronunciation and gestures separately with TalkBack on hardware.
+The [reader test](platform/android/app/src/androidTest/java/dev/notum/android/ReaderTest.java)
 checks rendered pixels after pinch and swipe gestures. Use a portrait emulator
 with default shortcuts and SVG preview. From `platform/android`, set
 `ANDROID_SERIAL` to the test emulator if multiple devices are attached.
@@ -310,6 +322,10 @@ after the debounce. Rust still clones the current source for the compile worker.
 Word counts update with the matching compiler reply.
 HTML uses a WebView with scripting and network access disabled. PDF uses
 Android's PdfRenderer on the generated document.
+The [page description](src/accessibility/reading.rs) combines the compiler's
+SVG reading order and embedded MathML with the matching logical blocks.
+A background task prepares only the current page. Pending and failed edits
+withdraw the page label even when the last successful image remains visible.
 
 ## Limits
 
@@ -326,6 +342,8 @@ Android's PdfRenderer on the generated document.
   beyond this budget clears that tab's undo stack.
 - HTML scrolls independently. SVG and PDF detail overlays use at most two
   16 MiB crops. PNG previews retain the export resolution.
-- The experimental AccessKit adapter stays disabled. The Android virtual
-  controls expose mapped text and actions. Illustrations and equations do
-  not yet have a full semantic reading experience.
+- The experimental AccessKit adapter stays disabled. Native virtual page
+  descriptions use English structural cues and a limit of 8,192 UTF-8 bytes.
+  A longer description announces truncation. Ambiguous inline formulas in a
+  partial paragraph may follow the printed line. Individual formula parts
+  and illustration regions have no separate focus targets.

@@ -3,6 +3,57 @@ use roxmltree::Document;
 use std::{collections::BTreeSet, sync::Arc};
 
 #[test]
+fn raised_math_preserves_width_and_moves_the_ink() -> Result<()> {
+    let mut engine = Engine::new()?;
+    let style = Style::display();
+    let base = engine.typeset("x", style)?;
+    let raised = engine.typeset(r"\raisemathbox{2pt}{x}", style)?;
+    let lowered = engine.typeset(r"\raisemathbox{-2pt}{x}", style)?;
+    assert_eq!(base.width(), raised.width());
+    assert_eq!(base.width(), lowered.width());
+    assert!((raised.baseline() - base.baseline() - 2.).abs() < 1e-6);
+    assert!((base.baseline() - lowered.baseline() - 2.).abs() < 1e-6);
+    assert!(raised.mathml().contains(r#"voffset="2pt""#));
+    for formula in [&raised, &lowered] {
+        let restored = notum_math::display(engine.font(), formula.mathml(), style.em)?;
+        assert!(formula.svg == restored.svg);
+    }
+    for invalid in [
+        r"\raisemathbox{300pt}{x}",
+        r"\raisemathbox{-1em}x",
+        r"\raisemathbox{1}{x}",
+    ] {
+        assert!(engine.typeset(invalid, style).is_err(), "{invalid}");
+    }
+    Ok(())
+}
+
+#[test]
+fn spacing_in_recovered_operators_and_italic_text() -> Result<()> {
+    let mut engine = Engine::new()?;
+    let style = Style::display();
+    let plain = engine.typeset(r"\operatorname{argmin}", style)?;
+    let thin = engine.typeset(r"\operatorname{arg\,min}", style)?;
+    assert!((thin.width() - plain.width() - style.em / 6.).abs() < 1e-5);
+    assert!(thin.mathml().contains("arg\u{2009}min"));
+    let binary = engine.typeset(r"x\mathbin{a}y", style)?;
+    let ordinary = engine.typeset(r"x\mathord{a}y", style)?;
+    assert!(binary.width() > ordinary.width());
+    let corrected = engine.typeset(r"\textrm{(\textit{DP\/})}", style)?;
+    assert!(
+        corrected
+            .mathml()
+            .contains(r#"data-italic-correction="true""#)
+    );
+    assert!(corrected.mathml().contains(">DP<"));
+    assert!(notum_math::display(engine.font(), corrected.mathml(), style.em)?.svg == corrected.svg);
+    assert!(engine.typeset(r"\textit{a\/b}", style).is_err());
+    let styled = engine.typeset(r"\mathds{R}+\mathbbm{1}+\mathring W", style)?;
+    assert!(styled.mathml().contains("˚"));
+    Ok(())
+}
+
+#[test]
 fn display_labels_keep_structural_operands_separate_from_inline_selection() -> Result<()> {
     let mut engine = Engine::new()?;
     let body = r"f(t)=\frac{1}{t}";
@@ -224,6 +275,10 @@ fn native_and_reimported_mathml_have_identical_geometry() -> Result<()> {
         r"\begin{array}{c|r}a&b\\[4pt]\hline c&d\end{array}",
         r"\text{time} < \frac{\sqrt{x}}{y^2}",
         r"\begin{alignedat}{1}x&=1\\y&=2\end{alignedat}",
+        r"\small\operatorname{\mathbb{E}}_{\digamma} \mathrel{\equiv} \utilde{x}",
+        r"\text{by \emph{case} \textsc{wf}\hspace{1ex}\ensuremath{x^2}}",
+        r"\renewcommand{\arraystretch}{1.5}\arraycolsep=1ex \begin{array}{cc}a&b\\[3ex]c&d\end{array}",
+        r"\textcolor{red}{\uparrow} + {\color{blue} \text{a \textcolor{black}{short note}}} + z",
     ] {
         let style = Style::display();
         let native = engine.typeset(source, style)?;
@@ -232,6 +287,187 @@ fn native_and_reimported_mathml_have_identical_geometry() -> Result<()> {
             native.standalone_svg() == recovered.standalone_svg(),
             "{source}"
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn math_colours_are_local_and_reject_untrusted_values() -> Result<()> {
+    let mut engine = Engine::new()?;
+    let source = r"a+{\color{red}b}+c";
+    let formula = engine.typeset(source, Style::display())?;
+    assert_eq!(formula.text, "a+b+c");
+    let svg = formula.standalone_svg();
+    let doc = Document::parse(&svg)?;
+    let red = doc
+        .descendants()
+        .find(|n| n.attribute("fill") == Some("#ff0000"))
+        .unwrap();
+    assert_eq!(
+        red.descendants().filter(|n| n.has_tag_name("use")).count(),
+        1
+    );
+    let injected = formula
+        .mathml()
+        .replace("#ff0000", "url(http://example.org)");
+    assert!(notum_math::display(engine.font(), &injected, 11.).is_err());
+    assert!(
+        engine
+            .typeset(r"\textcolor{red;url(x)}{x}", Style::display())
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn array_spacing_scales_struts_and_stays_local() -> Result<()> {
+    let mut engine = Engine::new()?;
+    let style = Style::display();
+    let grid = r"\begin{array}{cc}a&b\\c&d\end{array}";
+    let normal = engine.typeset(grid, style)?;
+    let stretched = engine.typeset(
+        &format!(r"\renewcommand{{\arraystretch}}{{1.5}}{grid}"),
+        style,
+    )?;
+    assert!((stretched.height() - 1.5 * normal.height()).abs() < 1e-6);
+    let spaced = engine.typeset(&format!(r"\arraycolsep1ex {grid}"), style)?;
+    assert!(spaced.width() > normal.width());
+    let paired = engine.typeset(&format!(r"{{\arraycolsep1ex {grid}}}{grid}"), style)?;
+    assert!((paired.width() - normal.width() - spaced.width()).abs() < 1e-6);
+    for body in [
+        r"\renewcommand{\alpha}{1.2}x",
+        r"\renewcommand{\arraystretch}{NaN}x",
+        r"\arraycolsep-3ex x",
+        r"\arraycolsep50em x",
+        r"\arraycolsep2pλ",
+    ] {
+        assert!(engine.typeset(body, style).is_err(), "{body}");
+    }
+    Ok(())
+}
+
+#[test]
+fn ruled_arrays_leave_spanning_headings_unobstructed() -> Result<()> {
+    let mut engine = Engine::new()?;
+    let source = r"\begin{array}{|c||c|} \hline \multicolumn{2}{|c|}{\rule[-3mm]{0mm}{8mm}\text{\bf Heading}} \\ \hline\hline a & b \\ \hline \end{array}";
+    let f = engine.typeset(source, Style::display())?;
+    let svg = f.standalone_svg();
+    let recovered = notum_math::display(engine.font(), f.mathml(), 11.)?;
+    assert_eq!(svg, recovered.standalone_svg());
+    let doc = Document::parse(&svg)?;
+    assert!(
+        doc.descendants()
+            .any(|n| n.attribute("columnspan") == Some("2"))
+    );
+    let rules = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("rect"))
+        .collect::<Vec<_>>();
+    assert_eq!(rules.len(), 8); // frame, two horizontal and two vertical rules
+    let vertical = rules
+        .iter()
+        .filter(|r| r.attribute("height").unwrap().parse::<f64>().unwrap() > 3.)
+        .collect::<Vec<_>>();
+    assert_eq!(vertical.len(), 4);
+    assert_eq!(
+        vertical
+            .iter()
+            .filter(|r| r.attribute("height").unwrap().parse::<f64>().unwrap() < f.height() * 0.6)
+            .count(),
+        2
+    );
+    assert!(f.height() > 8. * 72. / 25.4 + 1.2 * 11.);
+    Ok(())
+}
+
+#[test]
+fn paragraph_boxes_wrap_words_and_preserve_mixed_math() -> Result<()> {
+    let mut engine = Engine::new()?;
+    let f = engine.typeset(
+        r"\parbox{42pt}{\tiny A short paragraph with $x_i$ inside \\ second line}",
+        Style::display(),
+    )?;
+    assert!((f.width() - 42.).abs() < 1e-6);
+    assert!(f.standalone_svg().contains("data-math-line"));
+    assert!(f.mathml().contains("<msub"));
+    assert!(f.text.contains("A short paragraph"));
+    assert_eq!(
+        f.standalone_svg(),
+        notum_math::display(engine.font(), f.mathml(), 11.)?.standalone_svg()
+    );
+    for bad in [
+        r"\parbox{-1pt}{x}",
+        r"\parbox{10pt}{}",
+        r"\parbox{20pt}{a \\}",
+        r"\parbox{4pt}{LongWord}",
+    ] {
+        assert!(engine.typeset(bad, Style::display()).is_err(), "{bad}");
+    }
+    Ok(())
+}
+
+#[test]
+fn relation_spacing_x_height_and_digamma_are_visible() -> Result<()> {
+    let mut engine = Engine::new()?;
+    let normal = Style::display();
+    let ordinary = engine.typeset("axb", normal)?;
+    let relation = engine.typeset(r"a\mathrel{x}b", normal)?;
+    assert!((relation.width() - ordinary.width() - normal.em * 10. / 18.).abs() < 1e-6);
+    let ex = engine.typeset(r"x\hspace{1ex}y", normal)?;
+    let xy = engine.typeset("xy", normal)?;
+    let font = ttf_parser::Face::parse(engine.font(), 0)?;
+    let height = f64::from(font.x_height().unwrap()) / f64::from(font.units_per_em());
+    assert!((ex.width() - xy.width() - normal.em * height).abs() < 1e-6);
+    let digamma = engine.typeset(r"\digamma", normal)?;
+    assert_eq!(digamma.text, "ϝ");
+    assert!(digamma.width() > 0. && digamma.baseline() < digamma.height());
+    let tree = resvg::usvg::Tree::from_str(&digamma.standalone_svg(), &Default::default())?;
+    let mut image = resvg::tiny_skia::Pixmap::new(64, 64).unwrap();
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(3., 3.),
+        &mut image.as_mut(),
+    );
+    assert!(image.pixels().iter().any(|p| p.alpha() > 0));
+    Ok(())
+}
+
+#[test]
+fn products_and_alignments_wrap_between_factors_beside_conditions() -> Result<()> {
+    let mut engine = Engine::new()?;
+    for body in [
+        r"F(a)G(b)H(c)I(d)J(e)",
+        r"\begin{array}{rl} a & \displaystyle{x+y+z+t+v+w+j+k+l} \\ b&2\end{array}",
+        r"\begin{aligned} x & = \|a\|_p\|b\|_q\|c\|_r \end{aligned}",
+        r"\begin{aligned} & A+B+C+D+E+F+G+H && \text{if } n>1 \\ & I+J && \text{if } n=1 \end{aligned}",
+    ] {
+        let wide = engine.typeset(body, Style::display())?;
+        let limit = wide.width() * 0.8;
+        let narrow = engine.typeset(
+            body,
+            Style {
+                width: Some(limit),
+                ..Style::display()
+            },
+        )?;
+        assert!(
+            narrow.width() <= limit && narrow.height() > wide.height(),
+            "{body}"
+        );
+        assert_eq!(narrow.mathml(), wide.mathml());
+        let svg = narrow.standalone_svg();
+        let doc = Document::parse(&svg)?;
+        let placed = doc
+            .descendants()
+            .filter_map(|n| n.attribute("data-node"))
+            .collect::<Vec<_>>();
+        let ids = doc
+            .descendants()
+            .filter(|n| n.tag_name().namespace() == Some("http://www.w3.org/1998/Math/MathML"))
+            .filter_map(|n| n.attribute("id"))
+            .collect::<BTreeSet<_>>();
+        assert_eq!(placed.len(), ids.len());
+        assert_eq!(placed.into_iter().collect::<BTreeSet<_>>(), ids);
     }
     Ok(())
 }

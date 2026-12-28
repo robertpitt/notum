@@ -27,6 +27,31 @@ extern "C" {
     pub(super) fn unsaved(dirty: bool);
 }
 
+#[wasm_bindgen(module = "/web/projects.js")]
+extern "C" {
+    #[wasm_bindgen(catch)]
+    async fn export_images(
+        module: JsValue,
+        name: String,
+        pages: web_sys::js_sys::Array,
+        png: bool,
+    ) -> Result<JsValue, JsValue>;
+}
+
+/// Runs in the archive worker, separate from the interactive preview.
+#[wasm_bindgen]
+pub fn image_archive(pages: Vec<String>, png: bool) -> Result<Vec<u8>, String> {
+    use notum_publish::ImageFormat;
+    let format = if png {
+        ImageFormat::Png
+    } else {
+        ImageFormat::Svg
+    };
+    format
+        .archive(&notum_svg::Document { pages })
+        .map_err(|e| e.to_string())
+}
+
 pub(super) fn fonts(cx: &App) {
     use std::borrow::Cow;
     let faces: &[&'static [u8]] = &[
@@ -178,8 +203,28 @@ impl Workspace {
     }
 
     pub(super) fn export(&mut self, target: files::ExportTarget, cx: &mut Context<Self>) {
-        if self.mapped_revision != Some(self.revision) || self.pages.is_empty() {
+        if self.exporting || self.mapped_revision != Some(self.revision) || self.pages.is_empty() {
             self.error = Some("Wait for a valid preview before exporting".into());
+        } else if let files::ExportTarget::Images(kind) = target {
+            let name = target.filename(&self.name()).to_string_lossy().into_owned();
+            let pages = self.pages.iter().map(|s| JsValue::from_str(s)).collect();
+            let png = kind == notum_publish::ImageFormat::Png;
+            self.exporting = true;
+            cx.spawn(async move |this, cx| {
+                let result = export_images(wasm_bindgen::module(), name, pages, png).await;
+                let _ = this.update(cx, |app, cx| {
+                    app.exporting = false;
+                    match result {
+                        Ok(value) if value.is_truthy() => {
+                            app.status = "Image ZIP download requested".into()
+                        }
+                        Ok(_) => (),
+                        Err(error) => app.error = Some(message(error)),
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
         } else {
             let index = self
                 .preview

@@ -109,6 +109,13 @@ pub(super) fn key(
         }
     }
     if b.kind == "table" {
+        key.extend_from_slice(
+            &style
+                .table_height
+                .unwrap_or_default()
+                .to_bits()
+                .to_le_bytes(),
+        );
         table(&mut key, b.table.as_ref()?).ok()?;
     }
     key.extend_from_slice(&words.len().to_le_bytes());

@@ -44,6 +44,7 @@ struct Budget {
     keys: usize,
     maths: usize,
     defs: notum_math_expand::Definitions,
+    notation_remaining: usize,
     work_remaining: usize,
     error_position: Option<usize>,
 }
@@ -514,7 +515,7 @@ impl<'a> Parser<'a> {
     }
 
     fn body(&mut self) -> Result<&'a str> {
-        self.braced_body(false, false)
+        self.braced_body(false, false).map(str::trim)
     }
 
     fn braced_body(&mut self, list_comments: bool, allow_empty: bool) -> Result<&'a str> {
@@ -557,13 +558,12 @@ impl<'a> Parser<'a> {
                 depth -= 1;
                 if depth == 0 {
                     let raw = &self.rest[1..i];
-                    let s = raw.trim();
-                    if s.is_empty() && !allow_empty {
+                    if !allow_empty && raw.trim().is_empty() {
                         return Err("empty command body".into());
                     }
                     self.advance(i + 1);
-                    // Lists need the original indentation of the first item too.
-                    return Ok(if list_comments { raw } else { s });
+                    // Lists keep indentation and equations can end in escaped space.
+                    return Ok(raw);
                 }
             }
         }
@@ -573,10 +573,7 @@ impl<'a> Parser<'a> {
     // Keep the body raw for code. Only the outer formatting newlines
     // are elided. Inline code examples conventionally use one padding space.
     fn code_body(&mut self, escaped: bool) -> Result<String> {
-        self.trim();
-        let raw = self.rest;
-        self.braced_body(false, escaped)?;
-        let body = &raw[1..raw.len() - self.rest.len() - 1];
+        let body = self.braced_body(false, escaped)?;
         let value = if let Some((first, tail)) = body.split_once('\n')
             && first.trim().is_empty()
         {
@@ -1056,6 +1053,17 @@ impl<'a> Parser<'a> {
                 && !self.rest.trim_start().starts_with('{'))
         {
             ""
+        } else if name == "equation" {
+            let raw = self.braced_body(false, false)?.trim_start();
+            let trimmed = raw.trim_end();
+            // Preserve one TeX control space without turning padding after
+            // an escaped backslash (a row break) into another token.
+            let slashes = trimmed.len() - trimmed.trim_end_matches('\\').len();
+            if slashes % 2 == 1 && raw[trimmed.len()..].starts_with(' ') {
+                &raw[..trimmed.len() + 1]
+            } else {
+                trimmed
+            }
         } else {
             self.body()?
         };
@@ -1093,7 +1101,7 @@ impl<'a> Parser<'a> {
                     }
                     None => body,
                 };
-                let content = table(rows, args, &mut self.budget, data.is_some())?;
+                let content = table(rows, args, &mut self.budget, data.is_some(), b)?;
                 if !content.caption.is_empty() {
                     b.text = format!("Table {n}. {}", content.caption);
                 }
@@ -1160,6 +1168,7 @@ impl<'a> Parser<'a> {
                 format!("Figure {n}")
             }
             "equation" => {
+                b.auto_span = !args.options.contains_key("span");
                 b.span_all = args.span_all("equation")?;
                 b.size_pt = args.points("size", 6., 64.)?;
                 b.tag_size_pt = args.points("tag_size", 6., 64.)?;
@@ -1177,6 +1186,7 @@ impl<'a> Parser<'a> {
                     b.note = notation::tag(&tree, args, self.numbered_equations)?;
                 }
                 b.text = tree.mathml().to_owned();
+                self.budget.retain_notation(b, body, &tree);
                 b.display_tree = Some(tree);
                 format!("Equation {}", b.note)
             }
@@ -1646,6 +1656,7 @@ fn lower(source: &str) -> Result<ParsedPaper, ParseError> {
         datasets: BTreeMap::new(),
         budget: Budget {
             work_remaining: 16 << 20,
+            notation_remaining: MAX_SOURCE,
             defs: notum_math_expand::Definitions::notum(),
             ..Default::default()
         },

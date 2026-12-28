@@ -8,6 +8,35 @@ fn source(src: &str, options: Options) -> String {
 }
 
 #[test]
+fn operators_colours_symbols_and_table_rules_stay_editable() {
+    let manuscript = r#"@equation(id: eq:star) { \operatorname{\mathbb{E}}_{\digamma} \mathrel{\equiv} \textcolor{red}{\utilde{x}} \tag{$\star$} }
+See @ref(eq:star).
+@equation { \arraycolsep1ex \renewcommand{\arraystretch}{1.5} \begin{array}{|c||c|} \hline \multicolumn{2}{|c|}{\rule[-1pt]{0pt}{8pt}\text{Heading}} \\ \hline\hline x&y \\ \hline\end{array} \tag{Test$(\Omega)$} }
+@equation { \parbox{72pt}{\tiny One $x$ \\ two} }"#;
+    let tex = source(manuscript, Options::default());
+    for command in [
+        r"\operatorname{\mathbb{E}}",
+        r"\digamma",
+        r"\mathrel{\equiv}",
+        r"\usepackage{xcolor}",
+        r"\textcolor[HTML]{FF0000}",
+        r"\underset{\sim}{x}",
+        r"\ensuremath{\star}",
+        r"\ensuremath{\Omega}",
+        r"\eqref{eq:star}",
+        r"\setlength{\arraycolsep}{1ex}",
+        r"\renewcommand{\arraystretch}{1.5}",
+        r"\begin{array}{|c||c|}",
+        r"\multicolumn{2}{|c|}",
+        r"\hline\hline",
+        r"\parbox{72pt}{\tiny One",
+    ] {
+        assert!(tex.contains(command), "missing {command} in\n{tex}");
+    }
+    assert!(!source("@equation { x }", Options::default()).contains(r"\usepackage{xcolor}"));
+}
+
+#[test]
 fn article_retains_frontmatter_and_live_references() {
     let manuscript = r#"@title { Evidence & argument }
 @author { A. Example }

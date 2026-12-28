@@ -61,6 +61,69 @@ See @ref("results") and the note@footnote{A remark}."#;
 }
 
 #[test]
+fn long_network_labels_reflow_without_changing_edges_or_explicit_columns() {
+    let mut grid = String::from("@graph(layout: grid, caption: \"Workstations\") {\n");
+    for i in 0..10 {
+        grid.push_str(&format!(
+            "@node(p{i}, label: \"Regional Processing Unit {i:02}\")\n"
+        ));
+    }
+    grid.push_str("p0 -> p1 -> p2 -> p3 -> p4 -> p5 -> p6 -> p7 -> p8 -> p9\n}");
+    let forced = grid.replace("layout: grid", "layout: grid, columns: 4");
+    let failed = typeset(
+        parse_spanned(&forced).unwrap().paper,
+        Path::new("."),
+        Path::new(""),
+    )
+    .unwrap_err();
+    assert!(failed.to_string().contains("graph labels too small"));
+
+    let edits = [
+        grid.replace("Regional Processing Unit", "Unit"),
+        grid.clone(),
+        grid.replace("grid", "circular"),
+        grid.replace("grid", "force")
+            .replace("p9\n}", "p9 -> p7\n}"),
+    ];
+    for source in &edits {
+        let pages = svg(source);
+        assert_eq!(pages.len(), 1);
+        let paper = parse_spanned(source).unwrap().paper;
+        let resources = notum_layout::Resources::load(&paper, Path::new(".")).unwrap();
+        let figure = notum_layout::FigureFonts::for_families(&paper.font, &paper.math_font)
+            .unwrap()
+            .html_prepared(&paper.blocks[0], &resources, "Workstations", &paper)
+            .unwrap();
+        let expected = paper.blocks[0].graph.as_ref().unwrap();
+        let paths = |s: &str| {
+            let xml = roxmltree::Document::parse(s).unwrap();
+            let vector = xml
+                .descendants()
+                .find(|n| n.attribute("data-role") == Some("vector"))
+                .unwrap();
+            let labels = xml
+                .descendants()
+                .filter(|n| n.attribute("data-role") == Some("graph-node"))
+                .map(|n| n.attribute("aria-label").unwrap());
+            assert!(labels.eq(expected.nodes.iter().map(|node| node.label.as_str())));
+            assert_eq!(
+                vector
+                    .descendants()
+                    .filter(|n| n.has_attribute("data-edge"))
+                    .count(),
+                expected.edges.len()
+            );
+            vector
+                .descendants()
+                .filter_map(|n| n.attribute("d").map(str::to_owned))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(paths(&pages[0]), paths(&format!("<div>{figure}</div>")));
+    }
+    check_edits_and_undo(&edits);
+}
+
+#[test]
 fn drawing_labels_follow_the_body_size_while_axis_ticks_remain_small() {
     let source = r#"@draw {
     @line((0,0), (80,0))
@@ -190,6 +253,56 @@ fn check_edits_and_undo(edits: &[String]) {
 }
 
 #[test]
+fn an_indivisible_display_can_widen_with_its_heading_but_respects_a_forced_column() {
+    let short = "@columns(2) {\nBefore.\n@section { Measurements }\n@equation(id: result) { x }\nSee @ref(result).\n}";
+    let long = short.replace("{ x }", &format!(r"{{ \text{{{}}} }}", "W".repeat(33)));
+    let force = |source: &str, span: &str| {
+        source.replace("@equation(", &format!("@equation(span: {span}, "))
+    };
+    let column = force(short, "column");
+    let wide = force(&long, "all");
+    assert!(svg(short) == svg(&column));
+    assert!(svg(&long) == svg(&wide));
+    let failed = typeset(
+        parse_spanned(&force(&long, "column")).unwrap().paper,
+        Path::new("."),
+        Path::new(""),
+    )
+    .unwrap_err();
+    assert!(
+        failed.to_string().contains("equation wider than column"),
+        "{failed}"
+    );
+    check_edits_and_undo(&[column, long, wide, short.to_owned()]);
+}
+
+#[test]
+fn a_symbolic_display_tag_and_reference_share_the_selected_math_face() {
+    let star = r"@equation(id: bound) { x \tag{$\star$} }
+See @ref(bound).";
+    let text = star.replace(r"$\star$", "A");
+    let (pages, report) = typeset_for_output(
+        parse_spanned(star).unwrap().paper,
+        Path::new("."),
+        Path::new(""),
+        true,
+    )
+    .unwrap();
+    assert!(pages[0].contains("Equation (⋆)"));
+    assert!(
+        report.pages[0]
+            .lines
+            .iter()
+            .any(|r| r.role == "equation" && r.label.ends_with(" (⋆)"))
+    );
+    check_edits_and_undo(&[
+        text,
+        star.into(),
+        format!("@page(math_font: pagella)\n{star}"),
+    ]);
+}
+
+#[test]
 fn resolved_fragments_reflow_and_rebase_across_edits_and_undo() {
     let original = r#"@section(id: "start") { Results }
 The **measured** value $x_i$ appears in @ref("start").
@@ -257,6 +370,24 @@ Milk | 40
         assert!(!locations.is_empty());
         assert_eq!(locations, expected_locations);
     }
+}
+
+#[test]
+fn wide_tables_track_page_height_kept_headings_and_upright_edits() {
+    let narrow = r#"@page(custom, width: 85mm, height: 182mm, margin: 12mm)
+@section(id: "region") { Survey }
+@table(caption: "Observations", note: "See @ref(region).") {
+Population | Longitude | Latitude | Elevation | Temperature | Precipitation | Visibility
+North | 12.4 | 30.1 | 501 | $x_1$ | 5.50 | Clear
+}"#;
+    let short = narrow.replace("182mm", "155mm");
+    let wide = narrow.replace("85mm", "205mm");
+    let pages = svg(narrow);
+    assert_eq!(pages.len(), 1);
+    assert!(pages[0].contains("rotate(-90)"));
+    assert!(pages[0].contains("href=\"#region\""));
+    assert!(!svg(&wide)[0].contains("rotate(-90)"));
+    check_edits_and_undo(&[narrow.into(), short, narrow.replace("North", "South"), wide]);
 }
 
 #[test]

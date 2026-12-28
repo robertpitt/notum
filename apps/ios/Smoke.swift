@@ -219,6 +219,18 @@ struct Smoke {
         let html = try await compiler.render(text, output: .html)
         let svg = try await compiler.render(text, output: .svg(1))
         let png = try await compiler.render(text, output: .png(1))
+        let sheets = "First page.\n@pagebreak(A3)\nSecond page."
+        for target in [Publication.allSVG, .allPNG] {
+            let archive = try await compiler.render(sheets, output: target)
+            guard archive.starts(with: [0x50, 0x4B, 3, 4]) else { fatalError("Missing image ZIP") }
+            for page in 1...2 {
+                let ext = target == .allSVG ? "svg" : "png"
+                let single = try await compiler.render(sheets, output: target == .allSVG ? .svg(page) : .png(page))
+                guard archive.range(of: Data("page-\(page).\(ext)".utf8) + single) != nil else {
+                    fatalError("Missing page \(page) from \(target.target)")
+                }
+            }
+        }
         let accessible = try await compiler.render(text, output: .specialized(PrintSettings(title: "Test & study")))
         guard PDFDocument(data: accessible)?.pageCount ?? 0 > 0 else { fatalError("Unreadable accessible candidate") }
         do {
@@ -231,6 +243,6 @@ struct Smoke {
         } catch ProjectError.diagnostic {}
         guard html.range(of: Data("<math".utf8)) != nil, svg.range(of: Data("<svg".utf8)) != nil,
               png.starts(with: [0x89, 0x50, 0x4e, 0x47]) else { fatalError("Unexpected publication output") }
-        print("HTML, SVG, PNG and \(Publication.templates.count) LaTeX ZIP exports passed")
+        print("HTML, single and all-page SVG and PNG, and \(Publication.templates.count) LaTeX ZIP exports passed")
     }
 }

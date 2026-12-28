@@ -7,9 +7,12 @@ const mobileTeX = (() => {
     const utf8 = new TextDecoder("utf-8", {fatal: true});
 
     function fail(message) {
-        error = String(message).slice(0, 1200);
+        if (error) return;
+        error = String(message || "Local TeX failed.").slice(0, 1200);
         worker?.terminate();
         clearTimeout(timer);
+        chunks = [];
+        project = pdf = report = null;
     }
 
     function check(ok, message = "Choose a Notum LaTeX ZIP with uncompressed files.") {
@@ -41,6 +44,8 @@ const mobileTeX = (() => {
             check(length > 0 && length <= 1024 && length === u16(local + 26));
             const name = utf8.decode(raw.subarray(local + 30, local + 30 + length));
             check(name === utf8.decode(raw.subarray(center + 46, center + 46 + length)) && !entries.has(name));
+            check(name.split("/").every(part => part && !part.startsWith(".") && !/[\\:\0]/.test(part)),
+                  "Invalid TeX companion path.");
             const start = local + 30 + length + u16(local + 28);
             check(start + size <= u32(end + 16));
             const bytes = raw.subarray(start, start + size);
@@ -54,7 +59,7 @@ const mobileTeX = (() => {
         }
         check(center === end && local === u32(end + 16));
         const main = entries.get("main.tex");
-        check(main && main.length <= 16 * MiB, "The ZIP needs main.tex up to 16 MiB.");
+        check(main && main.length > 0 && main.length <= 16 * MiB, "The ZIP needs nonempty main.tex up to 16 MiB.");
         entries.delete("main.tex");
         return {source: utf8.decode(main), files: [...entries]};
     }
@@ -72,6 +77,7 @@ const mobileTeX = (() => {
         },
         finish() {
             try {
+                check(!worker && !error && size, "Select a nonempty TeX input.");
                 const bytes = new Uint8Array(size);
                 let offset = 0;
                 for (const chunk of chunks) {
@@ -86,14 +92,19 @@ const mobileTeX = (() => {
                 }
                 const url = URL.createObjectURL(new Blob([document.getElementById("engine").textContent],
                                                          {type: "text/javascript"}));
-                worker = new Worker(url);
-                URL.revokeObjectURL(url);
+                try { worker = new Worker(url); } finally { URL.revokeObjectURL(url); }
                 timer = setTimeout(() => fail("Local TeX timed out."), 60000);
                 worker.onerror = event => fail(event.message || "Local TeX unavailable on this device.");
+                worker.onmessageerror = () => fail("Could not receive the local TeX proof.");
                 worker.onmessage = ({data}) => {
+                    if (error || pdf) return;
+                    if (!data) return fail("No response from local TeX.");
                     if (data.error) return fail(data.error);
+                    if (typeof data.log !== "string" || !(data.aux instanceof Uint8Array) ||
+                        !(data.bbl instanceof Uint8Array)) return fail("Incomplete TeX diagnostics.");
                     if (!(data.pdf instanceof Uint8Array) || data.pdf.length > 32 * MiB ||
-                        String.fromCharCode(...data.pdf.subarray(0, 5)) !== "%PDF-") return fail("Invalid TeX output.");
+                        String.fromCharCode(...data.pdf.subarray(0, 5)) !== "%PDF-" ||
+                        !new TextDecoder().decode(data.pdf.subarray(-128)).includes("%%EOF")) return fail("Invalid TeX output.");
                     // A compact, in-memory proof summary. Never write source,
                     // auxiliary files or logs into the recipient's project.
                     const lines = data.log.split(/\r?\n/);
@@ -120,6 +131,7 @@ const mobileTeX = (() => {
         report() { return report; },
         status() { return error ? "!" + error : pdf ? String(pdf.length) : "0"; },
         part(start) {
+            if (!pdf || error || !Number.isInteger(start) || start < 0 || start >= pdf.length) return "";
             const end = Math.min(start + 192 * 1024, pdf.length);
             let data = "";
             for (let i = start; i < end; i += 8192) {

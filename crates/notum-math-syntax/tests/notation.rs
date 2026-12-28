@@ -21,6 +21,14 @@ fn paired_arguments_and_derivatives_build_the_same_trees_as_primitives() {
 }
 
 #[test]
+fn automatic_parens_keep_invisible_sides() {
+    let xml = mathml(r"\paren[auto]\{.{x+y}", 4).unwrap();
+    assert_eq!(xml.matches("fence=\"true\"").count(), 1);
+    assert!(xml.contains(">{</mo>"));
+    assert!(mathml(r"\paren[auto]{x}", 4).is_err());
+}
+
+#[test]
 fn nested_quantities_and_limits_keep_source_spans() {
     let src = r"\argmin_{x}\qty[(1+x)+\qty(\sqrt[3]{x})]";
     let (xml, ranges) = mapped(src, 1).unwrap();
@@ -51,6 +59,8 @@ fn malformed_conventional_notation_fails_closed() {
         r"\dv{x}",
         r"\norm",
         r"\norm[]",
+        r"\norm[x]",
+        r"\abs[x]",
         r"\inner{x}",
         r"\unknown{x}",
     ] {

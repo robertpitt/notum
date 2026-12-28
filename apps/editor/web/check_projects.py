@@ -177,6 +177,16 @@ def check_projects(page, url, observe):
         assert fork["method.notum"] == files["method.notum"]
         assert original["method.notum"] == files["method.notum"].replace(b"We follow", b"See [@Diaz]. We follow")
         assert original["observations.csv"] == files["observations.csv"]
+        # Cancelling a render must discard its archive and release the next job.
+        command(page, "export all png pages")
+        button(page, "Cancel").click()
+        command(page, "export all svg pages")
+        with page.expect_download() as images:
+            button(page, "Download ZIP").click()
+        with ZipFile(images.value.path()) as archive:
+            expected = page.evaluate("builds.at(-1).pages")
+            assert archive.namelist() == [f"page-{i + 1}.svg" for i in range(len(expected))]
+            assert [archive.read(name).decode() for name in archive.namelist()] == expected
         with page.expect_download() as latex:
             command(page, "export latex project")
         with ZipFile(latex.value.path()) as archive:

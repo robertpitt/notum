@@ -20,6 +20,7 @@ notum validate INPUT.notum [--json]  (check project language without layout)
 notum lint INPUT.notum [--json]      (validate and suggest improvements)
 notum import-math --shorthands  (default control names and replacements as JSON)
 notum import-math INPUT.tex [--fragments] [--only NAME,NAME]  (print a reviewable @math block)
+notum import-math INPUT.tex --recover --only NAME,NAME  (recover literal candidates for review)
 notum preview INPUT.notum [--page N] [--out DIR]
 notum pack INPUT.notum --out DIR
 notum pack INPUT.notum --inspect
@@ -116,8 +117,8 @@ fn diagnostic(input: &Path, e: &(dyn std::error::Error + 'static)) -> String {
     format!("{file}: {message}")
 }
 
-fn import_math(input: &Path, fragments: bool, only: &[&str]) -> Result<()> {
-    use notum_math_expand::{MAX_IMPORT, extract_selected};
+fn import_math(input: &Path, mode: Option<&str>, only: &[&str]) -> Result<()> {
+    use notum_math_expand::{MAX_IMPORT, extract_recovered, extract_selected};
     use std::{
         fs::File,
         io::{Read, Write},
@@ -129,7 +130,11 @@ fn import_math(input: &Path, fragments: bool, only: &[&str]) -> Result<()> {
     }
     let mut src = String::new();
     file.take(MAX_IMPORT as u64 + 1).read_to_string(&mut src)?;
-    let migration = extract_selected(&src, fragments, only)?;
+    let migration = if mode == Some("--recover") {
+        extract_recovered(&src, only)?
+    } else {
+        extract_selected(&src, mode == Some("--fragments"), only)?
+    };
     let mut line = 1;
     let mut prev = 0;
     for diagnostic in &migration.diagnostics {
@@ -186,11 +191,12 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
                 println!("{}", serde_json::to_string(&defaults)?);
                 return Ok(());
             }
-            let mut fragments = false;
+            let mut mode = None;
             let mut selected = None;
             while let Some(flag) = args.next() {
                 match flag.to_str() {
-                    Some("--fragments") if !fragments => fragments = true,
+                    Some("--fragments") if mode.is_none() => mode = Some("--fragments"),
+                    Some("--recover") if mode.is_none() => mode = Some("--recover"),
                     Some("--only") if selected.is_none() => {
                         selected = Some(args.next().ok_or(USAGE)?.into_string().map_err(|_| USAGE)?)
                     }
@@ -202,7 +208,7 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
                 .into_iter()
                 .flat_map(|s| s.split(','))
                 .collect::<Vec<_>>();
-            return import_math(Path::new(&input), fragments, &names);
+            return import_math(Path::new(&input), mode, &names);
         }
         "editor" => {
             // Resolve only the companion from our own installation. Ordinary

@@ -2,6 +2,17 @@ use super::*;
 use std::borrow::Cow;
 
 impl Budget {
+    pub(super) fn retain_notation(
+        &mut self,
+        block: &mut Block,
+        body: &str,
+        tree: &notum_math_syntax::Tree,
+    ) {
+        if let Some(source) = self.defs.authored(body, &mut self.notation_remaining) {
+            block.math_sources.insert(tree.root().id.clone(), source);
+        }
+    }
+
     pub(super) fn equation<'a>(&mut self, body: &'a str) -> Result<Cow<'a, str>> {
         if body.len() > 64 << 10 {
             return Err("equation too large (64 KiB each, 1 MiB total)".into());

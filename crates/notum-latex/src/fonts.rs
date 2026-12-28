@@ -67,7 +67,7 @@ fn scientific(ch: char) -> Option<String> {
         '₀'..='₉' => format!("{{}}_{}", ch as u32 - '₀' as u32),
         '⁻' => "{}^-".into(),
         'Α'..='Ω' | 'α'..='ω' => crate::math::symbol(ch).ok()?,
-        c if "±−∓×÷≤≥≠≈≡∞∂∇∑∫∏∈∉∝⋅∼→←↑↓↔⇒⇔ℏϵϕϖϱϑ".contains(c) => {
+        c if "±−∓×÷≤≥≠≈≡∞∂∇∑∫∏∈∉∝⋅∼→←↑↓↔⇒⇔ℏϵϕϖϱϑ⋆∗′".contains(c) => {
             crate::math::symbol(c).ok()?
         }
         _ => return None,
@@ -371,6 +371,13 @@ pub(crate) fn prepare(out: &mut Project, options: &Settings, paper: &Paper) -> R
         }
     }
     let mut setup = String::new();
+    if out.source.contains(r"\textcolor[HTML]") {
+        setup.push_str("\\usepackage{xcolor}\n");
+    }
+    let raised = r"\NotumRaiseMath{";
+    if out.source.contains(raised) || bib.windows(raised.len()).any(|s| s == raised.as_bytes()) {
+        setup.push_str(crate::math::RAISE_PREAMBLE);
+    }
     if [r"\ooint", r"\oiiint"].iter().any(|name| {
         out.source.contains(name) || bib.windows(name.len()).any(|s| s == name.as_bytes())
     }) {

@@ -29,6 +29,36 @@ fn check(src: &str, assertion: impl FnOnce(&[&Element])) {
 }
 
 #[test]
+fn unicode_indices_form_one_script_with_a_source_range() {
+    let source = "α^2₁₂";
+    let (tree, spans) = notum_math_syntax::mapped_tree(source, 1).unwrap();
+    assert_eq!(tree.root().children[0].kind, Kind::SubSup);
+    assert_eq!(tree.root().children[0].children[1].text(), Some("12"));
+    assert!(spans.iter().any(|(_, span)| &source[span.clone()] == "₁₂"));
+    assert!(display_tree("x₁_2", 1).is_err());
+    assert!(display_tree("x_2₁", 1).is_err());
+    check(r"\mathop{}\!\frac{\mathrm{d}x}{\mathrm{d}t}", |nodes| {
+        assert!(nodes.iter().any(|n| n.kind == Kind::Fraction));
+    });
+}
+
+#[test]
+fn imported_double_struck_symbols_and_ring_keep_semantics() {
+    for command in ["mathds", "mathbbm"] {
+        let source = format!(r"\{command}{{R}}+\{command}{{1}}");
+        assert_eq!(
+            display_tree(&source, 7).unwrap().mathml(),
+            display_tree(r"\mathbb{R}+\mathbb{1}", 7).unwrap().mathml()
+        );
+        assert!(notum_math_syntax::is_builtin(command));
+    }
+    check(r"\mathring{W}", |nodes| {
+        assert!(nodes.iter().any(|n| n.attribute("accent") == Some("true")));
+        assert!(nodes.iter().any(|n| n.text() == Some("˚")));
+    });
+}
+
+#[test]
 fn rules_spacing_and_trailing_cells() {
     check(
         r"\begin{array}{l|r} \text{Wait} & 2 \cr \hline x \\[4pt] y&3 \end{array}",
@@ -124,6 +154,61 @@ fn side_scripts_and_suppression() {
         "sideset", "hline", "not", "digamma", "uptau", "pmb", "nonumber",
     ] {
         assert!(is_builtin(word));
+    }
+}
+
+#[test]
+fn styled_operators_text_and_shared_display_labels() {
+    check(
+        r"\operatorname*{\mathbb{E}}_i \ensuremath{x} \mathrel{\equiv} \operatorname{\mathbf{X}}",
+        |nodes| {
+            assert_eq!(nodes[1].kind, Kind::Under);
+            for (name, style) in [("E", "double-struck"), ("X", "bold")] {
+                let node = nodes.iter().find(|n| n.text() == Some(name)).unwrap();
+                assert_eq!(node.kind, Kind::Operator);
+                assert_eq!(node.attribute("form"), Some("prefix"));
+                assert_eq!(node.attribute("mathvariant"), Some(style));
+            }
+            assert!(
+                nodes
+                    .iter()
+                    .any(|n| n.attribute("data-tex-class") == Some("rel"))
+            );
+        },
+    );
+    check(
+        r"\text{by \emph{case}\hspace{1ex}\textsc{wf}\enspace\textsf{\textup S}}\tag{Alg$(\Omega)$}",
+        |nodes| {
+            assert_eq!(nodes[0].attribute("data-tag"), Some("Alg(Ω)"));
+            assert!(nodes.iter().any(|n| n.attribute("width") == Some("1ex")));
+            assert!(nodes.iter().any(|n| n.attribute("width") == Some("0.5em")));
+            assert!(
+                nodes
+                    .iter()
+                    .any(|n| n.text() == Some("wf")
+                        && n.attribute("data-small-caps") == Some("true"))
+            );
+            assert!(
+                nodes
+                    .iter()
+                    .any(|n| n.text() == Some("case")
+                        && n.attribute("mathvariant") == Some("italic"))
+            );
+        },
+    );
+    assert_eq!(mathml(r"x\IEEEnonumber\IEEEyesnumber", 1), mathml("x", 1));
+    assert!(inline_mathml(r"x\IEEEyesnumber", "1").is_err());
+    for bad in [
+        r"x\tag{A$\alpha}",
+        r"x\tag{A$$}",
+        r"x\tag{A$\input$}",
+        r"x\tag{A$x^2$}",
+        r"\operatorname{\mathbf{x+y}}",
+        r"\operatorname{\mathbb{X}\input{x}}",
+        r"\ensuremath{\input{x}}",
+        r"\text{\hspace{30ex}}",
+    ] {
+        assert!(mathml(bad, 1).is_err(), "{bad}");
     }
 }
 #[test]

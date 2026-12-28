@@ -1,6 +1,8 @@
 //! Offline replay of explicitly selected project output settings.
 #![forbid(unsafe_code)]
+mod images;
 mod review;
+pub use images::ImageFormat;
 use notum_svg::Result;
 pub use review::{Change, Review};
 use std::path::Path;

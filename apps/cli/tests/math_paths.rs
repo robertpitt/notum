@@ -108,3 +108,43 @@ Compare $x^2+x$ to @ref("first").
     );
     Ok(())
 }
+
+#[test]
+fn styled_symbols_references_and_ruled_arrays_agree_in_both_pdf_paths() -> Result<()> {
+    let source = r#"@equation(id: eq:star) { x \tag{$\star$} }
+See @ref(eq:star).
+@equation { \operatorname{\mathbb{E}}_{\textcolor{blue}{\digamma}} \mathrel{\equiv} \textcolor{red}{\utilde{x}} \tag{Test$(\Omega)$} }
+@equation { \renewcommand{\arraystretch}{1.4} \arraycolsep1ex \begin{array}{|c||c|} \hline \multicolumn{2}{|c|}{\rule[-2pt]{0pt}{10pt}\text{\bf Values}} \\ \hline\hline a & b \\ \hline \end{array} }
+@equation { \parbox{72pt}{\tiny First line $x^2$ \\ second line} }
+"#;
+    let (doc, report) = Document::for_output(parse_spanned(source)?, Path::new("."), true)?;
+    assert_eq!(doc.pages.len(), 1);
+    let xml = Xml::parse(&doc.pages[0])?;
+    assert!(
+        xml.descendants()
+            .any(|n| n.attribute("data-tag") == Some("⋆"))
+    );
+    assert!(
+        xml.descendants()
+            .any(|n| n.attribute("data-tag") == Some("Test(Ω)"))
+    );
+    assert!(
+        xml.descendants()
+            .any(|n| n.attribute("fill") == Some("#ff0000"))
+    );
+    assert!(
+        xml.descendants()
+            .any(|n| n.has_tag_name("mi") && n.text() == Some("ϝ"))
+    );
+    assert!(
+        xml.descendants()
+            .any(|n| n.has_tag_name("path") && n.attribute("fill") == Some("#0000ff"))
+    );
+    let placed = notum_pdf::export_placed(&report.pages, &font_dir())?;
+    let recovered = notum_pdf::export(&doc.pages, &font_dir())?;
+    assert!(
+        placed == recovered,
+        "math drawing differs between the two PDF paths"
+    );
+    Ok(())
+}

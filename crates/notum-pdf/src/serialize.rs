@@ -126,16 +126,67 @@ pub(super) fn finish(doc: Document, mut entries: Vec<Entry>, identify: bool) -> 
     trailer.set("Type", "XRef");
     trailer.set("Size", entries.len() as i64);
     trailer.set("W", vec![1.into(), 4.into(), 2.into()]);
-    let mut xref = Stream::new(trailer, entries.into_flattened());
-    deflate(&mut xref)?;
+    let xref = cross_reference(trailer, entries)?;
     write_stream(&mut out, doc.max_id + 1, xref)?;
     write!(out, "startxref\n{offset}\n%%EOF\n")?;
     Ok(out)
 }
 
+// Object-stream entries usually differ from the previous entry only in
+// their final byte. PNG Up is a standard Flate predictor for PDF streams.
+fn cross_reference(trailer: lopdf::Dictionary, entries: Vec<Entry>) -> Result<Stream> {
+    let mut xref = Stream::new(trailer, entries.into_flattened());
+    if xref.content.len() >= 7 * 96 {
+        let mut rows = Vec::with_capacity(xref.content.len() / 7 * 8);
+        let mut previous = [0; 7];
+        for &row in xref.content.as_chunks::<7>().0 {
+            rows.push(2);
+            rows.extend(
+                row.into_iter()
+                    .zip(previous)
+                    .map(|(a, b)| a.wrapping_sub(b)),
+            );
+            previous = row;
+        }
+        let mut delta = Stream::new(xref.dict.clone(), rows);
+        deflate(&mut delta)?;
+        deflate(&mut xref)?;
+        if delta.dict.has(b"Filter") && delta.content.len() + 48 < xref.content.len() {
+            delta
+                .dict
+                .set("DecodeParms", dictionary! {"Predictor"=>12,"Columns"=>7});
+            return Ok(delta);
+        }
+    } else {
+        deflate(&mut xref)?;
+    }
+    Ok(xref)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn predictor_round_trips_offsets_and_object_indices() -> Result<()> {
+        let entries = (0..1024)
+            .map(|n| entry(2, 3000 + n / 256, (n % 256) as u16))
+            .collect::<Vec<_>>();
+        let stream = cross_reference(dictionary! {}, entries.clone())?;
+        assert_eq!(
+            stream
+                .dict
+                .get(b"DecodeParms")?
+                .as_dict()?
+                .get(b"Predictor")?
+                .as_i64()?,
+            12
+        );
+        assert_eq!(stream.get_plain_content()?, entries.into_flattened());
+        let small = cross_reference(dictionary! {}, vec![entry(1, 60, 0)])?;
+        assert!(!small.dict.has(b"DecodeParms"));
+        Ok(())
+    }
 
     #[test]
     fn packed_objects_and_interleaved_streams_round_trip() -> Result<()> {

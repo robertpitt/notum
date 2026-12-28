@@ -11,6 +11,7 @@ mod figures;
 mod fonts;
 mod math;
 mod metadata;
+mod notation;
 mod references;
 mod tables;
 mod typography;

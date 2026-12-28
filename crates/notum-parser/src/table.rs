@@ -1,7 +1,7 @@
 //! Parse cell decoration separately from the article inline grammar. Literal
 //! mode preserves raw cell values. Formatted cells never execute commands.
 use super::{Args, Budget, MAX_COLUMNS, MAX_NODES, Result, Table, quoted};
-use notum_model::{CellRun, ColumnWidth, TableCell, TableRules};
+use notum_model::{Block, CellRun, ColumnWidth, TableCell, TableRules};
 
 fn points(s: &str) -> Result<f64> {
     if s.ends_with("mm") {
@@ -108,7 +108,12 @@ fn span(cell: &str) -> Result<(usize, usize, &str)> {
     })
 }
 
-fn styled(mut input: &str, budget: &mut Budget, strict: bool) -> Result<(String, Vec<CellRun>)> {
+fn styled(
+    mut input: &str,
+    budget: &mut Budget,
+    strict: bool,
+    block: &mut Block,
+) -> Result<(String, Vec<CellRun>)> {
     let mut label = String::new();
     let mut runs = Vec::new();
     while !input.is_empty() {
@@ -142,6 +147,7 @@ fn styled(mut input: &str, budget: &mut Budget, strict: bool) -> Result<(String,
                     let expr = budget.equation(inner)?;
                     let serial = budget.cell_runs.to_string();
                     let xml = notum_math_syntax::inline_tree(&expr, &serial, true)?;
+                    budget.retain_notation(block, inner, &xml);
                     CellRun::Math(xml)
                 }
                 "**" => CellRun::Strong(inner.into()),
@@ -182,6 +188,7 @@ pub(super) fn table(
     args: &mut Args<'_>,
     budget: &mut Budget,
     dataset: bool,
+    block: &mut Block,
 ) -> Result<Table> {
     let caption = args.quoted("caption")?.unwrap_or_default();
     let escaped = args.switch("escaped", "on")?;
@@ -274,7 +281,7 @@ pub(super) fn table(
                 return Err("too many table cells (maximum 65536)".into());
             }
             let (text, runs) = if rich && (mode.is_some() || value.contains(['*', '$'])) {
-                styled(value, budget, mode.is_some())
+                styled(value, budget, mode.is_some(), block)
                     .map_err(|e| format!("table row {}, column {}: {e}", i + 1, col + 1))?
             } else {
                 (value.into(), Vec::new())

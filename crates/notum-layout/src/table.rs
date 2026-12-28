@@ -160,6 +160,38 @@ fn face(table: &Table, row: usize) -> Option<usize> {
     .map(super::face_index)
 }
 
+fn fit(
+    fonts: &mut Fonts,
+    table: &Table,
+    width: f64,
+    style: &mut Inline,
+) -> Result<Option<Geometry>> {
+    // First recover padding, then try smaller faces. Never scale below 6.5pt.
+    for size in [None, Some(8.), Some(7.5), Some(7.), Some(6.5)] {
+        style.size_pt = size;
+        if let Some(fit) = measure(fonts, table, width, style)? {
+            return Ok(Some(fit));
+        }
+    }
+    Ok(None)
+}
+
+// Turn the contents, keeping cell tags at the top level in both PDF paths.
+// The same transform applies to the background layer and the final rules.
+fn turn(svg: &mut String, ink: &mut Drawing, start: (usize, usize), width: f64) {
+    if svg.len() > start.0 {
+        svg.insert_str(
+            start.0,
+            &format!(r#"<g transform="translate(0 {width})"><g transform="rotate(-90)"><g>"#),
+        );
+        svg.push_str("</g></g></g>");
+    }
+    if ink.0.len() > start.1 {
+        let content = Drawing(ink.0.split_off(start.1));
+        ink.put(0., width, Drawing::one(Paint::Rotate(-90., content)));
+    }
+}
+
 pub(super) fn rows(
     fonts: &mut Fonts,
     b: &Block,
@@ -179,15 +211,35 @@ pub(super) fn rows(
         skip_svg: inline.skip_svg,
         ..Inline::default()
     };
-    let mut geometry = None;
-    // First recover padding, then try smaller faces. Never scale below 6.5pt.
-    for size in [None, Some(8.), Some(7.5), Some(7.), Some(6.5)] {
-        style.size_pt = size;
-        if let Some(fit) = measure(fonts, table, width, &mut style)? {
-            geometry = Some(fit);
-            break;
+    let mut geometry = fit(fonts, table, width, &mut style)?;
+    // Keep captions (and their links) upright. Never silently change authored
+    // tracks, or use the long edge inside a box or a column.
+    let caption_width = geometry
+        .as_ref()
+        .map_or(width, |g| g.widths.iter().sum::<f64>().min(width));
+    let mut rows = if table.caption.is_empty() {
+        Vec::new()
+    } else {
+        compose(fonts, &b.id, "caption", text, caption_width, inline)?
+    };
+    let mut available = width;
+    if geometry.is_none()
+        && let Some(height) = inline.table_height
+        && table.align.len() > 1
+        && table.widths.iter().all(|w| matches!(w, ColumnWidth::Auto))
+    {
+        let caption: f64 = rows
+            .iter()
+            .map(|r| inline.grid.map_or(r.h, |g| super::snap(r.h, g)))
+            .sum();
+        let space = height - caption - 0.01;
+        let long = inline.grid.map_or(space, |g| (space / g).floor() * g);
+        if long > width {
+            available = long;
+            geometry = fit(fonts, table, available, &mut style)?;
         }
     }
+    let sideways = available > width;
     let Geometry {
         widths,
         decimal_suffixes,
@@ -198,16 +250,11 @@ pub(super) fn rows(
             b.id
         )
     })?;
-    let width = widths.iter().sum::<f64>().min(width);
+    let width = widths.iter().sum::<f64>().min(available);
     let mut headers = vec![""; cols];
     for (label, cell) in table.rows[0].iter().zip(&table.cells[0]) {
         headers[cell.column..cell.column + cell.columns].fill(label);
     }
-    let mut rows = if table.caption.is_empty() {
-        Vec::new()
-    } else {
-        compose(fonts, &b.id, "caption", text, width, inline)?
-    };
     for line in &mut rows {
         line.keep = true;
         line.kind = "table-caption".into();
@@ -251,12 +298,22 @@ pub(super) fn rows(
             let mut cell_ink = Drawing::default();
             write!(
                 svg,
-                r#"<g role="{role}" aria-colindex="{}"{spans} data-header="{}" aria-label="{}" transform="translate({x} 0)">"#,
+                r#"<g role="{role}" aria-colindex="{}"{spans} data-header="{}" aria-label="{}""#,
                 j + 1,
                 esc(headers[j]),
                 esc(cell)
             )?;
-            let content = if cell.trim().is_empty() {
+            // Keep empty cells in the semantic grid without adding a visible
+            // transform to just the SVG path when there is no ink to turn.
+            let blank = cell.trim().is_empty();
+            let turn_start = (sideways && !blank).then(|| {
+                svg.push('>');
+                let start = svg.len();
+                svg.push_str("<g");
+                start
+            });
+            write!(svg, r#" transform="translate({x} 0)">"#)?;
+            let content = if blank {
                 Vec::new()
             } else {
                 compose(
@@ -291,9 +348,13 @@ pub(super) fn rows(
                 y += line.h;
             }
             svg.push_str("</g>");
+            let mut content = Drawing::default();
+            content.put(x, 0., cell_ink);
+            if let Some(start) = turn_start {
+                turn(&mut svg, &mut content, (start, 0), width);
+                svg.push_str("</g>");
+            }
             if fonts.printing() {
-                let mut content = Drawing::default();
-                content.put(x, 0., cell_ink);
                 ink.0.push(Paint::Cell {
                     heading: i == 0,
                     columns: meta.columns,
@@ -324,6 +385,7 @@ pub(super) fn rows(
         }
         if let Some(color) = shade {
             let mut back = Drawing::default();
+            let start = opening.len();
             rectangle(
                 &mut opening,
                 &mut back,
@@ -333,10 +395,14 @@ pub(super) fn rows(
                 height,
                 color,
             )?;
+            if sideways {
+                turn(&mut opening, &mut back, (start, 0), width);
+            }
             back.0.append(&mut ink.0);
             ink = back;
         }
         svg.insert_str(0, &opening);
+        let rules = (svg.len(), ink.0.len());
         if grid {
             if i == 0 {
                 rectangle(&mut svg, &mut ink, fonts.printing(), 0., width, 0.4, accent)?;
@@ -402,6 +468,9 @@ pub(super) fn rows(
             }
             start = end;
         }
+        if sideways {
+            turn(&mut svg, &mut ink, rules, width);
+        }
         svg.push_str("</g>");
         let mut r = row(&b.id, "table", cells.join(" | "), width, height, svg);
         r.ink = ink;
@@ -421,9 +490,48 @@ pub(super) fn rows(
     Ok(rows)
 }
 
+/// A sideways page is indivisible for pagination, but expands back to one
+/// placement per record for source lookup, accessible reading and export.
+pub(super) fn paginate(
+    mut rows: Vec<Row>,
+    layout: super::Layout,
+    b: &Block,
+    width: f64,
+) -> Result<Vec<Row>> {
+    let captions = rows.partition_point(|r| r.kind == "table-caption");
+    if rows[captions].w <= width + 1e-8 {
+        validate_fit(&rows, layout, b)?;
+        return Ok(rows);
+    }
+    let mut records = rows.split_off(captions).into_iter();
+    while let Some(first) = records.as_slice().first() {
+        let count = super::split(records.as_slice(), width);
+        if count == 0 {
+            return Err(format!("cannot fit sideways table {} row {} with its header, shorten the cells or increase page width",
+                b.id, first.words.start + 1).into());
+        }
+        let head = super::header(records.as_slice()).cloned();
+        let mut page = row(&b.id, "table", "", width, first.w, String::new());
+        let mut x = 0.;
+        for mut record in head.into_iter().chain(records.by_ref().take(count)) {
+            record.line = b.line.unwrap_or(1);
+            record.repeat = None;
+            std::mem::swap(&mut record.h, &mut record.w);
+            let dx = record.w;
+            page.children.push((x, 0., record));
+            x += dx;
+        }
+        for (dx, _, _) in &mut page.children {
+            *dx += (width - x) / 2.;
+        }
+        rows.push(page);
+    }
+    Ok(rows)
+}
+
 /// Reject an impossible table before pagination can orphan a caption or put
 /// a continuation heading on a page without a complete row below it.
-pub(super) fn validate_fit(rows: &[Row], layout: super::Layout, b: &Block) -> Result<()> {
+fn validate_fit(rows: &[Row], layout: super::Layout, b: &Block) -> Result<()> {
     let available = layout.height - 2. * layout.margin_y;
     let height = |row: &Row| layout.grid.map_or(row.h, |g| super::snap(row.h, g));
     let mut opening = 0.;

@@ -230,7 +230,7 @@ def instrumentation(adb):
     results = {}
     for trial, phase in [("DocumentIntegrationTest", ""), ("EditorTest#editSaveAndReopen", ""),
                          ("SessionTest#processRecovery", "write"), ("SessionTest#processRecovery", "read"),
-                         ("ProjectTransferTest", "")]:
+                         ("ProjectTransferTest", ""), ("EditorTest#exportAllPages", "")]:
         flags = ["-e", "phase", phase] if phase else []
         raw = adb("shell", "am", "instrument", "-w", *flags,
                   "-e", "class", f"dev.notum.android.{trial}", RUNNER)

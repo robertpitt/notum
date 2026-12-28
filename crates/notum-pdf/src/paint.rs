@@ -1,5 +1,5 @@
 //! Translate Notum's axis-aligned page vocabulary to PDF graphics operations.
-use super::{Font, Result, number};
+use super::{Font, Result, number, reuse};
 use lopdf::{Dictionary, Document, ObjectId, Stream, dictionary};
 use notum_page::{Bounds, Drawing, Glyph, LinkRegion, Paint, precision};
 use roxmltree::{Node, StringStorage};
@@ -86,14 +86,24 @@ struct TextLine {
 impl TextLine {
     const CLOSE: &'static str = ">]TJ ET\n";
 
-    fn start(out: &mut String, style: TextStyle, x: f64) -> Result<Self> {
+    fn start(
+        out: &mut String,
+        style: TextStyle,
+        x: f64,
+        track: &mut reuse::Page,
+        math: bool,
+    ) -> Result<Self> {
         let TextStyle {
             face,
             bank,
             size,
             y,
         } = style;
-        write!(out, "BT /F{face}_{bank} {size} Tf {x} {y} Td[<")?;
+        let start = out.len();
+        write!(out, "BT /F{face}_{bank} {size} Tf ")?;
+        let head = out.len();
+        write!(out, "{x} {y} Td[<")?;
+        track.run(start, head, out.len() - 1, x, y, math);
         Ok(Self {
             style,
             next_x: x,
@@ -108,7 +118,7 @@ impl TextLine {
         self.style == style && self.glyphs < 256 && (self.next_x - x).abs() < 16. * style.size
     }
 
-    fn position(&mut self, out: &mut String, x: f64) -> Result<()> {
+    fn position(&mut self, out: &mut String, x: f64, track: &mut reuse::Page) -> Result<()> {
         let delta = self.next_x - x;
         if delta.abs() > 0.00001 {
             let adjustment = precision::<3>(delta * 1000. / self.style.size);
@@ -118,6 +128,9 @@ impl TextLine {
                 write!(out, ">{adjustment}<")?;
             }
             self.next_x -= adjustment * self.style.size / 1000.;
+            if adjustment < -150. {
+                track.word(out.len() - 1, self.next_x);
+            }
         }
         Ok(())
     }
@@ -134,6 +147,7 @@ pub(super) struct Painter<'a, 'f, 'src> {
     image_cache: &'a mut ImageCache<'src>,
     pub links: Vec<(LinkRegion, ObjectId)>,
     pub owner: Option<ObjectId>,
+    pub reuse: reuse::Page,
 }
 
 impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
@@ -154,6 +168,7 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
             image_cache,
             links: Vec::new(),
             owner: None,
+            reuse: reuse::Page::default(),
         }
     }
 
@@ -239,13 +254,19 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
                 && !math
                 && current.accepts(style, x)
             {
-                current.position(&mut self.content, x)?;
+                current.position(&mut self.content, x, &mut self.reuse)?;
                 current
             } else {
                 if line.is_some() {
                     self.content.push_str(TextLine::CLOSE);
                 }
-                line.insert(TextLine::start(&mut self.content, style, x)?)
+                line.insert(TextLine::start(
+                    &mut self.content,
+                    style,
+                    x,
+                    &mut self.reuse,
+                    math,
+                )?)
             };
             current.glyphs += 1;
             current.next_x += advance / em * pdf_size;
@@ -266,6 +287,7 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
         if let Some(mut line) = line {
             self.content.push_str(TextLine::CLOSE);
             line.end = self.content.len();
+            self.reuse.close(line.end);
             self.text = Some(line);
         }
         Ok(area)
@@ -345,10 +367,10 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
         let c = color.parse::<svgtypes::Color>()?;
         writeln!(
             self.content,
-            "q {:.6} {:.6} {:.6} rg",
-            f64::from(c.red) / 255.,
-            f64::from(c.green) / 255.,
-            f64::from(c.blue) / 255.
+            "q {} {} {} rg",
+            precision::<6>(f64::from(c.red) / 255.),
+            precision::<6>(f64::from(c.green) / 255.),
+            precision::<6>(f64::from(c.blue) / 255.)
         )?;
         Ok(())
     }
@@ -391,10 +413,11 @@ impl<'a, 'f, 'src> Painter<'a, 'f, 'src> {
         let c = color.parse::<svgtypes::Color>()?;
         writeln!(
             self.content,
-            "q {:.6} {:.6} {:.6} RG {weight:.5} w",
-            f64::from(c.red) / 255.,
-            f64::from(c.green) / 255.,
-            f64::from(c.blue) / 255.
+            "q {} {} {} RG {} w",
+            precision::<6>(f64::from(c.red) / 255.),
+            precision::<6>(f64::from(c.green) / 255.),
+            precision::<6>(f64::from(c.blue) / 255.),
+            precision::<5>(weight)
         )?;
         if let Some(step) = dot_spacing {
             if !step.is_finite() || step <= 0. {

@@ -220,8 +220,9 @@ const INSERT: &[(&str, Cmd)] = &[
     ("Bold", Emphasis("**")),
     ("Italic", Emphasis("*")),
 ];
-use files::ExportTarget::{File, Project};
+use files::ExportTarget::{File, Images, Project};
 use notum_latex::Template;
+use notum_publish::ImageFormat;
 const EXPORT: &[(&str, Cmd)] = &[
     ("Export PDF…", Export(File("pdf"))),
     ("Export PDF profile…", PdfProfile),
@@ -244,6 +245,14 @@ const EXPORT: &[(&str, Cmd)] = &[
     ("Export LaTeX source (.tex)…", Export(File("tex"))),
     ("Export current SVG page…", Export(File("svg"))),
     ("Export current PNG page…", Export(File("png"))),
+    (
+        "Export all SVG pages (.zip)…",
+        Export(Images(ImageFormat::Svg)),
+    ),
+    (
+        "Export all PNG pages (.zip)…",
+        Export(Images(ImageFormat::Png)),
+    ),
 ];
 
 fn insertions() -> impl Iterator<Item = (&'static str, Cmd)> {

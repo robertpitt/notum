@@ -299,6 +299,8 @@ impl Viewer {
                     ("HTML document", "html"),
                     ("Current page as SVG", "svg"),
                     ("Current page as PNG", "png"),
+                    ("All SVG pages (.zip)", "svg.zip"),
+                    ("All PNG pages (.zip)", "png.zip"),
                 ] {
                     push(name, C::Export(ext));
                 }

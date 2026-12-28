@@ -9,6 +9,9 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 pub type Graphic = notum_graphics::Graphic<(f64, f64)>;
 
+/// The page renderer refuses smaller labels. Try a different placement first.
+pub const MIN_LABEL_SCALE: f64 = 0.65;
+
 /// Expand the graph against the same validated data used by charts.
 pub fn resolve_with(source: &Graph, tables: &notum_charts::Tables) -> Result<Graph> {
     let mut graph = source.clone();
@@ -57,12 +60,23 @@ pub fn labels(g: &Graph) -> impl Iterator<Item = &str> {
         .chain(g.groups.iter().map(|s| s.label.as_str()))
 }
 
-/// Preserve the original placement whenever all labels fit. Only ungrouped
-/// networks can rotate freely. Re-route every edge after moving its endpoints.
+/// Place a graph with no vertical limit.
 pub fn render_to_width(
     graph: &Graph,
     measurements: &[(f64, f64)],
     max_width: f64,
+) -> Result<Graphic> {
+    render_to_frame(graph, measurements, max_width, f64::INFINITY)
+}
+
+/// Lay out measured labels for a frame in points. Keep the ordinary placement
+/// when readable. Return unscaled geometry so the caller can apply its final
+/// scale or report a diagram that still cannot fit.
+pub fn render_to_frame(
+    graph: &Graph,
+    measurements: &[(f64, f64)],
+    max_width: f64,
+    max_height: f64,
 ) -> Result<Graphic> {
     if graph.nodes.is_empty()
         || labels(graph).count() != measurements.len()
@@ -83,6 +97,19 @@ pub fn render_to_width(
     {
         let candidate = draw::draw(graph, measurements, &sizes, &points);
         if candidate.width < result.width {
+            result = candidate;
+        }
+    }
+    // Score alternatives with the same aspect preference as compact. Decide
+    // whether to switch using actual routed bounds, including loops and labels.
+    let preferred_height = max_height.min(max_width * 1.25);
+    let scale = |g: &Graphic| (max_width / g.width).min(max_height / g.height);
+    if graph.groups.is_empty()
+        && scale(&result) < MIN_LABEL_SCALE
+        && let Some(points) = positions::fit(graph, &centers, &sizes, max_width, preferred_height)
+    {
+        let candidate = draw::draw(graph, measurements, &sizes, &points);
+        if scale(&candidate) > scale(&result) {
             result = candidate;
         }
     }

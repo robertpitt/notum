@@ -56,9 +56,21 @@ function bibliography(module, files, aux, notes) {
         memory.set(data, p + label.length);
         if (!x.add_file(label.length)) throw Error("Invalid bibliography resource.");
     }
-    add("texput.aux", aux);
+    // The pinned BibTeX adapter has a flat in-memory namespace. Bind only the
+    // exporter's known split bibliography there. Keep TeX's actual auxiliary
+    // output, chapter inputs, download paths and all other names unchanged.
+    const split = "bibliography/references.bib";
+    const alias = "notum-split-references";
+    if (files.has(split)) {
+        if (files.has(alias + ".bib")) throw Error("Conflicting split bibliography.");
+        const input = td.decode(aux).replace(/^\\bibdata\{bibliography\/references\}$/gm, "\\bibdata{" + alias + "}");
+        add("texput.aux", te.encode(input));
+        add(alias + ".bib", files.get(split));
+    } else {
+        add("texput.aux", aux);
+    }
     if (notes.length) add("texputNotes.bib", notes);
-    for (const [name, data] of files) if (/\.(bib|bst)$/.test(name)) add(name, data);
+    for (const [name, data] of files) if (name !== split && /\.(bib|bst)$/.test(name)) add(name, data);
     const size = x.bibliography();
     if (!size) throw Error("BibTeX failed. Check citation keys, bibliography and locally installed style.");
     return new Uint8Array(x.memory.buffer, x.output(), size).slice();
@@ -143,7 +155,16 @@ function compile(module, files, source) {
     const code = x.tectonic_compile();
     const log = td.decode(output("texput.log"));
     const problem = log.match(/^!.*$/m);
-    if (code || problem) throw Error(problem?.[0] || diagnostics.slice(-600) || "TeX failed.");
+    if (problem) {
+        // Only attribute a line to an unambiguous, still-open generated input.
+        // TeX uses parentheses for file nesting. Do not guess across a close.
+        const before = log.slice(Math.max(0, problem.index - 2048), problem.index);
+        const path = before.match(/\((chapters\/[\w-]+\.tex|preamble\.tex)\s[^()]*$/)?.[1];
+        const line = log.slice(problem.index, problem.index + 512).match(/^l\.(\d+)\s/m)?.[1];
+        const where = path && files.has(path) ? path + (line ? ":" + line : "") + " " : "";
+        throw Error(where + problem[0]);
+    }
+    if (code) throw Error(diagnostics.slice(-600) || "TeX failed.");
     const pdf = output("texput.pdf");
     if (td.decode(pdf.subarray(0, 5)) !== "%PDF-" || !td.decode(pdf.slice(-128)).includes("%%EOF")) {
         throw Error("The PDF is incomplete. Check the locally installed fonts.");

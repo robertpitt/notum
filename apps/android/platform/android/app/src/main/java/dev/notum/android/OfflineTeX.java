@@ -5,6 +5,7 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -52,6 +53,11 @@ final class OfflineTeX {
                 started = true;
                 sendNext();
             }
+            @Override public boolean onRenderProcessGone(WebView web, RenderProcessGoneDetail detail) {
+                // Never call stopLoading or evaluateJavascript on a dead renderer.
+                finish(null, "The local TeX renderer stopped. Close other apps and try again.", true);
+                return true;
+            }
         });
         main.postDelayed(timeout, 120000);
         try {
@@ -86,11 +92,15 @@ final class OfflineTeX {
     void cancel() { finish(null, "Cancelled"); }
 
     private void finish(byte[] proof, String message) {
+        finish(proof, message, false);
+    }
+
+    private void finish(byte[] proof, String message, boolean rendererGone) {
         if (closed) return;
         closed = true;
         main.removeCallbacks(timeout);
         IO.execute(this::closeStream);
-        view.stopLoading();
+        if (!rendererGone) view.stopLoading();
         view.destroy();
         completion.finish(proof, message);
     }
@@ -151,6 +161,7 @@ final class OfflineTeX {
                 if (length < 0 || length > (32 << 20)) throw new IOException("Unexpected proof size.");
                 if (length == 0) main.postDelayed(this::status, 150);
                 else view.evaluateJavascript("mobileTeX.report()", raw -> {
+                    if (closed) return;
                     try {
                         report = (String) new JSONTokener(raw).nextValue();
                         receive(new byte[length], 0);

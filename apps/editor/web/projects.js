@@ -366,9 +366,14 @@ export async function profile() {
 // Keep the selected file handle in this page only. The kit is never included
 // in a document transfer, recovery database, application cache or download.
 let engineKit;
-export async function choose_template(names, selected) {
+export async function choose_template(names, selected, split) {
     const templates = choice("LaTeX template", names.split("\n").map(name => [name, name]));
     templates.value = selected;
+    const chapters = element("input");
+    chapters.type = "checkbox";
+    chapters.checked = split;
+    const option = element("label");
+    option.append(chapters, " Split into chapter files");
     const input = element("input");
     input.type = "file";
     input.accept = ".notum-tex";
@@ -376,8 +381,8 @@ export async function choose_template(names, selected) {
     const label = element("label", engineKit ? "Replace local TeX kit" : "Local TeX kit");
     label.append(input);
     const parts = [
-        element("p", "Edit a copy of main.tex with its original companions. Changes here do not update your manuscript."),
-        templates, label,
+        element("p", "Edit a LaTeX copy without changing your manuscript. Split projects keep the preamble and chapters in separate editable files."),
+        templates, option, label,
         element("p", "Use your own trusted .notum-tex kit. The offline worker runs XeTeX, BibTeX and the PDF converter locally. Large projects may exceed browser memory."),
     ];
     if (engineKit) parts.push(element("p", "Current kit · " + engineKit.name));
@@ -385,7 +390,7 @@ export async function choose_template(names, selected) {
     const file = input.files[0] || engineKit;
     if (file.size > (96 << 20)) throw Error("TeX kit exceeds 96 MiB.");
     engineKit = file;
-    return templates.value;
+    return [templates.value, chapters.checked];
 }
 
 export async function edit_tex(project, template) {
@@ -393,9 +398,29 @@ export async function edit_tex(project, template) {
     dialog.className = "project typeset";
     dialog.setAttribute("aria-label", "Edit LaTeX");
     const source = element("textarea");
-    source.setAttribute("aria-label", "main.tex");
+    const paths = project.paths();
+    const files = choice("LaTeX file", paths.map(path => [path, path]));
+    const saved = new Map();
+    const changed = new Set();
+    const positions = new Map();
+    let active = "main.tex";
+    let pending = false;
     source.spellcheck = false;
-    source.value = project.source();
+    function show(path) {
+        const contents = project.source(path);
+        source.value = contents;
+        source.setAttribute("aria-label", path);
+        const [start, end, scroll] = positions.get(path) || [0, 0, 0];
+        source.setSelectionRange(start, end);
+        source.scrollTop = scroll;
+        active = path;
+        if (!saved.has(path)) saved.set(path, source.value);
+    }
+    function flush() {
+        if (pending) project.replace(active, source.value);
+        pending = false;
+    }
+    show(active);
     const status = element("p", "Edit the source or compile it as exported.");
     status.setAttribute("role", "status");
     const detail = element("details");
@@ -407,18 +432,20 @@ export async function edit_tex(project, template) {
     const pdf = element("button", "Download PDF");
     const run = element("button", "Compile");
     actions.append(close, archive, pdf, run);
-    dialog.append(element("h2", "main.tex · " + template), source, status, detail, actions);
+    dialog.append(element("h2", (paths.length > 1 ? "LaTeX" : active) + " · " + template));
+    if (paths.length > 1) dialog.append(files);
+    dialog.append(source, status, detail, actions);
     for (const type of ["keydown", "keyup", "input", "paste", "copy", "cut"]) {
         dialog.addEventListener(type, event => event.stopPropagation());
     }
     let output, worker, timeout;
-    let saved = source.value;
     function stop() {
         clearTimeout(timeout);
         worker?.terminate();
         worker = undefined;
         run.textContent = "Compile";
         source.readOnly = false;
+        files.disabled = false;
     }
     function invalidate() {
         output = undefined;
@@ -430,25 +457,48 @@ export async function edit_tex(project, template) {
         status.textContent = String(reason);
     }
     function leave() {
-        if (saved === source.value || confirm("Discard edits to this LaTeX copy?")) dialog.close();
+        if (!changed.size || confirm("Discard edits to this LaTeX copy?")) dialog.close();
     }
     function protect(event) {
-        if (saved !== source.value) {
+        if (changed.size) {
             event.preventDefault();
             event.returnValue = true;
         }
     }
     dialog.oncancel = event => { event.preventDefault(); leave(); };
     close.onclick = leave;
+    files.onchange = () => {
+        try {
+            flush();
+            positions.set(active, [source.selectionStart, source.selectionEnd, source.scrollTop]);
+            show(files.value);
+        } catch (error) {
+            files.value = active;
+            status.textContent = String(error);
+        }
+    };
     source.oninput = () => {
+        if (worker) stop();
         invalidate();
-        status.textContent = "Source changed. Compile again for a new PDF.";
+        pending = true;
+        const dirty = saved.get(active) !== source.value;
+        if (dirty !== changed.has(active)) {
+            if (dirty) changed.add(active);
+            else changed.delete(active);
+            files.selectedOptions[0].textContent = active + (dirty ? " *" : "");
+        }
+        status.textContent = (changed.size ? changed.size + (changed.size === 1 ? " file changed. " : " files changed. ") : "") +
+            "Compile again for a new PDF.";
         logs.textContent = project.warnings();
     };
     archive.onclick = () => {
         try {
-            download(template + ".zip", project.archive(source.value));
-            saved = source.value;
+            flush();
+            download(template + ".zip", project.archive());
+            saved.clear();
+            saved.set(active, source.value);
+            changed.clear();
+            for (const option of files.options) option.textContent = option.value;
             status.textContent = "Project download requested. Verify your copy before closing.";
         } catch (error) { status.textContent = String(error); }
     };
@@ -460,15 +510,20 @@ export async function edit_tex(project, template) {
         if (worker) return fail("Compilation cancelled.");
         invalidate();
         source.readOnly = true;
+        files.disabled = true;
         run.textContent = "Cancel build";
         status.textContent = "Compiling locally…";
         let current;
         try {
+            flush();
             current = new Worker(new URL("tex-worker.js", document.baseURI));
             worker = current;
             timeout = setTimeout(() => fail("Compilation exceeded two minutes."), 120000);
             current.onerror = event => {
                 if (worker === current) fail(event.message || "The TeX worker stopped.");
+            };
+            current.onmessageerror = () => {
+                if (worker === current) fail("Could not receive the local TeX proof.");
             };
             current.onmessage = ({ data }) => {
                 if (worker !== current) return;
@@ -483,8 +538,9 @@ export async function edit_tex(project, template) {
             };
             const kit = new Uint8Array(await engineKit.arrayBuffer());
             if (worker !== current) return;
-            const files = project.companions();
-            current.postMessage({ kit, source: source.value, files }, [kit.buffer, ...files.map(([, data]) => data.buffer)]);
+            const companions = project.companions();
+            current.postMessage({ kit, source: project.source("main.tex"), files: companions },
+                [kit.buffer, ...companions.map(([, data]) => data.buffer)]);
         } catch (error) { if (dialog.open && worker === current) fail(error); }
     };
     document.body.append(dialog);
@@ -533,4 +589,54 @@ export async function resolve(summary, conflicts) {
     if (await promptUser("Review changes", content, "Download merged project") !== "Download merged project") return null;
     return JSON.stringify(Object.fromEntries(conflicts.map((name, i) =>
         [name, rows[i].querySelector("select").value === "incoming"])));
+}
+
+// One render worker per request so Cancel can interrupt a long manuscript.
+// The second click downloads only a completed archive, with a fresh gesture.
+export async function export_images(module, name, pages, png) {
+    const dialog = element("dialog");
+    dialog.className = "project";
+    dialog.setAttribute("aria-label", "All pages");
+    const heading = element("h2", name);
+    const status = element("p", "Preparing " + pages.length + (png ? " PNG" : " SVG") +
+        " files. The ZIP can contain up to 64 MiB.");
+    status.setAttribute("role", "status");
+    const actions = element("footer");
+    const cancel = element("button", "Cancel");
+    const save = element("button", "Download ZIP");
+    save.disabled = true;
+    actions.append(cancel, save);
+    dialog.append(heading, status, actions);
+    for (const type of ["keydown", "keyup"]) {
+        dialog.addEventListener(type, event => event.stopPropagation());
+    }
+    cancel.onclick = () => dialog.close();
+    const worker = new Worker(new URL("raster.js", document.baseURI), { type: "module" });
+    document.body.append(dialog);
+    try {
+        dialog.showModal();
+        return await new Promise((resolve, reject) => {
+            dialog.onclose = () => resolve(false);
+            worker.onerror = event => reject(event.message || "Cannot start the image renderer.");
+            worker.onmessage = ({ data }) => {
+                worker.terminate();
+                if (data.error) return reject(data.error);
+                if (!(data.archive instanceof Uint8Array)) return reject("Missing image ZIP.");
+                status.textContent = "All " + pages.length + " pages are ready in document order.";
+                save.disabled = false;
+                save.onclick = () => {
+                    try {
+                        download(name, data.archive);
+                        resolve(true);
+                    } catch (error) { reject(error); }
+                };
+            };
+            worker.postMessage({ module });
+            worker.postMessage({ pages, png });
+        });
+    } finally {
+        worker.terminate();
+        if (dialog.open) dialog.close();
+        dialog.remove();
+    }
 }
