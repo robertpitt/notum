@@ -1,11 +1,15 @@
+mod args;
 mod benchmark;
+mod build;
 mod diagnostics;
+mod help;
 mod latex_options;
 mod pdf_options;
+mod watch;
 use notum_latex::check as latex_check;
 mod publish;
 mod transfer;
-use notum_svg::{Output, Prepared, Raster, Result, font_dir, language::ParseError};
+use notum_svg::{Raster, Result, font_dir, language::ParseError};
 use sha2::{Digest, Sha256};
 use std::{
     env,
@@ -13,47 +17,13 @@ use std::{
     process,
 };
 
-const USAGE: &str = "notum editor [INPUT.notum | INPUT.md | --smoke-test | --headless-smoke-test]
-notum check INPUT.notum [--json] [--target latex [--template NAME] [--compile [--engine NAME]]]
-  Offline LaTeX engines: tectonic (default), pdflatex, xelatex, lualatex
-notum validate INPUT.notum [--json]  (check project language without layout)
-notum lint INPUT.notum [--json]      (validate and suggest improvements)
-notum import-math --shorthands  (default control names and replacements as JSON)
-notum import-math INPUT.tex [--fragments] [--only NAME,NAME]  (print a reviewable @math block)
-notum import-math INPUT.tex --recover --only NAME,NAME  (recover literal candidates for review)
-notum preview INPUT.notum [--page N] [--out DIR]
-notum pack INPUT.notum --out DIR
-notum pack INPUT.notum --inspect
-notum build INPUT.notum --project-settings [--bundle] [--out DIR] [--replace]
-notum unpack FILE.notum-project --out NEW_DIR
-notum reconcile BASE LOCAL INCOMING [--prefer local|incoming | --local PATH --incoming PATH ...] [--out NEW_DIR]
-notum build INPUT.notum [--format pdf,html,png,svg,latex,latex-zip,pdf-ua1,pdf-a2u,press-proof] [--out DIR] [--replace] (default PDF)
-  Additional build formats for independent validation, each requires --pdf-title TEXT
-    pdf-ua1
-    pdf-a2u --rgb-icc FILE
-    press-proof --rgb-icc FILE --printer-icc FILE --print-condition TEXT --bleed-mm N
-  Press proofs target PDF/X-4. Trim is inside the page. Preflight with your printer.
-notum png INPUT.notum [--out DIR] [--replace]
-notum svg INPUT.notum [--out DIR] [--replace]
-notum export INPUT.notum [--out DIR] [--replace]
-notum pdf INPUT.notum [--out DIR]
-notum html INPUT.notum [--out DIR]
-notum latex INPUT.notum [--zip] [--out DIR] [--replace]
-  LaTeX options for latex, build and check --target latex:
-    [--template article|report|book|thesis|ieee|acm|springer|elsevier|lncs|revtex|DIR]
-    [--template-assets DIR] [--split] [--anonymous] [--language CODE] [--bibliography bibtex|biblatex] [--bib-style NAME]
-    [--declaration TEXT] [--acknowledgements TEXT] (thesis)
-  Use --body-only with latex or build to export a fragment.
-notum bench INPUT.notum [--runs N]
-notum fonts
-notum --version
-Manuscript commands also accept standalone .md and .markdown files.";
+const USAGE: &str = "invalid command arguments";
 
 fn main() -> process::ExitCode {
-    match run() {
+    match args::run() {
         Ok(status) => status,
         Err(e) => {
-            eprintln!("notum: {e}");
+            eprintln!("{}: {e}", help::status("1;31", "notum"));
             process::ExitCode::FAILURE
         }
     }
@@ -154,29 +124,10 @@ fn import_math(input: &Path, mode: Option<&str>, only: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn run() -> Result<process::ExitCode> {
-    let mut args = env::args_os().skip(1);
-    let command = args.next().ok_or(USAGE)?;
-    let cmd = command.to_str().ok_or(USAGE)?;
-    if matches!(cmd, "check" | "validate" | "lint") {
-        return diagnostics::run(cmd, args);
-    }
-    execute(cmd, args)?;
-    Ok(process::ExitCode::SUCCESS)
-}
-
 fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
     match cmd {
         "reconcile" => return transfer::reconcile(args),
         "pack" | "unpack" => return transfer::run(cmd, args),
-        "--help" | "-h" => {
-            println!("{USAGE}");
-            return Ok(());
-        }
-        "--version" | "-V" => {
-            println!("notum {}", env!("CARGO_PKG_VERSION"));
-            return Ok(());
-        }
         "import-math" => {
             let input = args.next().ok_or(USAGE)?;
             if input == "--shorthands" {
@@ -234,260 +185,7 @@ fn execute(cmd: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -> Res
         "preview" | "export" | "build" | "bench" | "pdf" | "html" | "png" | "svg" | "latex" => {}
         _ => return Err(USAGE.into()),
     }
-    let input = PathBuf::from(args.next().ok_or(USAGE)?);
-    let stem = input
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .filter(|name| !matches!(*name, "." | ".."))
-        .ok_or("invalid source name")?;
-    let mut formats = std::collections::BTreeSet::new();
-    let mut out = Path::new("build").join(if cmd == "build" { stem } else { cmd });
-    let (mut page, mut runs, mut replace) = (1, 11, false);
-    let mut options = latex_options::LatexOptions::default();
-    let mut publication = pdf_options::Publication::default();
-    let mut replay = false;
-    let mut bundle = false;
-    while let Some(flag) = args.next() {
-        match (cmd, flag.to_str()) {
-            ("latex", Some("--zip")) => {
-                formats.insert("latex-zip".to_owned());
-            }
-            ("latex" | "build", _) if options.parse(&flag, &mut args)? => {}
-            ("build", _) if publication.parse(&flag, &mut args)? => {}
-            ("build" | "png" | "svg" | "export" | "latex", Some("--replace")) => replace = true,
-            ("build", Some("--bundle")) if !bundle => bundle = true,
-            ("build", Some("--project-settings")) if !replay => replay = true,
-            ("build", Some("--format")) => {
-                let list = args.next().ok_or(USAGE)?;
-                for format in list.to_str().ok_or(USAGE)?.split(',').map(str::trim) {
-                    if !matches!(
-                        format,
-                        "pdf"
-                            | "html"
-                            | "png"
-                            | "svg"
-                            | "latex"
-                            | "latex-zip"
-                            | "pdf-ua1"
-                            | "pdf-a2u"
-                            | "press-proof"
-                    ) {
-                        return Err(format!(
-                            "unknown output format '{format}', expected pdf, html, png, svg, latex, latex-zip, pdf-ua1, pdf-a2u or press-proof"
-                        )
-                        .into());
-                    }
-                    formats.insert(format.to_owned());
-                }
-            }
-            (
-                "preview" | "build" | "export" | "html" | "pdf" | "png" | "svg" | "latex",
-                Some("--out"),
-            ) => out = args.next().ok_or(USAGE)?.into(),
-            ("preview", Some("--page")) => {
-                page = args.next().ok_or(USAGE)?.to_str().ok_or(USAGE)?.parse()?
-            }
-            ("bench", Some("--runs")) => {
-                runs = args.next().ok_or(USAGE)?.to_str().ok_or(USAGE)?.parse()?
-            }
-            _ => return Err(USAGE.into()),
-        }
-    }
-    let compile_err = |e: Box<dyn std::error::Error>| diagnostic(&input, e.as_ref());
-    if cmd == "bench" {
-        return benchmark::run(&input, runs).map_err(|e| compile_err(e).into());
-    }
-    if replay {
-        if !formats.is_empty() {
-            return Err("--project-settings selects its own formats".into());
-        }
-        let root = input
-            .file_name()
-            .and_then(|n| n.to_str())
-            .ok_or("invalid source name")?;
-        let request = notum_assets::BuildRequest::read(
-            input.parent().ok_or("missing project directory")?,
-            root,
-        )?
-        .ok_or("no shared settings for this manuscript")?;
-        if !options.is_empty() {
-            return Err("do not override portable LaTeX settings".into());
-        }
-        let src = notum_assets::source(&input).map_err(compile_err)?;
-        let (rgb, printer) = publication.inputs()?;
-        if request.title.is_some() {
-            eprintln!(
-                "warning: profile candidates require independent validation and human review"
-            );
-        }
-        return publish::generation(&out, replace, |files| {
-            if bundle {
-                let zip = notum_publish::replay_confirmed(&input, &src, rgb, printer, &request)?;
-                let name = if request.anonymous {
-                    "submission"
-                } else {
-                    stem
-                };
-                return files.add(&format!("{name}.delivery.zip"), &zip);
-            }
-            notum_publish::deliver(&input, &src, rgb, printer, &request, |name, bytes| {
-                files.add(name, bytes)
-            })
-        });
-    }
-    if bundle {
-        return Err("--bundle requires --project-settings".into());
-    }
-    if formats.is_empty() {
-        formats.insert(
-            match cmd {
-                "export" => "svg",
-                "build" => "pdf",
-                _ => cmd,
-            }
-            .to_owned(),
-        );
-    }
-    let tex = formats.contains("latex");
-    let profiles = publication.targets(&formats)?;
-    let zip = formats.contains("latex-zip");
-    let settings = options.finish(tex || zip, false)?;
-    if settings.anonymous
-        && formats
-            .iter()
-            .any(|f| !matches!(f.as_str(), "latex" | "latex-zip"))
-    {
-        eprintln!(
-            "warning: --anonymous applies only to LaTeX. Other formats retain author details."
-        );
-    }
-    let src = notum_assets::source(&input).map_err(compile_err)?;
-    let base = input.parent().unwrap_or(Path::new("."));
-    let (_, parsed) = notum_document::Project::parse_as(
-        &src,
-        base,
-        notum_svg::SourceKind::for_path(&input).unwrap_or_default(),
-    )
-    .map_err(compile_err)?;
-    let prepared = Prepared::new(parsed.paper, base).map_err(compile_err)?;
-    let html = formats
-        .contains("html")
-        .then(|| notum_html::export_prepared(&prepared))
-        .transpose()
-        .map_err(compile_err)?;
-    if cmd == "html"
-        && let Some(article) = &html
-    {
-        return publish::file(&out, &format!("{stem}.html"), article.as_bytes());
-    }
-    let latex = (tex || zip)
-        .then(|| notum_latex::export_prepared_with(&prepared, &settings))
-        .transpose()
-        .map_err(compile_err)?;
-    if let Some(project) = &latex {
-        for warning in &project.warnings {
-            eprintln!("warning: {warning}");
-        }
-    }
-    let logical = |files: &mut publish::Files<'_>| -> Result<()> {
-        if let Some(article) = &html {
-            files.add(&format!("{stem}.html"), article.as_bytes())?;
-        }
-        if let Some(project) = &latex {
-            if tex {
-                let root = if settings.custom.is_some() || settings.split {
-                    "main"
-                } else if settings.anonymous {
-                    "submission"
-                } else {
-                    stem
-                };
-                files.add(&format!("{root}.tex"), project.source.as_bytes())?;
-                for (name, bytes) in &project.files {
-                    files.add(name, bytes)?;
-                }
-            }
-            if zip {
-                let name = if settings.anonymous {
-                    "submission"
-                } else {
-                    stem
-                };
-                files.add(&format!("{name}.zip"), &project.zip()?)?;
-            }
-        }
-        Ok(())
-    };
-    let png = formats.contains("png");
-    let pdf = formats.contains("pdf") || !profiles.is_empty();
-    let svg = formats.contains("svg");
-    if !png && !pdf && !svg && cmd != "preview" {
-        return publish::generation(&out, replace, logical);
-    }
-    let target = match (pdf || png, svg) {
-        (true, false) => Output::Print,
-        (true, true) => Output::SvgAndPrint,
-        (false, _) if cmd == "preview" => Output::PrintPage(page),
-        (false, _) => Output::Svg,
-    };
-    let faces = font_dir();
-    let (pages, report) = prepared.typeset(&faces, target).map_err(compile_err)?;
-    for warning in &report.warnings {
-        eprintln!("warning: {warning}");
-    }
-    match cmd {
-        "preview" => publish::file(
-            &out,
-            &format!("{stem}-{page}.png"),
-            &Raster::new(&report)?.preview(1)?,
-        )?,
-        "pdf" => publish::file(
-            &out,
-            &format!("{stem}.pdf"),
-            &notum_pdf::export_placed_in(&report.pages, &faces, notum_pdf::Profile::Standard, base)
-                .map_err(compile_err)?,
-        )?,
-        _ => publish::generation(&out, replace, |files| {
-            logical(files)?;
-            if formats.contains("pdf") {
-                files.add(
-                    &format!("{stem}.pdf"),
-                    &notum_pdf::export_placed_in(
-                        &report.pages,
-                        &faces,
-                        notum_pdf::Profile::Standard,
-                        base,
-                    )
-                    .map_err(compile_err)?,
-                )?;
-            }
-            for (suffix, profile) in profiles {
-                let data = notum_pdf::export_placed_in(&report.pages, &faces, profile, base)
-                    .map_err(compile_err)?;
-                files.add(&format!("{stem}.{suffix}.pdf"), &data)?;
-                eprintln!(
-                    "warning: {suffix} is a candidate for independent validation and human review"
-                );
-            }
-            if svg || png {
-                let png = png
-                    .then(|| {
-                        // The largest actual canvas can be a later sheet or a spread.
-                        let limit = report
-                            .pages
-                            .iter()
-                            .map(|p| png_workers(p.width, p.height))
-                            .min()
-                            .unwrap_or(1);
-                        Raster::new(&report).map(|r| (r, limit))
-                    })
-                    .transpose()?;
-                write_pages(&pages, files, stem, png)?;
-            }
-            Ok(())
-        })?,
-    }
-    Ok(())
+    build::run(cmd, args)
 }
 
 // The default SVG viewport uses 96 pixels per inch. Budget 32 MiB for

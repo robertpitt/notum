@@ -23,6 +23,9 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
     let mut input = None;
     let mut json = false;
     let mut latex = false;
+    let mut lint = cmd == "lint";
+    let mut syntax_only = cmd == "lint";
+    let mut strict = false;
     let mut options = crate::latex_options::LatexOptions::default();
     let mut compile = false;
     let mut engine = None;
@@ -30,16 +33,22 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
     while let Some(arg) = args.next() {
         if arg == "--json" && !json {
             json = true;
-        } else if cmd == "check" && arg == "--target" && !latex {
+        } else if arg == "--lint" && !lint {
+            lint = true;
+        } else if arg == "--strict" && !strict {
+            strict = true;
+        } else if arg == "--syntax-only" && !syntax_only {
+            syntax_only = true;
+        } else if cmd != "lint" && arg == "--target" && !latex {
             if !args.next().is_some_and(|v| v == "latex") {
                 return Err("expected --target latex".into());
             }
             latex = true;
-        } else if cmd == "check" && options.parse(&arg, &mut args)? {
+        } else if cmd != "lint" && options.parse(&arg, &mut args)? {
             continue;
-        } else if cmd == "check" && arg == "--compile" && !compile {
+        } else if cmd != "lint" && arg == "--compile" && !compile {
             compile = true;
-        } else if cmd == "check" && arg == "--engine" && engine.is_none() {
+        } else if cmd != "lint" && arg == "--engine" && engine.is_none() {
             let name = args.next().ok_or(USAGE)?;
             engine = Some(Engine::parse(name.to_str().ok_or(USAGE)?)?);
         } else if !arg.as_encoded_bytes().starts_with(b"--") && input.is_none() {
@@ -47,6 +56,9 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
         } else {
             return Err(USAGE.into());
         }
+    }
+    if syntax_only && latex {
+        return Err("--syntax-only cannot be combined with --target latex".into());
     }
     let settings = options.finish(latex, true)?;
     if compile && !latex {
@@ -69,8 +81,8 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
                 .push(Diagnostic::error("F0601", ROOT, 0..0, e.to_string()));
             (a, None, None)
         }
-        Ok(src) if cmd == "check" => check(src, base, kind, latex),
-        Ok(src) => (inspect(&src, base, kind, cmd == "lint"), None, None),
+        Ok(src) if !syntax_only => check(src, base, kind, latex, lint),
+        Ok(src) => (inspect(&src, base, kind, lint), None, None),
     };
     let view = View {
         input: &input,
@@ -79,7 +91,7 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
     let ok = !analysis
         .diagnostics
         .iter()
-        .any(|d| d.severity == Severity::Error);
+        .any(|d| d.severity == Severity::Error || (strict && d.severity == Severity::Warning));
     if json {
         let diagnostics: Vec<_> = analysis.diagnostics.iter().map(|d| view.json(d)).collect();
         let mut result = json!({"command":cmd, "input":input.to_string_lossy(), "ok":ok, "pages":pages, "diagnostics":diagnostics});
@@ -94,7 +106,7 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
         for d in &analysis.diagnostics {
             view.print(d);
         }
-        if ok {
+        if ok && !crate::help::quiet() {
             if let Some(stats) = summary {
                 println!(
                     "LaTeX checked {} reference targets, {} cited works and {} figure files",
@@ -118,13 +130,36 @@ pub fn run(cmd: &str, args: impl Iterator<Item = OsString>) -> Result<ExitCode> 
     })
 }
 
-// Keep the compiler authoritative for check, including its resource limits
-// and warnings. Only pay for recovery and suggestion generation after errors.
+/// Add excerpts and suggested fixes to failed watch builds without paying
+/// for a second analysis pass on the successful path.
+pub fn explain(input: &Path) -> bool {
+    let Ok(src) = notum_assets::source(input) else {
+        return false;
+    };
+    let base = input.parent().unwrap_or(Path::new("."));
+    let kind = SourceKind::for_path(input).unwrap_or_default();
+    let analysis = inspect(&src, base, kind, false);
+    let view = View {
+        input,
+        files: &analysis.files,
+    };
+    let mut explained = false;
+    for diagnostic in &analysis.diagnostics {
+        if diagnostic.severity == Severity::Error {
+            view.print(diagnostic);
+            explained = true;
+        }
+    }
+    explained
+}
+
+// Keep the compiler authoritative for layout and resource limits.
 fn check(
     src: String,
     base: &Path,
     kind: SourceKind,
     latex: Option<(notum_latex::Settings, Option<Engine>)>,
+    lint: bool,
 ) -> (Analysis, Option<usize>, Option<Summary>) {
     let compiled = Project::parse_as(&src, base, kind).and_then(|(_, parsed)| {
         let prepared = Prepared::new(parsed.paper, base)?;
@@ -153,9 +188,15 @@ fn check(
     });
     match compiled {
         Ok((pages, warnings, issues, summary)) => {
-            let mut a = Analysis::default();
+            let mut a = if lint {
+                inspect(&src, base, kind, true)
+            } else {
+                Analysis::default()
+            };
             if !warnings.is_empty() || !issues.is_empty() {
-                a.files.add("main.notum", src);
+                if !lint {
+                    a.files.add("main.notum", src);
+                }
                 for warning in warnings {
                     let mut d = compiler_message(&a.files, "F0802", &warning);
                     d.severity = Severity::Warning;
@@ -290,7 +331,14 @@ impl View<'_> {
         eprintln!(
             "{label}: {} [{} {}]",
             d.message,
-            severity(d.severity),
+            crate::help::status(
+                if d.severity == Severity::Error {
+                    "31"
+                } else {
+                    "33"
+                },
+                severity(d.severity)
+            ),
             d.code
         );
         if let Some(pos) = pos

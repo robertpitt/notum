@@ -39,7 +39,9 @@ pub fn file(dir: &Path, name: &str, data: &[u8]) -> Result<()> {
         let _ = fs::remove_file(tmp);
         return Err(e.into());
     }
-    println!("{}", dest.display());
+    if !crate::help::quiet() {
+        println!("{}", dest.display());
+    }
     Ok(())
 }
 
@@ -182,6 +184,18 @@ pub fn generation(
     replace: bool,
     render: impl FnOnce(&mut Files) -> Result<()>,
 ) -> Result<()> {
+    stage(dir, replace, render)?;
+    if !crate::help::quiet() {
+        println!("{}", dir.display());
+    }
+    Ok(())
+}
+
+pub fn stage(
+    dir: &Path,
+    replace: bool,
+    render: impl FnOnce(&mut Files) -> Result<()>,
+) -> Result<()> {
     let name = dir
         .file_name()
         .and_then(|n| n.to_str())
@@ -224,9 +238,7 @@ pub fn generation(
     if result.is_err() {
         let _ = fs::remove_dir_all(stage);
     }
-    result?;
-    println!("{}", dir.display());
-    Ok(())
+    result
 }
 
 #[cfg(test)]

@@ -3,6 +3,10 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 case "${1:-}" in
     web) shift; exec sh "$root/apps/launch-web.sh" "$@" ;;
-    editor) shift; exec sh "$root/apps/launch-editor.sh" "$@" ;;
+    editor)
+        case " $* " in
+            *" --help "*|*" -h "*) ;;
+            *) shift; exec sh "$root/apps/launch-editor.sh" "$@" ;;
+        esac ;;
 esac
 exec cargo run --quiet --locked --release --manifest-path "$root/Cargo.toml" -p notum-cli --bin notum -- "$@"

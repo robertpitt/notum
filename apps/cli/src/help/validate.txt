@@ -1,0 +1,38 @@
+Check a document without writing output files.
+
+Usage
+  notum validate <input> [options]
+
+Arguments
+  <input>                  A .notum, .md or .markdown file
+
+Options
+      --lint               Suggest improvements after validation
+      --syntax-only        Skip layout and pagination checks
+      --strict             Return a failure status for warnings
+      --json               Print machine-readable diagnostics
+
+LaTeX verification
+      --target latex       Check LaTeX export compatibility
+  -t, --template <name>    Select a template or custom directory
+      --compile            Compile the exported document offline
+      --engine <name>      tectonic (default), pdflatex, xelatex or lualatex
+      --template-assets <dir>
+                           Template resources
+      --split              Verify a multi-file project
+      --anonymous          Check an anonymised manuscript
+      --language <code>    Document language
+      --bibliography <id>  auto, bibtex or biblatex
+      --bib-style <name>   Bibliography style
+      --declaration <text> Thesis declaration
+      --acknowledgements <text>
+                           Thesis acknowledgements
+
+  Verification requires a complete document. See 'notum build --help'
+  for the built-in templates.
+
+Examples
+  $ notum validate paper.notum
+  $ notum validate paper.notum --lint --strict
+  $ notum validate paper.notum --syntax-only --json
+  $ notum validate paper.notum --target latex -t ieee --compile

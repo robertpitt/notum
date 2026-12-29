@@ -6,12 +6,14 @@ use std::{
     ffi::{OsStr, OsString},
     fs,
     io::Read,
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 #[derive(Default)]
 pub(crate) struct Publication {
     title: Option<String>,
+    rgb_path: Option<PathBuf>,
+    printer_path: Option<PathBuf>,
     rgb: Option<Vec<u8>>,
     printer: Option<Vec<u8>>,
     condition: Option<String>,
@@ -37,6 +39,28 @@ fn icc(path: &OsStr) -> Result<Vec<u8>> {
 type ProfileInputs<'a> = (Option<&'a [u8]>, Option<&'a [u8]>);
 
 impl Publication {
+    pub fn paths(&self) -> Vec<PathBuf> {
+        self.rgb_path
+            .iter()
+            .chain(&self.printer_path)
+            .cloned()
+            .collect()
+    }
+
+    pub fn reload(&mut self) -> Result<()> {
+        self.rgb = self
+            .rgb_path
+            .as_deref()
+            .map(|p| icc(p.as_os_str()))
+            .transpose()?;
+        self.printer = self
+            .printer_path
+            .as_deref()
+            .map(|p| icc(p.as_os_str()))
+            .transpose()?;
+        Ok(())
+    }
+
     pub fn inputs(&self) -> Result<ProfileInputs<'_>> {
         if self.title.is_some() || self.condition.is_some() || self.bleed.is_some() {
             return Err("do not override portable PDF settings".into());
@@ -54,8 +78,10 @@ impl Publication {
             Some("--pdf-title") if self.title.is_none() => {
                 self.title = Some(value()?.into_string().map_err(|_| USAGE)?)
             }
-            Some("--rgb-icc") if self.rgb.is_none() => self.rgb = Some(icc(&value()?)?),
-            Some("--printer-icc") if self.printer.is_none() => self.printer = Some(icc(&value()?)?),
+            Some("--rgb-icc") if self.rgb_path.is_none() => self.rgb_path = Some(value()?.into()),
+            Some("--printer-icc") if self.printer_path.is_none() => {
+                self.printer_path = Some(value()?.into())
+            }
             Some("--print-condition") if self.condition.is_none() => {
                 self.condition = Some(value()?.into_string().map_err(|_| USAGE)?)
             }

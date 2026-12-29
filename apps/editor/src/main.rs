@@ -752,7 +752,7 @@ impl Render for Workspace {
     }
 }
 
-fn launch(path: Option<PathBuf>, source: String, template: usize, cx: &mut App) {
+fn launch(path: Option<PathBuf>, source: String, template: usize, mode: Mode, cx: &mut App) {
     let path = path.map(|p| std::path::absolute(&p).unwrap_or(p));
     if let Some(path) = &path {
         preferences::remember(path.clone(), cx);
@@ -765,7 +765,14 @@ fn launch(path: Option<PathBuf>, source: String, template: usize, cx: &mut App) 
             ..TitleBar::window_options()
         },
         cx,
-        move |window, cx| cx.new(|cx| Tabs::new(path, source, template, window, cx)),
+        move |window, cx| {
+            cx.new(|cx| {
+                let tabs = Tabs::new(path, source, template, window, cx);
+                tabs.current()
+                    .update(cx, |doc, cx| doc.set_mode(mode, window, cx));
+                tabs
+            })
+        },
     )
     .detach_and_log_err(cx);
     cx.activate(true);
@@ -786,6 +793,7 @@ fn main() {
                     None,
                     ui::TEMPLATES[ui::DOCUMENTATION].source.to_owned(),
                     ui::DOCUMENTATION,
+                    Mode::Split,
                     cx,
                 );
             });
@@ -794,17 +802,41 @@ fn main() {
 
 #[cfg(not(target_family = "wasm"))]
 fn main() -> notum_svg::Result<()> {
-    const USAGE: &str =
-        "notum editor [INPUT.notum | INPUT.md | --smoke-test | --headless-smoke-test]";
-    let mut args = std::env::args_os().skip(1);
-    let path = args.next().map(PathBuf::from);
-    if path.as_deref() == Some(Path::new("--help")) {
-        println!("{USAGE}");
-        return Ok(());
+    let mut path = None;
+    let mut mode = None;
+    for arg in std::env::args_os().skip(1) {
+        let requested = match arg.to_str() {
+            Some("-h" | "--help") => {
+                print!(
+                    "Notum {}\n{}",
+                    env!("CARGO_PKG_VERSION"),
+                    include_str!("../../cli/src/help/editor.txt")
+                );
+                return Ok(());
+            }
+            Some("-V" | "--version") => {
+                println!("notum {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
+            Some("--read") => Mode::Read,
+            Some("--split") => Mode::Split,
+            Some("--write") => Mode::Write,
+            Some("-q" | "--quiet" | "-v" | "--verbose" | "--no-color") => continue,
+            Some("--smoke-test" | "--headless-smoke-test") if path.is_none() => {
+                path = Some(PathBuf::from(arg));
+                continue;
+            }
+            _ if path.is_none() && !arg.as_encoded_bytes().starts_with(b"-") => {
+                path = Some(PathBuf::from(arg));
+                continue;
+            }
+            _ => return Err("unexpected argument. Try 'notum editor --help'.".into()),
+        };
+        if mode.replace(requested).is_some() {
+            return Err("choose one of --write, --split or --read".into());
+        }
     }
-    if args.next().is_some() {
-        return Err(format!("usage: {USAGE}").into());
-    }
+    let mode = mode.unwrap_or(Mode::Split);
     if path.as_deref() == Some(Path::new("--headless-smoke-test")) {
         return smoke::headless();
     }
@@ -827,7 +859,7 @@ fn main() -> notum_svg::Result<()> {
             if smoke {
                 smoke::start(cx);
             } else {
-                launch(path, source, ui::DOCUMENTATION, cx);
+                launch(path, source, ui::DOCUMENTATION, mode, cx);
             }
         });
     Ok(())

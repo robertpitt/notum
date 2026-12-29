@@ -18,7 +18,7 @@ use std::{
     path::{Component, Path, PathBuf},
     sync::OnceLock,
 };
-pub use track::track;
+pub use track::{track, track_inputs};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 pub const MAX_SOURCE: usize = 16 << 20;
@@ -140,12 +140,15 @@ fn project_path(dir: &Path, name: &str) -> Result<PathBuf> {
         path.push(part);
         if path
             .symlink_metadata()
+            .inspect_err(|_| track::probe(&path))
             .map_err(|e| format!("{name}: {e}"))?
             .is_symlink()
         {
+            track::probe(&path);
             return Err(format!("symlink in asset path {name}").into());
         }
     }
+    track::probe(&path);
     Ok(path)
 }
 

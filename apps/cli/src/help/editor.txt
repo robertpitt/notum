@@ -1,0 +1,17 @@
+Open a document in the visual editor.
+
+Usage
+  notum editor [input] [options]
+
+Arguments
+  [input]                  A .notum, .md or .markdown file [default: handbook]
+
+Options
+      --write              Show the source
+      --split              Show the source and preview side by side (default)
+      --read               Show the typeset document
+
+Examples
+  $ notum editor
+  $ notum editor paper.notum --split
+  $ notum editor paper.notum --read

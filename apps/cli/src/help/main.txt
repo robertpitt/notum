@@ -1,0 +1,25 @@
+An offline typesetting system for modern documents.
+
+Usage
+  notum <input> [options]
+  notum <command> [arguments] [options]
+
+Commands
+  build       Typeset a document into one or more formats (default)
+  preview     Render a single page as an image
+  validate    Check a document for errors and warnings
+  editor      Open the visual editor
+
+Build options
+  -f, --format <formats>   Choose output formats [default: pdf]
+  -o, --out <dir>          Choose an output directory
+  -w, --watch              Rebuild when the document or its dependencies change
+
+Examples
+  $ notum paper.notum
+  $ notum paper.notum -f pdf,html --watch
+  $ notum preview paper.notum -p 3
+  $ notum validate paper.notum --lint
+  $ notum editor paper.notum
+
+Run 'notum <command> --help' for options and examples.

@@ -265,12 +265,12 @@ fn lint_is_advisory_and_never_rewrites() {
 }
 
 #[test]
-fn validate_skips_layout_check_preserves_it() {
+fn syntax_only_skips_layout_while_validate_checks_assets() {
     let p = Project::new("no-layout");
     p.write(b"@title { Paper }\n   @figure(\"absent.png\") { Chart }");
-    let valid = report(p.run("validate", &["--json"]), true);
+    let valid = report(p.run("validate", &["--syntax-only", "--json"]), true);
     assert!(valid["pages"].is_null());
-    let check = report(p.run("check", &["--json"]), false);
+    let check = report(p.run("validate", &["--json"]), false);
     let d = &check["diagnostics"][0];
     assert_eq!(d["code"], "F0801");
     assert_eq!(d["primary"]["line"], 2);
@@ -808,4 +808,193 @@ fn kitchen_sync_latex_has_all_glyphs_and_fits_the_lines() {
             assert!(!log.contains("Underfull"));
         }
     }
+}
+
+#[test]
+fn help_is_scoped_to_the_four_public_commands() {
+    let help = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_notum"))
+            .args(args)
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout.clone()).unwrap();
+        success(out);
+        assert!(!text.contains('\x1b'));
+        assert!(text.contains("Examples"));
+        text
+    };
+    let top = help(&[]);
+    assert_eq!(top, help(&["--help"]));
+    let commands = top
+        .split_once("Commands\n")
+        .unwrap()
+        .1
+        .split_once("\n\n")
+        .unwrap()
+        .0;
+    assert_eq!(
+        commands
+            .lines()
+            .map(|line| line.split_whitespace().next().unwrap())
+            .collect::<Vec<_>>(),
+        ["build", "preview", "validate", "editor"]
+    );
+    for (name, flag) in [
+        ("build", "--watch"),
+        ("preview", "--page"),
+        ("validate", "--lint"),
+        ("editor", "--read"),
+    ] {
+        let text = help(&[name, "--help"]);
+        assert!(text.contains(flag));
+        assert_eq!(text, help(&["help", name]));
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_notum"))
+        .args(["watch", "paper.notum"])
+        .output()
+        .unwrap();
+    failure(out, "unknown command");
+}
+
+#[test]
+fn default_build_and_preview_support_short_flags() {
+    let p = Project::new("implicit");
+    p.write(b"First.\n@pagebreak\nSecond.");
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_notum"))
+            .current_dir(&p.0)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    success(run(&["paper.notum"]));
+    let default = fs::read(p.0.join("build/paper/paper.pdf")).unwrap();
+    assert!(default.starts_with(b"%PDF-"));
+    let output = run(&["-q", "build", "-f", "pdf,html", "paper.notum", "-o", "dist"]);
+    assert!(output.stdout.is_empty() && output.stderr.is_empty());
+    success(output);
+    assert_eq!(fs::read(p.0.join("dist/paper.pdf")).unwrap(), default);
+    assert!(p.0.join("dist/paper.html").is_file());
+    success(run(&[
+        "preview",
+        "paper.notum",
+        "-p",
+        "2",
+        "-f",
+        "svg",
+        "--out=preview",
+    ]));
+    let svg = fs::read_to_string(p.0.join("preview/paper-2.svg")).unwrap();
+    assert!(svg.contains("Second.") && !svg.contains("First."));
+    success(run(&[
+        "paper.notum",
+        "-f",
+        "latex",
+        "-t",
+        "ieee",
+        "--zip",
+        "-o",
+        "submit",
+    ]));
+    assert!(p.0.join("submit/paper.zip").is_file());
+    success(run(&[
+        "paper.notum",
+        "--profile",
+        "ua1",
+        "--title",
+        "An article",
+        "-o",
+        "accessible",
+    ]));
+    assert!(p.0.join("accessible/paper.ua1.pdf").is_file());
+    failure(run(&["paper.notum", "--debounce", "3"]), "requires --watch");
+    failure(run(&["preview", "paper.notum", "--watch"]), "notum preview");
+}
+
+#[test]
+fn validate_lint_preserves_page_counts_and_strict_status() {
+    let p = Project::new("strict");
+    p.write(b"Test.  \n");
+    for strict in [false, true] {
+        let mut args = vec!["--lint", "--json"];
+        if strict {
+            args.push("--strict");
+        }
+        let data = report(p.run("validate", &args), !strict);
+        assert_eq!(data["command"], "validate");
+        assert_eq!(data["pages"], 1);
+        assert_eq!(data["diagnostics"][0]["code"], "F0701");
+        assert_eq!(data["diagnostics"][0]["severity"], "warning");
+    }
+    assert_eq!(fs::read_dir(&p.0).unwrap().count(), 1);
+}
+
+#[test]
+fn watch_tracks_dependencies_recovers_and_protects_manual_edits() {
+    use std::{
+        process::Stdio,
+        thread,
+        time::{Duration, Instant},
+    };
+    struct Watcher(std::process::Child);
+    impl Drop for Watcher {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let p = Project::new("watch");
+    let chapter = p.0.join("chapter.notum");
+    let log = p.0.join("watch.log");
+    let out = p.0.join("build/paper");
+    let html = out.join("paper.html");
+    let pdf = out.join("paper.pdf");
+    let wait = |ready: &dyn Fn() -> bool| {
+        let start = Instant::now();
+        while !ready() {
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "{}",
+                fs::read_to_string(&log).unwrap_or_default()
+            );
+            thread::sleep(Duration::from_millis(40));
+        }
+    };
+    let logged = |s: &str| fs::read_to_string(&log).is_ok_and(|t| t.contains(s));
+    let rendered = |s: &str| fs::read_to_string(&html).is_ok_and(|t| t.contains(s));
+    p.write(b"Original.");
+    let _watch = Watcher(
+        Command::new(env!("CARGO_BIN_EXE_notum"))
+            .current_dir(&p.0)
+            .args([
+                "paper.notum",
+                "--watch",
+                "--debounce",
+                "15",
+                "-f",
+                "pdf,html",
+            ])
+            .stdout(Stdio::null())
+            .stderr(fs::File::create(&log).unwrap())
+            .spawn()
+            .unwrap(),
+    );
+    wait(&|| rendered("Original."));
+    let first = fs::read(&pdf).unwrap();
+    p.write(b"@include(\"chapter.notum\")");
+    wait(&|| logged("Build failed"));
+    assert_eq!(fs::read(&pdf).unwrap(), first);
+    fs::write(&chapter, "New chapter.").unwrap();
+    wait(&|| rendered("New chapter."));
+    assert_ne!(fs::read(&pdf).unwrap(), first);
+    fs::write(&chapter, "Another revision.").unwrap();
+    wait(&|| rendered("Another revision."));
+    p.write(b"Original.");
+    wait(&|| rendered("Original."));
+    assert_eq!(fs::read(&pdf).unwrap(), first);
+    fs::write(&html, "keep my edits").unwrap();
+    p.write(b"Last revision.");
+    wait(&|| logged("modified page"));
+    assert_eq!(fs::read_to_string(&html).unwrap(), "keep my edits");
+    assert_eq!(fs::read(pdf).unwrap(), first);
 }

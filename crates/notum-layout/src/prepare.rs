@@ -82,31 +82,66 @@ impl Resources {
     }
 }
 
+enum Manuscript {
+    Owned(Box<Paper>),
+    Shared(Arc<notum_parser::ParsedPaper>),
+}
+
 /// Keep the logical paper and its resolved dependencies together. Borrow for
 /// semantic exports, then consume the same revision for fixed pages.
 pub struct Prepared {
-    pub(super) paper: Paper,
+    paper: Manuscript,
     pub(super) resources: Resources,
 }
 
 impl Prepared {
     pub fn new(paper: Paper, assets: &Path) -> Result<Self> {
         let resources = Resources::load(&paper, assets)?;
-        Ok(Self { paper, resources })
+        Ok(Self {
+            paper: Manuscript::Owned(Box::new(paper)),
+            resources,
+        })
+    }
+
+    /// Share the parser's immutable revision, reloading its assets for each build.
+    pub fn from_revision(parsed: Arc<notum_parser::ParsedPaper>, assets: &Path) -> Result<Self> {
+        let resources = Resources::load(&parsed.paper, assets)?;
+        Ok(Self {
+            paper: Manuscript::Shared(parsed),
+            resources,
+        })
     }
 
     pub fn article(&self) -> (&Paper, &Resources) {
-        (&self.paper, &self.resources)
+        let paper = match &self.paper {
+            Manuscript::Owned(paper) => paper.as_ref(),
+            Manuscript::Shared(parsed) => &parsed.paper,
+        };
+        (paper, &self.resources)
     }
 
     /// Consume the logical input after any reflowable export. Check and
     /// print-only builds return an empty SVG vector.
     pub fn typeset(self, faces: &Path, output: Output) -> Result<(Vec<String>, Report)> {
+        self.typeset_with_caches(faces, output, None)
+    }
+
+    /// Reuse word shaping and paragraph layout across builds. The caller still
+    /// prepares fresh inputs and receives a complete report for each export.
+    pub fn typeset_with_caches(
+        self,
+        faces: &Path,
+        output: Output,
+        caches: Option<(&mut notum_fonts::ShapeCache, &mut ParagraphCache)>,
+    ) -> Result<(Vec<String>, Report)> {
+        let (cache, paragraphs) = caches.unzip();
         let mut report = Report::default();
         let pages = compose_pages(
             self.article(),
             faces,
             Options {
+                cache,
+                paragraphs,
                 report: Some(&mut report),
                 output,
                 ..Default::default()

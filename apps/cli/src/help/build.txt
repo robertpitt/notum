@@ -1,0 +1,70 @@
+Typeset a document into one or more formats.
+
+Usage
+  notum <input> [options]
+  notum build <input> [options]
+
+Arguments
+  <input>                  A .notum, .md or .markdown file
+
+Options
+  -f, --format <formats>   Comma-separated formats [default: pdf]
+  -o, --out <dir>          Output directory [default: build/<name>]
+      --replace            Replace a previous, unmodified Notum build
+      --open               Open the first successful output
+      --project-settings   Use the project's saved output settings
+      --bundle             Bundle outputs from --project-settings in a ZIP
+
+Watch mode
+  -w, --watch              Rebuild on save until you press Ctrl+C
+      --debounce <ms>      Wait for changes to settle [default: 150]
+
+  Watch mode updates unmodified builds automatically. Failed builds
+  leave the last successful output in place.
+
+Formats
+  pdf          PDF document
+  html         Standalone web page
+  svg          One vector image per page
+  png          One raster image per page
+  latex        Editable LaTeX source
+
+PDF options
+      --profile <name>     standard (default), ua1, a2u or x4
+      --title <text>       Document title for a PDF profile
+      --rgb-icc <file>     RGB colour profile
+      --printer-icc <file> Printer colour profile
+      --print-condition <text>
+                           Printing condition
+      --bleed <mm>         Bleed in millimetres
+
+  PDF/UA-1 requires a title. PDF/A-2u also requires an RGB profile.
+  PDF/X-4 additionally needs a printer profile, print condition and bleed.
+  Validate these files independently before publication.
+
+LaTeX options
+  -t, --template <name>    Built-in template or custom directory
+      --template-assets <dir>
+                           Template resources
+      --zip                Package LaTeX files in a ZIP archive
+      --split              Split the source into separate files
+      --anonymous          Omit author details from LaTeX
+      --language <code>    Document language
+      --bibliography <id>  auto, bibtex or biblatex
+      --bib-style <name>   Bibliography style
+      --declaration <text> Thesis declaration
+      --acknowledgements <text>
+                           Thesis acknowledgements
+      --body-only          Export a document fragment
+
+Templates
+  article    report    book      thesis    ieee
+  acm        springer  elsevier  lncs      revtex
+
+Examples
+  $ notum paper.notum
+  $ notum build paper.notum -f pdf,html -o dist
+  $ notum paper.notum --watch --open
+  $ notum build paper.notum --watch --debounce 250
+  $ notum paper.notum -f latex -t ieee --zip
+  $ notum paper.notum --profile ua1 --title "My paper"
