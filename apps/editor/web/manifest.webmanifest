@@ -1,0 +1,22 @@
+{
+    "name": "Notum",
+    "short_name": "Notum",
+    "description": "Read, write and typeset Notum documents on this device.",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#f2f2f8",
+    "theme_color": "#4847b6",
+    "icons": [
+        { "src": "notum-192.png", "sizes": "192x192", "type": "image/png" },
+        { "src": "notum-512.png", "sizes": "512x512", "type": "image/png" }
+    ],
+    "file_handlers": [
+        {
+            "action": "./",
+            "accept": { "text/x-notum": [".notum"] },
+            "launch_type": "single-client"
+        }
+    ],
+    "launch_handler": { "client_mode": "focus-existing" }
+}

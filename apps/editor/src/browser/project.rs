@@ -18,6 +18,7 @@ pub(crate) enum Action {
 
 #[wasm_bindgen(module = "/web/projects.js")]
 extern "C" {
+    fn install_file_imports(dispatch: JsValue, limit: usize);
     #[wasm_bindgen(catch)]
     async fn pick(
         folder: bool,
@@ -64,6 +65,26 @@ extern "C" {
     fn copy(this: &Selection) -> JsValue;
     #[wasm_bindgen(method, getter)]
     fn draft(this: &Selection) -> Option<String>;
+}
+
+// Resolve the active workspace only after the file has been read. The user
+// may have switched tabs or closed the original one in the meantime.
+pub(crate) fn enable_file_imports(window: &Window, cx: &Context<Tabs>) {
+    let tabs = cx.weak_entity();
+    let mut window = window.to_async(cx);
+    let dispatch =
+        Closure::<dyn FnMut(JsValue) -> Result<(), JsValue>>::own_aborting(move |input| {
+            let doc = Opened::parse(input).map_err(|e| JsValue::from_str(&e.to_string()))?;
+            window
+                .update(|_, cx| {
+                    let tabs = tabs.upgrade().ok_or("The editor has closed.")?;
+                    let current = tabs.read(cx).current().clone();
+                    current.update(cx, |_, cx| cx.emit(TabRequest::Import(doc)));
+                    Ok(())
+                })
+                .map_err(|e| JsValue::from_str(&e.to_string()))?
+        });
+    install_file_imports(dispatch.into_js_value(), MAX_SOURCE);
 }
 
 #[derive(Clone, Default)]

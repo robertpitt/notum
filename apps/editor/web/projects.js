@@ -128,9 +128,65 @@ export async function pick(folder, limit, packageLimit, maxBytes, maxFiles) {
         if (file.size > packageLimit) throw Error("Project exceeds the package size limit.");
         return { payload: new Uint8Array(await file.arrayBuffer()) };
     }
+    return readSource(file, limit);
+}
+
+async function readSource(file, limit) {
     if (file.size > limit) throw Error("Source exceeds 16 MiB.");
     if (!/\.(notum|md|markdown)$/i.test(file.name)) throw Error("Choose a Notum or Markdown file.");
-    return { root: file.name, standalone: text.decode(await file.arrayBuffer()) };
+    const bytes = await file.arrayBuffer();
+    try {
+        return { root: file.name, standalone: text.decode(bytes) };
+    } catch {
+        throw Error("The manuscript must be UTF-8 text.");
+    }
+}
+
+// The editor owns its tabs, including unsaved drafts. A file launch imports
+// an independent snapshot through the same Rust path as Open. Never retain
+// the OS handle, ask for write access or navigate an existing client.
+export function install_file_imports(dispatch, limit) {
+    let pending = Promise.resolve();
+    function enqueue(files) {
+        pending = pending.then(async () => {
+            for (const item of files) {
+                try {
+                    if (!/\.notum$/i.test(item.name)) throw Error("Choose a .notum file.");
+                    const file = item.kind === "file" ? await item.getFile() : item;
+                    dispatch(await readSource(file, limit));
+                } catch (error) {
+                    await rejected(String(error.message ?? error));
+                }
+            }
+        });
+    }
+    window.launchQueue?.setConsumer(({ files }) => {
+        if (files?.length) enqueue(files);
+    });
+    const hint = document.getElementById("drop-hint");
+    window.addEventListener("dragover", event => {
+        if (!event.dataTransfer?.types.includes("Files")) return;
+        event.dataTransfer.dropEffect = "copy";
+        hint.hidden = false;
+    }, true);
+    window.addEventListener("dragleave", event => {
+        if (!event.relatedTarget) hint.hidden = true;
+    }, true);
+    window.addEventListener("drop", event => {
+        hint.hidden = true;
+        if (!event.dataTransfer?.types.includes("Files")) return;
+        event.stopImmediatePropagation();
+        // DataTransfer is protected as soon as this event returns.
+        enqueue(Array.from(event.dataTransfer.files));
+    }, true);
+
+    // Installing the app caches the shell only. Saving a project offline
+    // remains a separate, explicit choice in both standalone and web modes.
+    const cacheApp = () => install().catch(error => promptUser("Offline setup failed", [
+        element("p", error.message + " Reopen Notum while online to retry.")
+    ], "OK"));
+    window.addEventListener("appinstalled", cacheApp, { once: true });
+    if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) cacheApp();
 }
 
 export async function edit(entries) {
@@ -182,10 +238,13 @@ async function install() {
     if (!worker) throw Error("Offline installer unavailable.");
     await new Promise((resolve, reject) => {
         function changed() {
+            if (worker.state !== "activated" && worker.state !== "redundant") return;
+            worker.removeEventListener("statechange", changed);
             if (worker.state === "activated") resolve();
-            if (worker.state === "redundant") reject(Error("Unable to cache the editor. Check storage and reconnect."));
+            else reject(Error("Unable to cache the editor. Check storage and reconnect."));
         }
-        worker.onstatechange = changed;
+        // Saving a project can race with installation of the app itself.
+        worker.addEventListener("statechange", changed);
         changed();
     });
 }

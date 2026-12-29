@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import tarfile
@@ -12,7 +13,47 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
-WINDOWS = "x86_64-pc-windows-msvc"
+DESKTOP = ROOT / "apps/editor/packaging"
+
+
+def is_windows(host):
+    return host.endswith("-pc-windows-msvc")
+
+
+def stage_desktop(package, host, version, release):
+    """Ship opt-in desktop integration without changing the build machine."""
+    shutil.copy(DESKTOP / "INSTALL.md", package)
+    icons = DESKTOP / "icons"
+    if host.endswith("-apple-darwin"):
+        contents = package / "Notum.app/Contents"
+        resources = contents / "Resources"
+        resources.mkdir(parents=True)
+        with (ROOT / "apps/editor/macos/Info.plist").open("rb") as source:
+            info = plistlib.load(source)
+        info.update(CFBundleVersion=version, CFBundleShortVersionString=version)
+        with (contents / "Info.plist").open("wb") as dest:
+            plistlib.dump(info, dest)
+        for name in ("notum.icns", "text-x-notum.icns"):
+            shutil.copy(icons / name, resources)
+        shutil.copytree(package / "notices", resources / "notices")
+        # The app can move to Applications on its own. Use the restored
+        # embedded-font build and keep the CLI's sibling entry point.
+        executable = contents / "MacOS" / info["CFBundleExecutable"]
+        executable.parent.mkdir()
+        shutil.copy(release / "notum-editor", executable)
+        (package / "notum-editor").symlink_to(executable.relative_to(package))
+    elif is_windows(host) or "-linux-" in host:
+        assets = package / "desktop"
+        assets.mkdir()
+        if is_windows(host):
+            shutil.copy(DESKTOP / "Register-Notum.ps1", package)
+            extension = "ico"
+        else:
+            shutil.copy(DESKTOP / "install-desktop.sh", package)
+            shutil.copy(DESKTOP / "notum.xml", assets)
+            extension = "svg"
+        for name in ("notum", "text-x-notum"):
+            shutil.copy(icons / f"{name}.{extension}", assets)
 
 
 def output(*args):
@@ -42,7 +83,7 @@ def archive(package, host):
         newline="\n",
     )
     extracted = package.parent / "verify"
-    if host == WINDOWS:
+    if is_windows(host):
         candidate = package.parent / (package.name + ".zip")
         with zipfile.ZipFile(candidate, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
             for path in [*paths, package / "SHA256SUMS"]:
@@ -237,7 +278,7 @@ def main():
         for line in output("rustc", "-vV").splitlines()
         if line.startswith("host:")
     )
-    suffix = ".exe" if host == WINDOWS else ""
+    suffix = ".exe" if is_windows(host) else ""
     meta = json.loads(
         output(
             "cargo",
@@ -261,6 +302,8 @@ def main():
         release = Path(meta["target_directory"]) / "release"
         try:
             for executable, build in builds.items():
+                if executable == "notum-editor" and host.endswith("-apple-darwin"):
+                    continue  # stage_desktop uses the standalone build below.
                 subprocess.run([*build, "--features", "notum-fonts/shared-fallbacks"], check=True)
                 shutil.copy(release / (executable + suffix), package)
         finally:
@@ -276,7 +319,15 @@ def main():
         shutil.copy("examples/kitchen-sync.notum", package / "examples")
         shutil.copytree("apps/cli/notices", package / "notices")
         notices(meta, package / "notices")
+        stage_desktop(package, host, version, release)
+        if host.endswith("-apple-darwin"):
+            subprocess.run(
+                ["codesign", "--force", "--sign", "-", "--timestamp=none", package / "Notum.app"],
+                check=True,
+            )
         candidate, unpacked = archive(package, host)
+        if host.endswith("-apple-darwin"):
+            subprocess.run(["codesign", "--verify", "--strict", unpacked / "Notum.app"], check=True)
         cli = "notum" + suffix
         hashes = smoke(unpacked / cli, work, release / cli)
         destination = dist / candidate.name
@@ -307,7 +358,7 @@ def main():
             "package_sha256": save_artifact(candidate, destination),
             "outputs": hashes,
         }
-        if host == WINDOWS:
+        if is_windows(host):
             # Publish the CLI tested without neighbouring resources, never
             # the smaller shared-font build that needs the rest of the ZIP.
             evidence["standalone_sha256"] = save_artifact(

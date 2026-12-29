@@ -2,6 +2,8 @@
 
 extern crate gpui_kit as gpui;
 mod commands;
+#[cfg(not(target_family = "wasm"))]
+mod desktop;
 mod document;
 mod folding;
 mod latex;
@@ -752,7 +754,14 @@ impl Render for Workspace {
     }
 }
 
-fn launch(path: Option<PathBuf>, source: String, template: usize, mode: Mode, cx: &mut App) {
+fn launch(
+    path: Option<PathBuf>,
+    source: String,
+    template: usize,
+    mode: Mode,
+    #[cfg(not(target_family = "wasm"))] incoming: async_channel::Receiver<PathBuf>,
+    cx: &mut App,
+) {
     let path = path.map(|p| std::path::absolute(&p).unwrap_or(p));
     if let Some(path) = &path {
         preferences::remember(path.clone(), cx);
@@ -770,6 +779,8 @@ fn launch(path: Option<PathBuf>, source: String, template: usize, mode: Mode, cx
                 let tabs = Tabs::new(path, source, template, window, cx);
                 tabs.current()
                     .update(cx, |doc, cx| doc.set_mode(mode, window, cx));
+                #[cfg(not(target_family = "wasm"))]
+                desktop::listen(incoming, window, cx);
                 tabs
             })
         },
@@ -802,9 +813,11 @@ fn main() {
 
 #[cfg(not(target_family = "wasm"))]
 fn main() -> notum_svg::Result<()> {
-    let mut path = None;
+    let mut paths = Vec::new();
     let mut mode = None;
-    for arg in std::env::args_os().skip(1) {
+    let mut smoke = false;
+    let mut args = std::env::args_os().skip(1);
+    while let Some(arg) = args.next() {
         let requested = match arg.to_str() {
             Some("-h" | "--help") => {
                 print!(
@@ -822,12 +835,19 @@ fn main() -> notum_svg::Result<()> {
             Some("--split") => Mode::Split,
             Some("--write") => Mode::Write,
             Some("-q" | "--quiet" | "-v" | "--verbose" | "--no-color") => continue,
-            Some("--smoke-test" | "--headless-smoke-test") if path.is_none() => {
-                path = Some(PathBuf::from(arg));
-                continue;
+            Some("--") => {
+                paths.extend(args.map(PathBuf::from));
+                break;
             }
-            _ if path.is_none() && !arg.as_encoded_bytes().starts_with(b"-") => {
-                path = Some(PathBuf::from(arg));
+            Some("--headless-smoke-test") if paths.is_empty() && args.len() == 0 => {
+                return smoke::headless();
+            }
+            Some("--smoke-test") if paths.is_empty() && args.len() == 0 => {
+                smoke = true;
+                break;
+            }
+            _ if !arg.as_encoded_bytes().starts_with(b"-") => {
+                paths.push(PathBuf::from(arg));
                 continue;
             }
             _ => return Err("unexpected argument. Try 'notum editor --help'.".into()),
@@ -836,32 +856,30 @@ fn main() -> notum_svg::Result<()> {
             return Err("choose one of --write, --split or --read".into());
         }
     }
+    let mut paths = paths.into_iter();
+    let path = paths.next();
     let mode = mode.unwrap_or(Mode::Split);
-    if path.as_deref() == Some(Path::new("--headless-smoke-test")) {
-        return smoke::headless();
-    }
-    let smoke = path.as_deref() == Some(Path::new("--smoke-test"));
     let source = match path.as_ref() {
         _ if smoke => String::new(),
         Some(path) => notum_assets::source(path)?,
         None => ui::TEMPLATES[ui::DOCUMENTATION].source.to_owned(),
     };
-    gpui_kit::application()
-        .with_assets(syntax::Assets)
-        .run(move |cx| {
-            initialize(cx, smoke);
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            if smoke {
-                smoke::start(cx);
-            } else {
-                launch(path, source, ui::DOCUMENTATION, mode, cx);
+    let app = gpui_kit::application().with_assets(syntax::Assets);
+    let incoming = desktop::open_requests(&app, paths);
+    app.run(move |cx| {
+        initialize(cx, smoke);
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
             }
-        });
+        })
+        .detach();
+        if smoke {
+            smoke::start(cx);
+        } else {
+            launch(path, source, ui::DOCUMENTATION, mode, incoming, cx);
+        }
+    });
     Ok(())
 }
 

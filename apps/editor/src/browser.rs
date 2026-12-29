@@ -7,7 +7,7 @@ use async_channel::{Receiver, Sender};
 use document::{Build, Document, Page, Revisions};
 use notum_assets::SourceKind;
 use notum_session::SharedSession;
-pub(super) use project::{Action, Opened, Project};
+pub(super) use project::{Action, Opened, Project, enable_file_imports};
 use wasm_bindgen::prelude::*;
 use web_sys::Worker;
 

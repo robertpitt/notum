@@ -141,7 +141,7 @@ def check_projects(page, url, observe):
     }""")
     command(page, "save project offline")
     page.wait_for_function("navigator.serviceWorker.controller && document.querySelector('#storage').textContent")
-    assert page.evaluate("""async () => {
+    assert page.evaluate(r"""async () => {
         const prefix = "notum-shell:" + location.href;
         const names = await caches.keys();
         const shell = names.filter(name => name.startsWith(prefix + ":"));
@@ -149,7 +149,8 @@ def check_projects(page, url, observe):
             shell[0] === prefix + ":old") return false;
         const requests = await (await caches.open(shell[0])).keys();
         return requests.some(r => r.url.endsWith(".wasm")) && requests.every(r =>
-            r.url.startsWith(location.href) && /[.](html|js|wasm)$/.test(r.url));
+            r.url.startsWith(location.href) &&
+            /([.](html|js|wasm)|\/manifest\.webmanifest|\/notum-(192|512)\.png)$/.test(r.url));
     }""")
     page.context.set_offline(True)
     try:

@@ -24,6 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 -B -m unittest discover -s .github/scripts
+      - run: python3 -B -m unittest discover -s apps/editor/packaging
       - id: version
         run: python3 .github/scripts/version.py plan
 
@@ -38,7 +39,13 @@ jobs:
       matrix:
         # Ubuntu 26.04's LuaTeX cannot read its installed Unicode tables with
         # openin_any=p. Keep the restricted TeX checks on 24.04 for now.
-        os: [macos-latest, ubuntu-24.04]
+        include:
+          - os: macos-latest
+            host: aarch64-apple-darwin
+          - os: ubuntu-24.04
+            host: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            host: aarch64-unknown-linux-gnu
     runs-on: ${{ matrix.os }}
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -57,7 +64,7 @@ jobs:
           rustup override set "$channel"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ${{ env.VERIFY_PROFILE }}
+          key: ${{ matrix.host }}-${{ env.VERIFY_PROFILE }}
           cache-bin: false
       - run: cargo fmt --all --check
       - name: Check embedded face fingerprints
@@ -70,7 +77,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev libfontconfig1-dev libwayland-dev libasound2-dev
       - name: Fetch dependencies for this host
         run: |
-          cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
+          rustc -vV | grep -Fx 'host: ${{ matrix.host }}'
+          cargo fetch --locked --target ${{ matrix.host }}
       - run: cargo clippy --workspace --offline --locked --all-targets -- -D warnings
       - name: Run workspace tests
         if: env.VERIFY_PROFILE == 'dev'
@@ -82,7 +90,7 @@ jobs:
           cargo test --workspace --offline --locked --release --all-targets
           cargo test --workspace --offline --locked --release --doc
       - name: Compile the academic LaTeX corpus
-        if: runner.os == 'Linux'
+        if: matrix.os == 'ubuntu-24.04'
         run: |
           sudo apt-get install -y --no-install-recommends texlive-latex-extra texlive-xetex texlive-luatex \
             texlive-publishers texlive-bibtex-extra texlive-fonts-recommended texlive-fonts-extra \
@@ -136,8 +144,15 @@ jobs:
           overwrite: true
           retention-days: 7
           compression-level: 0
-      - name: Exercise native package and verify HTML in Chrome
+      - name: Exercise native package and check the shipped binaries
         if: needs.plan.outputs.publish == 'true'
+        run: |
+          python3 apps/cli/tools/release.py
+          python3 .github/scripts/check_desktop.py ${{ matrix.host }} ${{ needs.plan.outputs.version }}
+          cd build/dist
+          shasum -a 256 -c *.sha256
+      - name: Verify HTML in Chrome
+        if: needs.plan.outputs.publish == 'true' && matrix.os != 'ubuntu-24.04-arm'
         run: |
           python3 -m pip install playwright==1.42.0
           if [ "$RUNNER_OS" = macOS ]; then
@@ -145,17 +160,14 @@ jobs:
           else
             export CHROMIUM="$(command -v google-chrome)"
           fi
-          python3 apps/cli/tools/release.py
           python3 apps/cli/tools/qualify.py > build/article-v1.json
           target/release/notum build examples/kitchen-sync.notum --format html --out build/qualification
           python3 crates/notum-html/tests/check_browser.py build/qualification/kitchen-sync.html
-          cd build/dist
-          shasum -a 256 -c *.sha256
       - name: Save verified release files
         if: needs.plan.outputs.publish == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: notum-${{ runner.os }}
+          name: notum-${{ matrix.host }}
           path: |
             build/dist/notum-*.tar.gz
             build/dist/notum-*.tar.gz.sha256
@@ -166,12 +178,22 @@ jobs:
           compression-level: 0
 
   windows:
-    name: Windows (x64 MSVC)
+    name: Windows (${{ matrix.arch }} MSVC)
     needs: plan
     concurrency:
-      group: notum-windows-${{ needs.plan.outputs.publish == 'true' && github.run_id || github.ref }}
+      group: notum-windows-${{ matrix.arch }}-${{ needs.plan.outputs.publish == 'true' && github.run_id || github.ref }}
       cancel-in-progress: true
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+            host: x86_64-pc-windows-msvc
+          - os: windows-11-arm
+            arch: ARM64
+            host: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"
     steps:
@@ -183,32 +205,48 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - run: python -B -m unittest discover -s apps/editor/packaging
       - name: Install the pinned MSVC toolchain
         run: |
           $channel = python -c "import tomllib; print(tomllib.load(open('rust-toolchain.toml', 'rb'))['toolchain']['channel'])"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $toolchain = "$($channel)-x86_64-pc-windows-msvc"
+          $toolchain = "$($channel)-${{ matrix.host }}"
           rustup toolchain install $toolchain --profile minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           rustup override set $toolchain
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((rustc -vV) -notcontains 'host: ${{ matrix.host }}') { throw "Expected ${{ matrix.host }}" }
+      - name: Locate the Windows SDK shader compiler
+        if: matrix.arch == 'ARM64'
+        run: |
+          # GPUI compiles Direct3D bytecode at build time. Some SDKs only
+          # supply x64 fxc, which runs under Windows 11's x64 emulation.
+          $sdk = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
+          $fxc = foreach ($arch in 'arm64', 'x64') {
+            Get-ChildItem "$sdk\*\$arch\fxc.exe" -File -ErrorAction SilentlyContinue | Sort-Object FullName -Descending
+          }
+          if (-not $fxc) { throw "No fxc.exe found in $sdk" }
+          "GPUI_FXC_PATH=$(($fxc | Select-Object -First 1).FullName)" >> $env:GITHUB_ENV
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: windows-release
+          key: ${{ matrix.host }}-release
           cache-bin: false
-      - run: cargo fetch --locked --target x86_64-pc-windows-msvc
+      - run: cargo fetch --locked --target ${{ matrix.host }}
       - name: Build and smoke-test the standalone CLI and extracted desktop ZIP
         run: python apps/cli/tools/release.py
+      - name: Check the shipped binaries
+        run: python .github/scripts/check_desktop.py ${{ matrix.host }} ${{ needs.plan.outputs.version }}
       - name: Save verified Windows release files
         if: needs.plan.outputs.publish == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: notum-Windows
+          name: notum-${{ matrix.host }}
           path: |
-            build/dist/notum-*-x86_64-pc-windows-msvc.zip
-            build/dist/notum-*-x86_64-pc-windows-msvc.zip.sha256
-            build/dist/notum-*-x86_64-pc-windows-msvc.exe
-            build/dist/notum-*-x86_64-pc-windows-msvc.exe.sha256
-            build/dist/notum-*-x86_64-pc-windows-msvc.evidence.json
+            build/dist/notum-*-${{ matrix.host }}.zip
+            build/dist/notum-*-${{ matrix.host }}.zip.sha256
+            build/dist/notum-*-${{ matrix.host }}.exe
+            build/dist/notum-*-${{ matrix.host }}.exe.sha256
+            build/dist/notum-*-${{ matrix.host }}.evidence.json
           if-no-files-found: error
           overwrite: true
           retention-days: 7
@@ -334,11 +372,12 @@ jobs:
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="v$version"
           assets=()
-          for host in aarch64-apple-darwin x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+          for host in aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
+                      x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
             base="notum-$version-$host"
             archive="$base.tar.gz"
             standalone=""
-            if [[ $host == x86_64-pc-windows-msvc ]]; then
+            if [[ $host == *-pc-windows-msvc ]]; then
               archive="$base.zip"
               digest=$(sha256sum "$base.exe")
               [[ $(cat "$base.exe.sha256") == "$digest" ]]

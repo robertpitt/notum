@@ -4,12 +4,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <base href="./">
 <title>Notum · Documentation</title>
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#4847b6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="notum-192.png">
+<link rel="apple-touch-icon" href="notum-192.png">
 <style>
 html, body { margin: 0; height: 100%; overflow: hidden; background: #f2f2f8; color: #39394e; font: 16px system-ui; }
 #storage { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #loading { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
 body:has(canvas) #loading { display: none; }
+#drop-hint {
+    position: fixed; inset: 16px; z-index: 10; pointer-events: none;
+    border: 2px dashed #4847b6; border-radius: 14px; background: #f2f2f8ed;
+    color: #343192; font-weight: 600;
+}
+#drop-hint:not([hidden]) { display: grid; place-content: center; }
 dialog.project {
     color: inherit; border: 1px solid #d4d4df; border-radius: 16px; padding: 24px;
     width: min(30rem, 80vw); max-height: 80vh; box-shadow: 0 16px 64px #16152c44;
@@ -37,7 +46,14 @@ dialog.project {
 <body>
 <output id="storage" aria-live="polite"></output>
 <div id="loading" role="status">Opening Notum…</div>
+<div id="drop-hint" hidden>Open a .notum file in a new tab</div>
 <script type="module">
+// Keep a file dropped while Wasm is loading from navigating away.
+for (const type of ["dragover", "drop"]) {
+    window.addEventListener(type, event => {
+        if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    }, true);
+}
 try {
     const { default: init } = await import("./notum-editor.js");
     await init();

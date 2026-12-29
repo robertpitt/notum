@@ -94,7 +94,23 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
     let explorer_point = |cx: &mut AsyncApp, name: &str| {
         cx.update(|cx| tabs.read(cx).current().read(cx).explorer_point(name))
     };
-    let reload_path = examples.path().join("reload.notum");
+    let reload_path = examples.path().join("draft #1 α.notum");
+    let drop_manuscript = |cx: &mut AsyncApp| {
+        handle
+            .update(cx, |_, window, cx| {
+                let position = point(px(180.), px(180.));
+                let paths = ExternalPaths([reload_path.clone()].into_iter().collect());
+                for event in [
+                    FileDropEvent::Entered { position, paths },
+                    FileDropEvent::Pending { position },
+                    FileDropEvent::Submit { position },
+                    FileDropEvent::Ended,
+                ] {
+                    window.dispatch_event(PlatformInput::FileDrop(event), cx);
+                }
+            })
+            .unwrap();
+    };
     let mut dirty_since = None;
     let mut stage = 0;
     let at = EXAMPLE.find("Colour & spacing").unwrap();
@@ -1062,9 +1078,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
             }) =>
             {
                 std::fs::write(&reload_path, "# Original").unwrap();
-                cx.update(|cx| {
-                    workspace.update(cx, |app, cx| app.open_path(reload_path.clone(), cx))
-                });
+                drop_manuscript(cx);
             }
             37 if cx.update(|cx| {
                 let doc = tabs.read(cx).current().read(cx);
@@ -1095,6 +1109,9 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                     .unwrap();
                 assert!(cx.update(|cx| tabs.read(cx).current().read(cx).dirty));
                 std::fs::write(&reload_path, "# External").unwrap();
+                let original = cx.update(|cx| tabs.read(cx).current().clone());
+                drop_manuscript(cx);
+                assert_eq!(cx.update(|cx| tabs.read(cx).current().clone()), original);
                 dirty_since = Some(Instant::now());
             }
             39 if dirty_since.unwrap().elapsed() >= Duration::from_millis(1100) => {

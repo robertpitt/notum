@@ -60,7 +60,10 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) -> Self {
         #[cfg(target_family = "wasm")]
-        browser::enable_pinch(window, cx);
+        {
+            browser::enable_pinch(window, cx);
+            browser::enable_file_imports(window, cx);
+        }
         let target = cx.weak_entity();
         let handle = window.window_handle();
         // Snippet navigation must run before Kit's Tab indentation. One
@@ -261,7 +264,8 @@ impl Tabs {
     }
 
     #[cfg(not(target_family = "wasm"))]
-    fn open(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+        let path = std::path::absolute(&path).unwrap_or(path);
         if let Some(i) = self.existing(&path, cx) {
             self.activate(i, false, w, cx);
             return;
@@ -502,7 +506,26 @@ impl Tabs {
 }
 
 impl Render for Tabs {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(not(target_family = "wasm"))]
+        return div()
+            .size_full()
+            .relative()
+            .on_drop(_cx.listener(|tabs, paths: &ExternalPaths, window, cx| {
+                for path in paths.paths() {
+                    tabs.open(path.clone(), window, cx);
+                }
+            }))
+            .child(self.current().clone())
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .drag_over::<ExternalPaths>(|style, _, _, _| {
+                        style.border_2().border_color(rgb(color::ACCENT))
+                    }),
+            );
+        #[cfg(target_family = "wasm")]
         self.current().clone()
     }
 }

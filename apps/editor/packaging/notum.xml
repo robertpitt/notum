@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+    <mime-type type="text/x-notum">
+        <comment>Notum manuscript</comment>
+        <sub-class-of type="text/plain"/>
+        <glob pattern="*.notum"/>
+        <icon name="text-x-notum"/>
+        <generic-icon name="text-x-generic"/>
+    </mime-type>
+</mime-info>

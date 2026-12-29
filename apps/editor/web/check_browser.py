@@ -11,6 +11,7 @@ from zipfile import ZipFile
 from playwright.sync_api import sync_playwright
 
 from check_projects import check_projects
+from check_pwa import check_pwa
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -222,6 +223,7 @@ if __name__ == "__main__":
             page = browser.new_page(viewport=viewport)
             check(page, url, revision)
             page.close()
+            check_pwa(browser.new_page(viewport=viewport), url, OBSERVE)
             check_projects(browser.new_page(viewport=viewport), url, OBSERVE)
         finally:
             browser.close()

@@ -9,4 +9,4 @@ esac
 # A target build needs only the SDK, even on Macs without a simulator runtime.
 xcodebuild -project apps/ios/Notum.xcodeproj -target Notum -configuration Release \
     -sdk "$sdk" SYMROOT="$PWD/build/ios/Build/Products" OBJROOT="$PWD/build/ios/Build/Intermediates" \
-    MARKETING_VERSION="${MARKETING_VERSION:-0.1.8}" CODE_SIGNING_ALLOWED=NO build
+    MARKETING_VERSION="${MARKETING_VERSION:-0.1.9}" CODE_SIGNING_ALLOWED=NO build

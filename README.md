@@ -33,9 +33,11 @@
 
 ## Try Notum
 
-**[Open the web editor](https://robertpitt.github.io/notum/)** and choose **Split** to edit the handbook and see the page change as you type. Your work stays in the browser. Choose **Download** to save a copy.
+**[Open the web editor](https://robertpitt.github.io/notum/)** and drop in a `.notum` file or choose **Open**. Choose **Read** for the typeset pages or **Split** to edit alongside the preview. **Download** saves a copy.
 
-Prefer to work offline? [Get the desktop app from GitHub Releases](https://github.com/robertpitt/notum/releases) for macOS, Windows or Linux.
+On a Chromebook, install Notum from Chrome, then choose **Open with → Notum** in Files where available. Use **Save project offline** to keep a project on that device. [Web app guide](apps/editor/web/README.md)
+
+[Download the desktop editor and CLI](https://github.com/robertpitt/notum/releases) for macOS, Windows or Linux. Follow the [desktop setup guide](apps/editor/packaging/INSTALL.md) to open manuscripts by double-clicking them.
 
 ## Features
 

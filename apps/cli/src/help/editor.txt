@@ -1,10 +1,10 @@
 Open a document in the visual editor.
 
 Usage
-  notum editor [input] [options]
+  notum editor [input ...] [options]
 
 Arguments
-  [input]                  A .notum, .md or .markdown file [default: handbook]
+  [input ...]              Open .notum, .md or .markdown files in tabs [default: handbook]
 
 Options
       --write              Show the source
@@ -15,3 +15,4 @@ Examples
   $ notum editor
   $ notum editor paper.notum --split
   $ notum editor paper.notum --read
+  $ notum editor -- chapter-1.notum chapter-2.notum
