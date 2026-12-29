@@ -32,6 +32,7 @@ build_bridge_apks() {
         cp -R crates/gpui-android/java "$work/after/crates/gpui-android/"
     fi
     cp "apps/android/platform/android/$bench" "$project/$bench"
+    cp "apps/android/platform/android/${bench%/*}/ReaderTest.java" "$project/${bench%/*}/ReaderTest.java"
     mkdir -p "$libs"
     cp "$root/apps/android/target/aarch64-linux-android/release/libnotum_android.so" "$libs/"
     # Only the scratch projects get a debug signature and separate package ID.
@@ -58,7 +59,7 @@ for run in 1 2 3; do
             apk="$work/$side/apps/android/platform/android/app/build/outputs/apk"
             adb install -r "$apk/release/app-release.apk"
             adb install -r "$apk/androidTest/release/app-release-androidTest.apk"
-            # Discard only this benchmark's session so both sides open Kitchen Sync.
+            # Discard only this benchmark's session before loading the fixture.
             adb shell pm clear dev.notum.android.bridgebench
             out="$work/$side-$reverse-$run.log"
             adb shell am instrument -w -e bridgeBenchmark true -e reverse "$reverse" \

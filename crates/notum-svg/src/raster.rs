@@ -8,6 +8,7 @@ mod png;
 pub use placed::Raster;
 mod prepare;
 mod text;
+pub use text::links::{InternalLink, anchor_position, internal_links};
 mod vector;
 
 use prepare::Page;

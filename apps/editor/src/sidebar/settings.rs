@@ -13,6 +13,13 @@ pub(super) enum Section {
 }
 
 impl Section {
+    const ALL: [Self; 4] = [
+        Self::Editor,
+        Self::Preview,
+        Self::Shortcuts,
+        Self::Performance,
+    ];
+
     fn title(self) -> &'static str {
         match self {
             Self::Editor => "Editor",
@@ -96,7 +103,11 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn settings_screen(&self, cx: &Context<Self>) -> AnyElement {
+    pub(crate) fn settings_screen(
+        &self,
+        layout: &ui::WorkspaceLayout,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let current = self.sidebar.settings.unwrap_or_default();
         let title = ui::kit::title_bar().child(
             div()
@@ -107,33 +118,56 @@ impl Workspace {
                 .child(div().font_weight(FontWeight::SEMIBOLD).child("Settings")),
         );
         let note = div().p_2().text_xs().text_color(rgb(SUBTLE));
-        let nav = ui::kit::settings_sidebar(
-            cx.listener(|this, _, window, cx| this.close_settings(window, cx)),
-        )
-        .children(
-            [
-                Section::Editor,
-                Section::Preview,
-                Section::Shortcuts,
-                Section::Performance,
-            ]
-            .map(|section| {
+        let sheet = layout.panels == ui::PanelPresentation::Sheet;
+        let nav = if sheet {
+            div()
+                .id("settings-navigation")
+                .flex()
+                .w_full()
+                .flex_none()
+                .overflow_x_scroll()
+                .child(
+                    ui::icon_button("back", "Back to document", Tone::Plain, layout.density)
+                        .child(ui::Icon::Back.paint(color::INK))
+                        .on_click(cx.listener(|this, _, w, cx| this.close_settings(w, cx))),
+                )
+                .children(Section::ALL.map(|section| {
+                    let tone = if section == current {
+                        Tone::Selected
+                    } else {
+                        Tone::Plain
+                    };
+                    ui::action(section.title(), section.title(), tone, layout.density).on_click(
+                        cx.listener(move |app, _, _, cx| {
+                            app.shortcuts.cancel();
+                            app.sidebar.settings = Some(section);
+                            cx.notify();
+                        }),
+                    )
+                }))
+                .into_any_element()
+        } else {
+            ui::kit::settings_sidebar(
+                cx.listener(|this, _, window, cx| this.close_settings(window, cx)),
+            )
+            .children(Section::ALL.map(|section| {
                 ui::kit::settings_link(section.title(), section.icon(), section == current)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.shortcuts.cancel();
                         this.sidebar.settings = Some(section);
                         cx.notify();
                     }))
-            }),
-        )
-        .child(div().flex_1())
-        .child(if current == Section::Shortcuts {
-            note.child("Applies to all windows")
-        } else if let Some(error) = preferences::error(cx) {
-            note.text_color(rgb(color::ERROR)).child(error)
-        } else {
-            note.child("Kept for the next launch")
-        });
+            }))
+            .child(div().flex_1())
+            .child(if current == Section::Shortcuts {
+                note.child("Applies to all windows")
+            } else if let Some(error) = preferences::error(cx) {
+                note.text_color(rgb(color::ERROR)).child(error)
+            } else {
+                note.child("Kept for the next launch")
+            })
+            .into_any_element()
+        };
         let content = div()
             .id(current.title())
             .flex_1()
@@ -141,6 +175,7 @@ impl Workspace {
             .h_full()
             .when(current != Section::Shortcuts, |el| el.overflow_y_scroll())
             .p_6()
+            .when(sheet, |el| el.p_2().min_h_0())
             .child(
                 ui::settings_page(current.title(), current == Section::Shortcuts).children(
                     match current {
@@ -157,7 +192,15 @@ impl Workspace {
             .flex_col()
             .bg(rgb(color::SURFACE))
             .child(title)
-            .child(div().flex_1().min_h_0().flex().child(nav).child(content))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .when(sheet, |el| el.flex_col())
+                    .child(nav)
+                    .child(content),
+            )
             .into_any_element()
     }
 

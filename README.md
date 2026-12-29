@@ -40,18 +40,18 @@ For sharper text, choose **1080p** or higher under **Settings → Quality** in Y
 
 ## Try Notum
 
-**[Open Notum in your browser](https://robertpitt.github.io/notum/)** to read and edit the 39-page [documentation](docs/documentation.notum) without an account. The compiler runs locally using WebAssembly, so your manuscript stays in the browser. Use **Download** to save your changes before you leave.
+**[Open Notum in your browser](https://robertpitt.github.io/notum/)** to read and edit the [Notum handbook](docs/documentation.notum) without an account. The compiler runs locally using WebAssembly, so your manuscript stays in the browser. Use **Download** to save your changes before you leave.
 
 Download Notum to work offline without installing Rust or TeX. To use the commands below, add the folder containing `notum` to your `PATH`.
 
 | Platform | Download | Get started |
 |---|---|---|
-| Windows x64 | [Desktop editor and CLI (.zip)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.6-x86_64-pc-windows-msvc.zip) | Extract the ZIP and open `notum-editor.exe`. Keep the `fonts` folder beside the executables. |
-| Windows x64 | [Standalone CLI (.exe)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.6-x86_64-pc-windows-msvc.exe) | Rename the file to `notum.exe` and run `notum --help` in PowerShell. Fonts are built in. |
-| macOS · Apple Silicon | [Desktop editor and CLI (.tar.gz)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.6-aarch64-apple-darwin.tar.gz) | Unpack the archive and run `notum editor`. |
-| Linux · x86-64 | [Desktop editor and CLI (.tar.gz)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.6-x86_64-unknown-linux-gnu.tar.gz) | Unpack the archive and run `notum editor`. |
+| Windows x64 | [Desktop editor and CLI (.zip)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.7-x86_64-pc-windows-msvc.zip) | Extract the ZIP and open `notum-editor.exe`. Keep the `fonts` folder beside the executables. |
+| Windows x64 | [Standalone CLI (.exe)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.7-x86_64-pc-windows-msvc.exe) | Rename the file to `notum.exe` and run `notum --help` in PowerShell. Fonts are built in. |
+| macOS · Apple Silicon | [Desktop editor and CLI (.tar.gz)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.7-aarch64-apple-darwin.tar.gz) | Unpack the archive and run `notum editor`. |
+| Linux · x86-64 | [Desktop editor and CLI (.tar.gz)](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.7-x86_64-unknown-linux-gnu.tar.gz) | Unpack the archive and run `notum editor`. |
 
-The desktop editor opens [Kitchen Sync](examples/kitchen-sync.notum), an editable 24-page guide. **Click the title in the preview** to jump to its source. Change `@title { Kitchen Sync }` to `@title { My Cookbook }` and watch the page update.
+New workspaces open the [handbook](docs/documentation.notum). Select **?** on desktop, web, Android, iPhone or iPad to open it alongside your work. If the handbook is already open, **?** returns to that tab with your edits intact. [Kitchen Sync](examples/kitchen-sync.notum) is available from the examples menu.
 
 You can also build the [Android](apps/android/README.md#run) and [iOS](apps/ios/README.md) prototypes for ARM64.
 

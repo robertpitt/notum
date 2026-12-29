@@ -1,7 +1,8 @@
 # Notum for iPhone and iPad
 
-On iOS 17 and later, Notum opens a local, editable copy of
-[Kitchen Sync](../../examples/kitchen-sync.notum) in Read mode. Opening a
+On iOS 17 and later, Notum opens the [handbook](../../docs/documentation.notum)
+in Read mode. Tap **?** to return to it or reopen it. Each release keeps an
+editable copy in its own Notum folder in Documents. Opening a
 `.notum` file from Files selects that manuscript instead.
 
 ## Edit and read
@@ -17,9 +18,14 @@ On iOS 17 and later, Notum opens a local, editable copy of
   open. Save a copy before choosing **Discard changes and close**.
 - **Write** offers undo, redo, bold, italic, insertion and find/replace.
   **Split** stacks source and preview on narrow screens and places them side
-  by side above 610 points. On phones the footer keeps page and zoom controls.
-  Editing tools are available through **Actions**. Wide screens show both rows
-  of controls together.
+  by side from 600 available points at the default text scale. The split can
+  also turn horizontal when the keyboard leaves little height. Editing controls
+  stay in the footer. Page and zoom controls float at the bottom of the PDF
+  preview in Split and Read. For very short previews use **Actions**.
+- **Actions** also lists the three modes and file commands when text or window
+  size leaves too little room in the header. On large iPads, tap the filename
+  or Documents icon to toggle the persistent document list. It collapses when
+  the window shrinks and returns when the window grows.
 - In **Read** and **Split**, use the arrows to change pages or tap the page
   number for a searchable page list. Pinch or use − and + to zoom from
   100% to 500%. Tap the percentage to fit the widest page to the screen.
@@ -127,10 +133,22 @@ unique bundle identifier for a connected device.
 ## Integration
 
 SwiftUI composes the mobile controls. The Xcode build uses
-[shared-ui.rs](shared-ui.rs) to generate Swift drawing paths and colours from
+[shared-ui.rs](shared-ui.rs) to generate Swift mode identifiers and labels,
+touch dimensions, drawing paths and colours from the shared resolver and
 the same [icon geometry](../../crates/notem-ui/src/icon_paths.rs) and
 [palette](../../crates/notem-ui/src/color.rs) as Android. UIDocument handles
 coordinated file access and autosave. PDFKit handles selection, links and zoom.
+
+The [Rust layout bridge](src/workspace.rs) imports the renderer-independent
+[workspace resolver](../../crates/notem-ui/src/layout/mod.rs) directly.
+SwiftUI supplies the window size in points after keyboard and safe areas,
+the Dynamic Type scale, measured mode switch width and the requested split
+and sidebar state. The returned value supplies pane dimensions, header and
+footer controls, bar sizes and panel style. SwiftUI keeps the same text and
+PDF views through a change of split axis. Write mode leaves the whole body
+to the text editor because PDFKit supplies a single interactive preview.
+The [Swift smoke test](Smoke.swift) checks the C layout result for phone,
+large type and tablet measurements.
 
 The Xcode build phase invokes Cargo for the selected SDK. The workspace's
 `notum-ios` static library uses the CLI's typed page and PDF pipeline with

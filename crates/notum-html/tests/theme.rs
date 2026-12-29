@@ -2,6 +2,15 @@ use notum_parser::parse_spanned;
 use std::path::Path;
 
 #[test]
+fn paper_colour_overrides_the_article_stylesheet() {
+    let source = r##"@theme(article-v1) { page { background: "#FAF8F3" } }
+Text."##;
+    let html = notum_html::export(&parse_spanned(source).unwrap(), Path::new(".")).unwrap();
+    let (_, overrides) = html.split_once("background:white}").unwrap();
+    assert!(overrides.contains(":root{background:#faf8f3}"));
+}
+
+#[test]
 fn default_print_metrics_and_authored_paint_reach_the_article() {
     let input = r##"@section(face: italic, color: "#304551", size: 18pt, leading: 23pt) { Heading }
 @paragraph(leading: 17pt) { Test. }

@@ -94,6 +94,8 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
     let explorer_point = |cx: &mut AsyncApp, name: &str| {
         cx.update(|cx| tabs.read(cx).current().read(cx).explorer_point(name))
     };
+    let reload_path = examples.path().join("reload.notum");
+    let mut dirty_since = None;
     let mut stage = 0;
     let at = EXAMPLE.find("Colour & spacing").unwrap();
     let mouse = |cx: &mut AsyncApp, position, modifiers: Modifiers| {
@@ -962,7 +964,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                 edit(
                     cx,
                     0..EXAMPLE.encode_utf16().count(),
-                    "@page(A4)\nOne.\n@pagebreak(A3)\nTwo.\n@pagebreak(A4)\nThree.\n@pagebreak\nFour.",
+                    "@page(A4)\nOne.\n\n[Go to three](#third)\n@pagebreak(A3)\nTwo.\n@pagebreak(A4)\n# Three {#third}\n@pagebreak\nFour.",
                 );
             }
             33 if cx.update(|cx| {
@@ -970,6 +972,7 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                 app.pages.len() == 4 && app.mapped_revision == Some(app.revision)
             }) =>
             {
+                run(cx, Cmd::Mode(Mode::Read));
                 cx.update(|cx| {
                     workspace.read(cx).preview.clone().update(cx, |view, cx| {
                         view.set_format(sheet_formats.next().unwrap(), cx);
@@ -980,6 +983,37 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
             }
             34 => {
                 let view = cx.update(|cx| workspace.read(cx).preview.clone());
+                if cx.update(|cx| workspace.read(cx).mode == Mode::Read) {
+                    let Some((text, link, cursor)) = cx.update(|cx| {
+                        let app = workspace.read(cx);
+                        let preview = view.read(cx);
+                        let row = &app.rows[0];
+                        let b = notum_svg::internal_links(&app.pages[0], 0).first()?.bounds;
+                        Some((
+                            preview.sheet_point(0, row.x + 0.01, row.y + row.height / 2.)?,
+                            preview.sheet_point(0, b.x + b.width / 2., b.y + b.height / 2.)?,
+                            editor.read(cx).cursor(),
+                        ))
+                    }) else {
+                        continue;
+                    };
+                    click(cx, text);
+                    draw(cx);
+                    cx.update(|cx| {
+                        assert_eq!(workspace.read(cx).mode, Mode::Read);
+                        assert_eq!(view.read(cx).current_page(), 0);
+                    });
+                    click(cx, link);
+                    draw(cx);
+                    cx.update(|cx| {
+                        assert_eq!(workspace.read(cx).mode, Mode::Read);
+                        assert_eq!(view.read(cx).current_page(), 2);
+                        assert_eq!(editor.read(cx).cursor(), cursor);
+                        view.update(cx, |preview, cx| preview.jump(0, cx));
+                    });
+                    run(cx, Cmd::Mode(Mode::Split));
+                    continue;
+                }
                 let Some(sheet) = cx.update(|cx| view.read(cx).measured_sheet(sheet_index)) else {
                     continue;
                 };
@@ -1027,8 +1061,74 @@ async fn exercise(handle: AnyWindowHandle, workspace: Entity<Workspace>, cx: &mu
                     && doc.review.as_ref().is_some_and(|r| r.errors == 0)
             }) =>
             {
+                std::fs::write(&reload_path, "# Original").unwrap();
+                cx.update(|cx| {
+                    workspace.update(cx, |app, cx| app.open_path(reload_path.clone(), cx))
+                });
+            }
+            37 if cx.update(|cx| {
+                let doc = tabs.read(cx).current().read(cx);
+                doc.path.as_ref() == Some(&reload_path) && doc.mapped_revision == Some(0)
+            }) =>
+            {
+                let field = cx.update(|cx| tabs.read(cx).current().read(cx).editor.clone());
+                cx.update(|cx| field.update(cx, |ed, cx| ed.set_selected_range(2..5, cx)));
+                std::fs::write(&reload_path, "# Revised\n@pagebreak\nSecond page").unwrap();
+            }
+            38 if cx.update(|cx| {
+                let doc = tabs.read(cx).current().read(cx);
+                doc.pages.len() == 2 && doc.mapped_revision == Some(doc.revision)
+            }) =>
+            {
+                handle
+                    .update(cx, |_, window, cx| {
+                        let doc = tabs.read(cx).current().read(cx);
+                        assert!(!doc.dirty);
+                        assert_eq!(doc.saved, "# Revised\n@pagebreak\nSecond page");
+                        let field = doc.editor.clone();
+                        field.update(cx, |ed, cx| {
+                            assert_eq!(ed.text(), "# Revised\n@pagebreak\nSecond page");
+                            assert_eq!(ed.selected_range(), 2..5);
+                            ed.replace_text_in_range(Some(2..9), "Local", window, cx);
+                        });
+                    })
+                    .unwrap();
+                assert!(cx.update(|cx| tabs.read(cx).current().read(cx).dirty));
+                std::fs::write(&reload_path, "# External").unwrap();
+                dirty_since = Some(Instant::now());
+            }
+            39 if dirty_since.unwrap().elapsed() >= Duration::from_millis(1100) => {
+                cx.update(|cx| {
+                    let doc = tabs.read(cx).current().read(cx);
+                    assert!(doc.dirty);
+                    assert_eq!(doc.saved, "# Revised\n@pagebreak\nSecond page");
+                    assert_eq!(
+                        doc.editor.read(cx).text(),
+                        "# Local\n@pagebreak\nSecond page"
+                    );
+                });
+                key(
+                    cx,
+                    if cfg!(target_os = "macos") {
+                        "cmd-z"
+                    } else {
+                        "ctrl-z"
+                    },
+                );
+            }
+            40 if cx.update(|cx| {
+                let doc = tabs.read(cx).current().read(cx);
+                doc.saved == "# External" && doc.mapped_revision == Some(doc.revision)
+            }) =>
+            {
+                cx.update(|cx| {
+                    let doc = tabs.read(cx).current().read(cx);
+                    assert!(!doc.dirty);
+                    assert_eq!(doc.pages.len(), 1);
+                    assert_eq!(doc.editor.read(cx).text(), "# External");
+                });
                 println!(
-                    "GPUI smoke passed: mixed A4/A3/A4/A4 sheets, new Markdown image preview, rendered Write minimap navigation, sidebar shortcut, bold, settings back row, Explorer clicks, three tabs in one window, selection, duplicate open, inactive close, single-tab layout, shortcut conflict, remap, clear, reset, level-fold clicks, comment and undo, palette, settings, scroll link, replace, snippet tab stops, undo, preview modes, quick fix, {status}, folds, error recovery and two-way clicks verified"
+                    "GPUI smoke passed: clean reload, dirty tab protection, reload after undo, mixed A4/A3/A4/A4 sheets, new Markdown image preview, rendered Write minimap navigation, sidebar shortcut, bold, settings back row, Explorer clicks, three tabs in one window, selection, duplicate open, inactive close, single-tab layout, shortcut conflict, remap, clear, reset, level-fold clicks, comment and undo, palette, settings, scroll link, replace, snippet tab stops, undo, preview modes, quick fix, {status}, folds, error recovery and two-way clicks verified"
                 );
                 break;
             }

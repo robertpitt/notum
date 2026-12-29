@@ -1,5 +1,5 @@
 //! Android documents are addressed by content URIs, never inferred filesystem paths.
-use notem_ui::{BLANK, KITCHEN_SYNC, Mode, TEMPLATES};
+use notem_ui::{BLANK, DOCUMENTATION, Mode, TEMPLATES};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use unicode_segmentation::UnicodeSegmentation;
@@ -106,7 +106,7 @@ fn balanced() -> f32 {
 impl Workspace {
     pub fn new() -> Self {
         Self {
-            tabs: vec![Tab::template(1, KITCHEN_SYNC)],
+            tabs: vec![Tab::template(1, DOCUMENTATION)],
             active: 0,
             next_id: 2,
             split_ratio: balanced(),
@@ -126,6 +126,17 @@ impl Workspace {
     }
 
     pub fn create(&mut self, preset: usize) {
+        // The saved baseline stays attached to the example during edits and recovery.
+        if preset == DOCUMENTATION
+            && let Some(index) = self.tabs.iter().position(|tab| {
+                tab.saved.as_str() == TEMPLATES[DOCUMENTATION].source
+                    && (tab.project_uri().is_none()
+                        || tab.name == TEMPLATES[DOCUMENTATION].filename)
+            })
+        {
+            self.active = index;
+            return;
+        }
         let mut tab = Tab::template(self.next_id, preset);
         self.next_id += 1;
         let original = std::path::Path::new(TEMPLATES[preset].filename);
@@ -191,6 +202,33 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn help_returns_to_the_edited_handbook_and_reopens_after_close() {
+        let mut docs = Workspace::new();
+        let handbook = TEMPLATES[DOCUMENTATION];
+        assert_eq!(docs.current().name, handbook.filename);
+        assert_eq!(docs.current().mode, Mode::Read);
+        docs.current_mut().source = Arc::new("draft".into());
+        docs.current_mut().view = Some([0.42, 2., 0.65]);
+        docs.create(BLANK);
+        docs.create(DOCUMENTATION);
+        docs.create(DOCUMENTATION);
+        assert_eq!(docs.tabs.len(), 2);
+        assert_eq!(docs.current().id, 1);
+        assert_eq!(docs.current().view, Some([0.42, 2., 0.65]));
+        assert_eq!(docs.current().source.as_str(), "draft");
+        docs.close();
+        docs.open(
+            "content://other".into(),
+            handbook.filename.into(),
+            "other".into(),
+        );
+        docs.create(DOCUMENTATION);
+        docs.create(DOCUMENTATION);
+        assert_eq!(docs.tabs.len(), 3);
+        assert_eq!(docs.current().source.as_str(), handbook.source);
+    }
 
     #[test]
     fn edits_during_save_and_duplicate_open_are_preserved() {

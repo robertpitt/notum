@@ -81,6 +81,7 @@ fn identifier(cmd: Cmd, label: &str) -> String {
         Outline => "view.outline".into(),
         Link => "view.sync".into(),
         Palette(panel) => format!("palette.{panel:?}"),
+        Reading(action) => format!("preview.{action:?}"),
         Format(format) => format!("preview.{format:?}"),
         Export(target) => format!("export.{}", target.suffix()),
         Problem(false) => "problem.next".into(),

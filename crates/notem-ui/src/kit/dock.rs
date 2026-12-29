@@ -12,9 +12,11 @@ fn strip() -> Div {
         .items_center()
         .gap_1()
         .bg(rgb(color::SURFACE))
-        .rounded_lg()
-        .shadow_md()
-        .text_xs()
+        .rounded_full()
+        .border_1()
+        .border_color(rgb(color::RULE))
+        .shadow_sm()
+        .text_size(px(crate::metrics::DETAIL))
         .text_color(rgb(color::INK))
 }
 
@@ -128,7 +130,7 @@ impl Dock {
             });
         div()
             .absolute()
-            .bottom(px(12.))
+            .bottom(px(crate::DOCK_INSET))
             .flex()
             .flex_col()
             .gap_1()

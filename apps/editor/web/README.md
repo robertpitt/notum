@@ -8,8 +8,16 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory notum
 ```
 
 On Windows, you can use `py -3` in place of `python3`.
-Open [Notum on localhost](http://127.0.0.1:8080/) in a desktop browser
-with WebGPU or WebGL2. The editor opens the documentation first.
+Open [Notum on localhost](http://127.0.0.1:8080/) in a browser
+with WebGPU or WebGL2. The editor opens the handbook first. Select **?** to open it again or return to its tab.
+Narrow windows stack the source and preview. Touch screens use larger buttons,
+wrap source lines and place editing actions below the document. Page and zoom
+controls float inside the preview in Split and Read. Open **…**
+for **Open**, page controls and other commands that do not fit in the toolbar.
+The title opens the document switcher. In **Read**, use the expand icon to
+hide controls for a paginated document. Press Escape or use the close button
+to return to **Read**.
+
 Opening `index.html` directly from disk will prevent the browser from
 loading the editor. Press Ctrl+C in the terminal to stop the server.
 

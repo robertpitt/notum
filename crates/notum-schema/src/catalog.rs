@@ -383,6 +383,7 @@ pub(super) const BLOCKS: &[Cmd] = &[
         MARGIN,
         MARGIN_X,
         MARGIN_Y,
+        arg("background", Color, "Paper colour behind all page content"),
         arg("header_left", StringOrOff, "Running header left region"),
         arg("header_center", StringOrOff, "Running header center region"),
         arg("header_right", StringOrOff, "Running header right region"),

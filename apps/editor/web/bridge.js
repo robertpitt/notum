@@ -1,3 +1,15 @@
+// Media query lists stay live when hardware changes. Workers also import
+// this module, but only the window renders controls.
+const coarse = globalThis.matchMedia?.("(any-pointer: coarse)");
+const fine = globalThis.matchMedia?.("(any-pointer: fine)");
+export function coarse_pointer() {
+    return coarse?.matches ?? false;
+}
+
+export function fine_pointer() {
+    return fine?.matches ?? false;
+}
+
 // One request in flight per compiler. Rust coalesces edits while we wait.
 export function compiler(module) {
     const worker = new Worker(new URL("compiler.js", document.baseURI), { type: "module" });

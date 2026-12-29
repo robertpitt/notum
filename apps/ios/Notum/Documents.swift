@@ -1,9 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum Mode: String, CaseIterable {
-    case write = "Write", split = "Split", read = "Read"
-
+extension Mode {
     var shortcut: KeyEquivalent {
         switch self {
         case .write: "1"
@@ -141,6 +139,7 @@ struct ExportFile: FileDocument {
 @MainActor
 final class Workspace: ObservableObject {
     @Published var documents: [Manuscript] = []
+    @Published var documentsOpen = false
     @Published var current: Manuscript?
     @Published var error: String?
     @Published var importing = false
@@ -163,12 +162,25 @@ final class Workspace: ObservableObject {
             catch { self.error = error.localizedDescription }
         }
         guard current == nil, opening.isEmpty, error == nil else { return }
-        let sample = URL.documentsDirectory.appending(path: "Kitchen Sync.notum")
-        if FileManager.default.fileExists(atPath: sample.path) {
-            open(sample)
-        } else {
-            create(example: true)
+        showDocumentation()
+    }
+
+    // Keep each release's editable copy separate from the user's own manuscripts.
+    func showDocumentation() {
+        guard let resource = Bundle.main.url(forResource: "documentation", withExtension: "notum"),
+              let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else {
+            error = "The Notum handbook is missing from this installation."
+            return
         }
+        let folder = URL.documentsDirectory.appending(path: "Notum " + version, directoryHint: .isDirectory)
+        let url = folder.appending(path: resource.lastPathComponent)
+        do {
+            if !FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try Data(contentsOf: resource).write(to: url, options: .withoutOverwriting)
+            }
+            open(url)
+        } catch { self.error = error.localizedDescription }
     }
 
     func select(_ doc: Manuscript) {

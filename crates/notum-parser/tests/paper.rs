@@ -35,6 +35,28 @@ fn named_sizes_and_custom_dimensions_resolve_before_applying_margins() {
 }
 
 #[test]
+fn page_background_cascades_from_theme_to_style_to_local_colour() {
+    let theme = r##"@theme(default) { page { background: "#FAF8F3" } }"##;
+    let style = "@style proof for page { background: blue }";
+    assert!(page("").background.is_none());
+    for (local, expected) in [
+        ("", "#faf8f3"),
+        ("@page(A4)", "#faf8f3"),
+        ("@page(style: proof)", "#2c5fa3"),
+        ("@page(style: proof, background: white)", "#ffffff"),
+    ] {
+        let paper = page(&format!("{theme}\n{style}\n{local}"));
+        assert_eq!(paper.background.unwrap().to_string(), expected);
+    }
+    for source in [
+        r##"@page(background: "#fff")"##,
+        "@theme(default) { page { background: unknown } }",
+    ] {
+        assert!(parse(&format!("{source}\nText.")).is_err());
+    }
+}
+
+#[test]
 fn paper_and_typography_can_be_selected_independently() {
     let p = page("@theme(article-v1)\n@page(B5)");
     assert_eq!(p.template, "article");

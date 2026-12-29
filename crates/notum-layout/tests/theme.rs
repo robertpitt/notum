@@ -13,6 +13,62 @@ fn svg(source: &str) -> Vec<String> {
 }
 
 #[test]
+fn paper_is_the_first_artifact_on_bleed_and_resized_pages() {
+    use notum_page::Paint;
+    let source = r##"@theme(default) { page { background: "#FAF8F3" } }
+@page(A5, header: "Proof")
+@draw(bleed: page, alt: "Cover") {
+    @canvas(width: 100,height: 140)
+    @rect((0,0),(100,140),fill: blue)
+}
+@title { Specimen }
+@pagebreak(Letter, orientation: landscape)
+Body."##;
+    let (pages, report) = typeset_for_output(
+        parse_spanned(source).unwrap().paper,
+        Path::new("."),
+        Path::new(""),
+        true,
+    )
+    .unwrap();
+    assert_eq!(pages.len(), 2);
+    assert_eq!(report.pages.len(), 2);
+    for (svg, fixed) in pages.iter().zip(report.pages) {
+        let xml = roxmltree::Document::parse(svg).unwrap();
+        let first = xml
+            .root_element()
+            .children()
+            .find(|n| n.has_tag_name("g"))
+            .unwrap();
+        assert_eq!(first.attribute("data-role"), Some("page-background"));
+        let rect = first.first_element_child().unwrap();
+        let layer = &fixed.lines[0];
+        assert_eq!(layer.role, "artifact");
+        assert!(layer.id.is_none() && layer.source.is_none());
+        let [Paint::Fill(color, ink)] = layer.ink.0.as_slice() else {
+            panic!("expected a solid paper colour");
+        };
+        assert_eq!(color, "#faf8f3");
+        assert_eq!(rect.attribute("fill"), Some(color.as_ref()));
+        let [Paint::Rect(sheet)] = ink.0.as_slice() else {
+            panic!("expected a full sheet");
+        };
+        assert_eq!((sheet.x, sheet.y), (0., 0.));
+        assert_eq!((sheet.width, sheet.height), (fixed.width, fixed.height));
+        for (key, value) in [("width", fixed.width), ("height", fixed.height)] {
+            assert_eq!(rect.attribute(key).unwrap().parse::<f64>().unwrap(), value);
+        }
+    }
+    assert!(!pages[0].contains("running-header"));
+    assert!(pages[1].contains("running-header"));
+    check_edits_and_undo(&[
+        source.to_string(),
+        source.replace("#FAF8F3", "#eeddcc"),
+        source.replace(r##"background: "#FAF8F3""##, ""),
+    ]);
+}
+
+#[test]
 fn classic_article_indents_only_ordinary_first_lines() {
     let src = r#"@title { A short paper }
 @author { Ana }

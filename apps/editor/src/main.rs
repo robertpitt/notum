@@ -10,6 +10,7 @@ mod palette;
 mod preferences;
 #[cfg(not(target_family = "wasm"))]
 mod publication;
+mod responsive;
 mod review;
 mod shortcuts;
 mod sidebar;
@@ -28,6 +29,8 @@ mod preview;
 #[cfg(not(target_family = "wasm"))]
 mod recovery;
 #[cfg(not(target_family = "wasm"))]
+mod reload;
+#[cfg(not(target_family = "wasm"))]
 mod smoke;
 mod syntax;
 
@@ -41,6 +44,7 @@ use gpui_kit::{
         },
         resizable_panel,
         tooltip::Tooltip,
+        v_resizable,
     },
     prelude::*,
     *,
@@ -70,7 +74,10 @@ struct Workspace {
     writing: bool,
     #[cfg(not(target_family = "wasm"))]
     draft: recovery::Draft,
+    #[cfg(not(target_family = "wasm"))]
+    disk_watch: Option<Task<()>>,
     mode: Mode,
+    focused_reading: bool,
     sidebar: sidebar::Sidebar,
     sync: sync::ScrollSync,
     snippets: snippets::Snippets,
@@ -158,6 +165,14 @@ impl Workspace {
             preview
         });
         let shortcuts = shortcuts::Pane::new(window, cx);
+        cx.subscribe_in(
+            &preview,
+            window,
+            |app: &mut Self, _, action: &ui::ReadingAction, w, cx| {
+                app.run(&Cmd::Reading(*action), w, cx);
+            },
+        )
+        .detach();
         let toggle_read = cx.subscribe_in(
             &preview,
             window,
@@ -184,7 +199,11 @@ impl Workspace {
             &preview,
             window,
             |this: &mut Self, _, hit: &PageClick, window, cx| {
-                this.snap_preview(hit, window, cx);
+                let handled = this.snap_preview(hit, window, cx);
+                if !handled && this.focused_reading {
+                    this.focused_reading = false;
+                    cx.notify();
+                }
             },
         );
         let (submit, receive) = document::worker(revisions.clone());
@@ -308,7 +327,10 @@ impl Workspace {
             writing: false,
             #[cfg(not(target_family = "wasm"))]
             draft: recovery::Draft::default(),
+            #[cfg(not(target_family = "wasm"))]
+            disk_watch: None,
             mode: Mode::Split,
+            focused_reading: false,
             sidebar: sidebar::Sidebar::default(),
             sync,
             snippets,
@@ -353,6 +375,8 @@ impl Workspace {
             _page_click: page_click,
         };
         app.submit(cx);
+        #[cfg(not(target_family = "wasm"))]
+        app.watch_source(window, cx);
         app
     }
 
@@ -494,6 +518,11 @@ impl Workspace {
         if self.mapped_revision != Some(self.revision) {
             return false;
         }
+        if self.mode == Mode::Read {
+            return self
+                .preview
+                .update(cx, |view, cx| view.follow_link(hit, cx));
+        }
         let Some(row) = document::on_page(&self.rows, hit.page, hit.aspect, hit.x, hit.y) else {
             return false;
         };
@@ -511,12 +540,8 @@ impl Workspace {
             .as_ref()
             .unwrap_or(&self.preview)
             .update(cx, |preview, cx| preview.mark(row, cx));
-        if self.mode == Mode::Read {
-            self.set_mode(Mode::Split, window, cx);
-        } else {
-            // Restore the source key context after clicking either paper view.
-            cx.focus_view(&self.editor, window);
-        }
+        // Restore the source key context after clicking either paper view.
+        cx.focus_view(&self.editor, window);
         self.editor.update(cx, |editor, cx| {
             let position = editor.text().offset_to_position(byte);
             editor.unfold_at(position, cx);
@@ -541,76 +566,13 @@ impl Workspace {
 
     fn set_mode(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         self.mode = mode;
+        self.focused_reading = false;
         if mode == Mode::Read {
             self.focus.focus(window, cx);
         } else {
             cx.focus_view(&self.editor, window);
         }
         cx.notify();
-    }
-
-    fn title(&self, cx: &Context<Self>) -> impl IntoElement {
-        let leading = div().relative().size_full().flex().items_center().child(
-            ui::kit::tool(
-                "toggle-sidebar",
-                shortcuts::tip("Toggle sidebar", Cmd::Sidebar, cx),
-            )
-            .icon(IconName::PanelLeft)
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
-        );
-        #[cfg(target_family = "wasm")]
-        let leading = leading.child(self.panel_button(
-            "project",
-            "Project",
-            "Open, edit and save projects",
-            Panel::Projects,
-            cx,
-        ));
-        let leading = leading.child(
-            div()
-                .relative()
-                .flex_1()
-                .h_full()
-                .min_w_0()
-                .children(self.document_name(cx)),
-        );
-        let modes = ui::segments().children(Mode::ALL.map(|mode| {
-            let tip = shortcuts::tip(mode.label(), Cmd::Mode(mode), cx);
-            ui::mode_button(mode, self.mode, Compact)
-                .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
-                .on_click(cx.listener(move |this, _, window, cx| this.set_mode(mode, window, cx)))
-        }));
-        let (label, tip) = if cfg!(target_family = "wasm") {
-            ("Download", "Download source")
-        } else if self.writing {
-            ("Saving…", "Save")
-        } else {
-            ("Save", "Save")
-        };
-        let save_tip = shortcuts::tip(tip, Cmd::Save(false), cx);
-        let actions = div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .when(self.mode == Mode::Split, |el| {
-                el.child(self.sync_button(cx))
-            })
-            .child(self.panel_button("insert", "{ }", "Insert", Panel::Insert, cx))
-            .child(self.panel_button("tools", "Aa", "Text and navigation", Panel::Tools, cx))
-            .child(self.panel_button("export", "Export", "Export document", Panel::Export, cx))
-            .child(
-                ui::kit::tool("open", shortcuts::tip("Open a document", Cmd::Open, cx))
-                    .icon(IconName::FolderOpen)
-                    .on_click(cx.listener(|this, _, _, cx| this.open(cx))),
-            )
-            .child(
-                ui::action("save", label, Tone::Primary, Compact)
-                    .tooltip(move |w, cx| Tooltip::new(save_tip.clone()).build(w, cx))
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.save(false, window, cx).detach()),
-                    ),
-            );
-        ui::kit::title_bar().child(ui::toolbar(leading, modes, actions))
     }
 
     // The tab strip names each document once there is more than one.
@@ -632,8 +594,12 @@ impl Workspace {
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .left(px(4.))
+                .left(px(10.))
                 .right_0()
+                .role(Role::Button)
+                .aria_label("Documents")
+                .child(ui::Icon::Chevron.sized(color::SUBTLE, 14.))
+                .on_click(cx.listener(|app, _, w, cx| app.show_palette(Panel::Documents, w, cx)))
                 .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx)),
         )
     }
@@ -654,21 +620,55 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.mode != Mode::Write {
+        let layout = self.layout(window, cx);
+        if layout.minimap.is_none() {
             self.minimap = None;
         }
         let settings = self.sidebar.settings_open();
         let obscure = settings
             || self.mode == Mode::Write
             || self.palette.is_some()
+            || self.sidebar.drawer_open(&layout)
             || (self.sidebar.peeking() && self.mode == Mode::Read);
-        self.preview
-            .update(cx, |view, cx| view.set_obscured(obscure, cx));
+        // Long lines must remain readable without horizontal panning on
+        // touch devices. Only change wrapping on a density transition so
+        // ordinary resizes keep the selection and scroll position.
+        let touch = layout.density == ui::Density::Touch;
+        if self.preview.read(cx).touch != touch {
+            self.editor
+                .update(cx, |state, cx| state.set_soft_wrap(touch, window, cx));
+        }
+        self.focused_reading &= !obscure && self.can_focus_reading(cx);
+        let focused = self.focused_reading;
+        let reading = self.mode == Mode::Read;
+        self.preview.update(cx, |view, cx| {
+            if view.touch != touch || view.focused_reading != focused || view.reading != reading {
+                view.reading = reading;
+                view.focused_reading = focused;
+                view.touch = touch;
+                cx.notify();
+            }
+            view.set_obscured(obscure, cx);
+        });
         let root = ui::workspace()
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::run));
         if settings {
-            return root.child(self.settings_screen(cx));
+            return root.child(self.settings_screen(&layout, cx));
+        }
+        if focused {
+            let exit = div()
+                .occlude()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(rgb(color::SURFACE))
+                .shadow_sm()
+                .rounded_full()
+                .child(self.reading_focus(layout.density, cx));
+            return root
+                .child(div().flex_1().min_h_0().child(self.preview.clone()))
+                .child(div().absolute().top(px(10.)).right(px(12.)).child(exit));
         }
         let source = div()
             .size_full()
@@ -687,49 +687,49 @@ impl Render for Workspace {
                 self.font_size,
             ));
         let body = match self.mode {
-            Mode::Write => {
-                let map = self.write_minimap(window, cx);
-                div()
-                    .size_full()
-                    .flex()
-                    .child(div().flex_1().min_w_0().h_full().child(source))
-                    .child(
+            Mode::Write => div()
+                .size_full()
+                .flex()
+                .child(div().flex_1().min_w_0().h_full().child(source))
+                .when_some(layout.minimap, |body, rect| {
+                    body.child(
                         div()
-                            .w(relative(0.12))
-                            .min_w(px(90.))
-                            .max_w(px(148.))
+                            .w(px(rect.width))
                             .h_full()
                             .flex_shrink_0()
                             .border_l_1()
                             .border_color(rgb(color::RULE))
-                            .child(map),
+                            .child(self.write_minimap(window, cx)),
                     )
+                })
+                .into_any_element(),
+            Mode::Split => {
+                // Separate GPUI state IDs preserve each axis's drag position on rotation.
+                let group = if layout.panes == ui::PaneLayout::Stacked {
+                    v_resizable("source-preview-stacked")
+                } else {
+                    h_resizable("source-preview")
+                };
+                let pane =
+                    || resizable_panel().size_range(px(layout.minimum_pane_extent())..Pixels::MAX);
+                group
+                    .child(pane().child(source))
+                    .child(pane().child(self.preview.clone()))
                     .into_any_element()
             }
-            Mode::Split => h_resizable("source-preview")
-                .child(
-                    resizable_panel()
-                        .size_range(px(240.)..Pixels::MAX)
-                        .child(source),
-                )
-                .child(
-                    resizable_panel()
-                        .size_range(px(240.)..Pixels::MAX)
-                        .child(self.preview.clone()),
-                )
-                .into_any_element(),
             Mode::Read => self.preview.clone().into_any_element(),
         };
-        let side = self.sidebar(cx);
-        let overlay = self.sidebar_overlay(cx);
-        root.child(self.title(cx))
+        let side = layout.sidebar.map(|_| self.sidebar(cx));
+        let overlay = self.sidebar_overlay(&layout, cx);
+        root.when(touch, |root| root.child(self.touch_status(&layout, cx)))
+            .child(self.header(&layout, cx))
             .child(
                 div()
                     .relative()
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .child(side)
+                    .children(side)
                     .child(
                         div()
                             .min_w_0()
@@ -737,13 +737,18 @@ impl Render for Workspace {
                             .h_full()
                             .flex()
                             .flex_col()
-                            .children(self.tab_strip(cx))
+                            .children(self.tab_strip(layout.density, cx))
                             .child(div().flex_1().min_h_0().w_full().child(body)),
                     )
                     .children(overlay),
             )
-            .child(self.footer(cx))
-            .children(self.palette_view(cx))
+            .when(layout.density == Compact, |root| {
+                root.child(self.footer(&layout, cx))
+            })
+            .when(touch && self.mode != Mode::Read, |root| {
+                root.child(self.touch_footer(&layout, cx))
+            })
+            .children(self.palette_view(&layout, cx))
     }
 }
 
@@ -756,7 +761,7 @@ fn launch(path: Option<PathBuf>, source: String, template: usize, cx: &mut App) 
     gpui_kit::open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(780.), px(500.))),
+            window_min_size: Some(size(px(380.), px(320.))),
             ..TitleBar::window_options()
         },
         cx,
@@ -807,7 +812,7 @@ fn main() -> notum_svg::Result<()> {
     let source = match path.as_ref() {
         _ if smoke => String::new(),
         Some(path) => notum_assets::source(path)?,
-        None => EXAMPLE.to_owned(),
+        None => ui::TEMPLATES[ui::DOCUMENTATION].source.to_owned(),
     };
     gpui_kit::application()
         .with_assets(syntax::Assets)
@@ -822,7 +827,7 @@ fn main() -> notum_svg::Result<()> {
             if smoke {
                 smoke::start(cx);
             } else {
-                launch(path, source, ui::KITCHEN_SYNC, cx);
+                launch(path, source, ui::DOCUMENTATION, cx);
             }
         });
     Ok(())

@@ -152,6 +152,10 @@ def smoke(binary, root, portable):
     expect_failure("checksum mismatch")
     run("--version")
     run("fonts")
+    handbook = binary.parent / "documentation.notum"
+    if checksum(handbook) != checksum(ROOT / "docs/documentation.notum"):
+        raise RuntimeError("packaged handbook differs from the source")
+    run("check", handbook)
     spec = binary.parent / "language.notum"
     if checksum(spec) != checksum(ROOT / "docs/language.notum"):
         raise RuntimeError("packaged language specification differs from the source")
@@ -267,6 +271,7 @@ def main():
         for face in ("NotumArabic-Regular.ttf", "NotumHan-Regular.ttf"):
             shutil.copy(Path("crates/notum-fonts/assets") / face, package / "fonts")
         shutil.copy("docs/language.notum", package)
+        shutil.copy("docs/documentation.notum", package)
         (package / "examples").mkdir()
         shutil.copy("examples/kitchen-sync.notum", package / "examples")
         shutil.copytree("apps/cli/notices", package / "notices")
@@ -294,6 +299,7 @@ def main():
                 for path in [
                     Path("Cargo.lock"),
                     Path("docs/language.notum"),
+                    Path("docs/documentation.notum"),
                     Path("examples/kitchen-sync.notum"),
                     Path("crates/notum-fonts/assets/SHA256SUMS"),
                 ]

@@ -204,7 +204,7 @@ final class SourceEditor extends EditText {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    void place(boolean visible, float top, float bottom, float width, float fontSize) {
+    void place(boolean visible, float left, float top, float bottom, float width, float fontSize) {
         if (!visible) {
             if (tools != null) tools.setVisibility(GONE);
             if (getVisibility() == VISIBLE) {
@@ -217,10 +217,11 @@ final class SourceEditor extends EditText {
             return;
         }
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) getLayoutParams();
-        int w = Math.max(1, dp(width)), t = dp(top), b = dp(bottom);
+        int w = Math.max(1, dp(width)), l = dp(left), t = dp(top), b = dp(bottom);
         paneBottom = b;
-        if (params.width != w || params.topMargin != t) {
+        if (params.width != w || params.leftMargin != l || params.topMargin != t) {
             params.width = w;
+            params.leftMargin = l;
             params.topMargin = t;
             params.gravity = Gravity.TOP | Gravity.LEFT;
             setLayoutParams(params);
@@ -259,8 +260,10 @@ final class SourceEditor extends EditText {
             tools.update(history);
         }
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) tools.getLayoutParams();
-        if (params.width != pane.width || params.bottomMargin != paneBottom) {
+        if (params.width != pane.width || params.leftMargin != pane.leftMargin
+                || params.bottomMargin != paneBottom) {
             params.width = pane.width;
+            params.leftMargin = pane.leftMargin;
             params.bottomMargin = paneBottom;
             tools.setLayoutParams(params);
         }

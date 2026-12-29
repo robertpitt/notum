@@ -101,6 +101,11 @@ impl Snippets {
     pub(super) fn set_base(&self, base: PathBuf, kind: notum_svg::SourceKind) {
         self.completions.set_base(base, kind);
     }
+
+    #[cfg(not(target_family = "wasm"))]
+    pub(super) fn clear_fields(&mut self) {
+        self.active = None;
+    }
 }
 
 impl Workspace {

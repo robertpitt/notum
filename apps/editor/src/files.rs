@@ -224,6 +224,7 @@ impl Workspace {
                         this.recent = preferences::recent(cx);
                         this.path = Some(path);
                         this.saved = saved;
+                        this.watch_source(window, cx);
                         this.update_dirty(window, cx);
                         this.checkpoint(cx);
                         this.error = None;

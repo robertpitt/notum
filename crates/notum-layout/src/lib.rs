@@ -869,6 +869,7 @@ fn page_furniture(
     pages: usize,
     paper: &Paper,
     headwords: Option<(&str, &str)>,
+    full_bleed: bool,
 ) -> Result<(String, Vec<Placed>)> {
     let Layout {
         margin,
@@ -880,6 +881,26 @@ fn page_furniture(
     } = settings.layout;
     let mut fixed = Vec::new();
     let mut svg = String::new();
+    // Both export paths paint the paper first, outside the reading order.
+    // A bleed drawing may cover only part of the sheet.
+    if let Some(color) = paper.background {
+        write!(
+            svg,
+            r#"<g data-role="page-background"><rect x="0" y="0" width="{width}" height="{height}" fill="{color}"/></g>"#
+        )?;
+        if fonts.printing() {
+            let sheet = Drawing::one(Paint::Rect(Bounds {
+                x: 0.,
+                y: 0.,
+                width,
+                height,
+            }));
+            fixed.push(artifact(0., 0., sheet.fill(color.to_string())));
+        }
+    }
+    if full_bleed {
+        return Ok((svg, fixed));
+    }
     let gap = paper.running_gap.unwrap_or(margin_y / 2.);
     // Keep historical paint order. Each lane is checked against its actual neighbours.
     for footer in [true, false] {
@@ -1841,18 +1862,15 @@ fn compose_pages<T>(
         let layout = settings.layout;
         let wide = layout.width - 2. * layout.margin;
         let full_bleed = rows.first().is_some_and(|r| r.line.full_bleed);
-        let (svg, mut fixed) = if full_bleed {
-            (String::new(), Vec::new())
-        } else {
-            page_furniture(
-                &mut fonts,
-                settings,
-                page,
-                pages,
-                paper,
-                headwords.get(&page).copied(),
-            )?
-        };
+        let (svg, mut fixed) = page_furniture(
+            &mut fonts,
+            settings,
+            page,
+            pages,
+            paper,
+            headwords.get(&page).copied(),
+            full_bleed,
+        )?;
         if let Some(report) = report.as_deref_mut() {
             for r in &rows {
                 let l = r.line;

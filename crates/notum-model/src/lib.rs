@@ -494,6 +494,8 @@ pub struct Paper {
     pub publication: Publication,
     pub font: String,
     pub math_font: String,
+    /// Document-wide paper colour, beneath running text and full-bleed artwork.
+    pub background: Option<Rgb>,
     pub link_color: Option<Rgb>,
     pub margin_y_mm: Option<f64>,
     pub running: [RunningText; 6],

@@ -59,14 +59,17 @@ fn with_activity(f: impl FnOnce(&mut Env, &JObject) -> Result<()>) {
     }
 }
 
-pub fn layout(visible: bool, top: f32, bottom: f32, width: f32, font_size: f32, dirty: bool) {
+pub fn layout(source: Option<notem_ui::LayoutRect>, height: f32, font_size: f32, dirty: bool) {
+    let visible = source.is_some();
+    let rect = source.unwrap_or_default();
+    let bottom = (height - rect.y - rect.height).max(0.);
     #[derive(Clone, Copy, PartialEq)]
-    struct Layout(u64, bool, [f32; 4], bool);
+    struct Layout(u64, bool, [f32; 5], bool);
     thread_local! { static LAST: std::cell::Cell<Option<Layout>> = const {std::cell::Cell::new(None)}; }
     let layout = Layout(
         crate::raster::activity_generation(),
         visible,
-        [top, bottom, width, font_size],
+        [rect.x, rect.y, bottom, rect.width, font_size],
         dirty,
     );
     if LAST.get() == Some(layout) {
@@ -76,12 +79,13 @@ pub fn layout(visible: bool, top: f32, bottom: f32, width: f32, font_size: f32, 
         env.call_method(
             activity,
             jni_str!("editorLayout"),
-            jni_sig!("(ZFFFFZ)V"),
+            jni_sig!("(ZFFFFFZ)V"),
             &[
                 JValue::Bool(visible),
-                JValue::Float(top),
+                JValue::Float(rect.x),
+                JValue::Float(rect.y),
                 JValue::Float(bottom),
-                JValue::Float(width),
+                JValue::Float(rect.width),
                 JValue::Float(font_size),
                 JValue::Bool(dirty),
             ],
@@ -495,6 +499,7 @@ pub extern "system" fn Java_dev_notum_android_MainActivity_nativeEvent<'local>(
                 Event::Accessibility(mode != "false", mode == "read")
             }
             "action" => Event::AccessibleAction(value.try_to_string(env)?),
+            "textScale" => Event::TextScale(value.try_to_string(env)?.parse().unwrap_or(1.)),
             "hinge" => Event::Hinge(serde_json::from_str(&value.try_to_string(env)?).ok()),
             kind @ ("external" | "unavailable" | "unchanged") => {
                 let Ok(id) = name.try_to_string(env)?.parse() else {

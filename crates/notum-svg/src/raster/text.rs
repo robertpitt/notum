@@ -7,6 +7,8 @@ use resvg::{
 };
 use std::collections::HashMap;
 
+pub(super) mod links;
+
 pub(super) struct Outlines<'a>(HashMap<&'a str, Path>);
 
 impl<'a> Outlines<'a> {

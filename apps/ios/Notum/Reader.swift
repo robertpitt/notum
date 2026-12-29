@@ -76,14 +76,31 @@ final class Reader: NSObject, ObservableObject {
 
 final class PageView: PDFView {
     var resized: (() -> Void)?
+    var dockClearance: CGFloat = 0 {
+        didSet { if oldValue != dockClearance { setNeedsLayout() } }
+    }
     override func layoutSubviews() {
         super.layoutSubviews()
         resized?()
+        // Reserve space only at the end of the scrollable document.
+        var ancestor = documentView?.superview
+        while let view = ancestor, view !== self {
+            if let scroll = view as? UIScrollView {
+                if scroll.contentInset.bottom != dockClearance {
+                    scroll.contentInset.bottom = dockClearance
+                }
+                break
+            }
+            ancestor = view.superview
+        }
     }
 }
 
 struct Pages: UIViewRepresentable {
     let reader: Reader
-    func makeUIView(context: Context) -> PDFView { reader.view }
-    func updateUIView(_ view: PDFView, context: Context) {}
+    let dock: Bool
+    func makeUIView(context: Context) -> PageView { reader.view }
+    func updateUIView(_ view: PageView, context: Context) {
+        view.dockClearance = dock ? TouchMetrics.dockClearance : 0
+    }
 }

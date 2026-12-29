@@ -9,6 +9,7 @@ use review::ROOT;
 #[derive(Clone)]
 enum Choice {
     Run(Cmd),
+    Document(EntityId),
     Latex(latex::Selection),
     #[cfg(not(target_family = "wasm"))]
     Publication(publication::Choice),
@@ -44,6 +45,8 @@ impl Workspace {
                 "Search commands, headings or source    ·    > commands only",
                 "",
             ),
+            Panel::More => ("Filter actions", ""),
+            Panel::Documents => ("Switch document", ""),
             Panel::Line => ("Line and column", ":"),
             Panel::Outline => ("Find a heading, caption, label or :line:column", ""),
             Panel::Insert => ("Insert a block, citation or reference", ""),
@@ -92,6 +95,7 @@ impl Workspace {
     }
 
     pub(super) fn refresh_palette(&mut self, cx: &mut Context<Self>) {
+        let name = self.name();
         let Some(p) = &mut self.palette else {
             return;
         };
@@ -105,6 +109,22 @@ impl Workspace {
         if let Panel::Publication(step) = p.panel {
             for (label, item) in step.choices(p.input.read(cx).value().trim()) {
                 p.items.push((label, Choice::Publication(item)));
+            }
+            return;
+        }
+        if p.panel == Panel::Documents {
+            if let Some(tabs) = self.tabs.upgrade() {
+                for tab in &tabs.read(cx).documents {
+                    let id = tab.entity_id();
+                    let name = if id == cx.entity_id() {
+                        name.clone()
+                    } else {
+                        tab.read(cx).name()
+                    };
+                    if matches(&name, q) {
+                        p.items.push((name, Choice::Document(id)));
+                    }
+                }
             }
             return;
         }
@@ -212,6 +232,7 @@ impl Workspace {
         };
         self.hide_palette(w, cx);
         match choice {
+            Choice::Document(id) => cx.emit(TabRequest::Activate(id)),
             Choice::Run(cmd) => self.run(&cmd, w, cx),
             #[cfg(not(target_family = "wasm"))]
             Choice::Publication(choice) => self.choose_publication(choice, w, cx),
@@ -269,6 +290,8 @@ impl Workspace {
                 return;
             }
             self.close_settings(w, cx);
+        } else if key == "escape" && self.focused_reading {
+            self.focused_reading = false;
         } else if key == "escape" && self.sidebar.peeking() {
             self.sidebar.dismiss_peek();
         } else if !self.snippet_key(e, w, cx) {
@@ -279,13 +302,22 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn palette_view(&self, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn palette_view(
+        &self,
+        layout: &ui::WorkspaceLayout,
+        cx: &Context<Self>,
+    ) -> Option<AnyElement> {
         let p = self.palette.as_ref()?;
 
+        let sheet = layout.panels == ui::PanelPresentation::Sheet;
+        let top = if sheet { 0. } else { 64. };
+        let list_height = (layout.toolbar_region.height - top - 64.).clamp(0., 300.);
         let block = ui::command_panel()
+            .when(sheet, |el| el.w_full().max_w_full())
             .child(ui::kit::search(&p.input, "Filter commands"))
             .child(
                 ui::command_list(&p.scroll)
+                    .max_h(px(list_height))
                     .when(p.items.is_empty(), |el| {
                         el.child(div().p_3().text_sm().child(if p.panel == Panel::Problems {
                             "No matching problems"
@@ -295,16 +327,17 @@ impl Workspace {
                     })
                     .children(p.items.iter().enumerate().map(|(i, (label, choice))| {
                         let hint = match choice {
-                            Choice::Run(cmd) => shortcuts::hint(*cmd, cx),
+                            Choice::Run(cmd) if !sheet => shortcuts::hint(*cmd, cx),
                             _ => None,
                         };
-                        ui::command_row(i, label.clone(), hint, i == p.current, Compact)
+                        ui::command_row(i, label.clone(), hint, i == p.current, layout.density)
                             .on_click(cx.listener(move |app, _, w, cx| app.choose(i, w, cx)))
                     })),
             );
         Some(
             ui::scrim("palette")
-                .pt(px(64.))
+                .pt(px(top))
+                .when(sheet, |el| el.items_end())
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|app, _, w, cx| {

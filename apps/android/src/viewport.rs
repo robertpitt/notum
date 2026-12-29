@@ -2,7 +2,7 @@
 
 pub const MIN_ZOOM: f32 = 1.;
 pub const MAX_ZOOM: f32 = 5.;
-const GAP: f32 = 14.;
+const GAP: f32 = notem_ui::metrics::PAPER_GUTTER;
 
 #[derive(Clone, Copy, Debug)]
 pub struct PageRect {
@@ -21,6 +21,7 @@ pub struct Viewport {
     zoom: f32,
     left: f32,
     top: f32,
+    bottom_clearance: f32,
     pending_restore: Option<[f64; 3]>,
 }
 
@@ -33,6 +34,7 @@ impl Default for Viewport {
             zoom: MIN_ZOOM,
             left: 0.,
             top: 0.,
+            bottom_clearance: 0.,
             pending_restore: None,
         }
     }
@@ -149,12 +151,20 @@ impl Viewport {
         }
     }
 
+    /// Extend the scroll range, leaving the paper visible under the floating controls.
+    pub fn set_bottom_clearance(&mut self, clearance: f32) {
+        if self.bottom_clearance != clearance {
+            self.bottom_clearance = clearance;
+            self.clamp_offsets();
+        }
+    }
+
     fn max_top(&self) -> f32 {
         let Some(last) = self.pages.last() else {
             return 0.;
         };
         let paper = (last.y + last.height) * self.paper_width();
-        paper + (self.pages.len() + 1) as f32 * GAP - self.height
+        paper + (self.pages.len() + 1) as f32 * GAP - self.height + self.bottom_clearance
     }
 
     fn clamp_offsets(&mut self) {
@@ -272,7 +282,7 @@ mod tests {
 
     fn viewport() -> Viewport {
         let mut v = Viewport::default();
-        v.resize(328., 440.);
+        v.resize(300. + 2. * GAP, 440.);
         v.set_pages([(600., 900.), (450., 900.), (600., 600.)]);
         v
     }
@@ -282,9 +292,24 @@ mod tests {
     }
 
     #[test]
+    fn dock_leaves_last_page_reachable_and_focus_removes_extra_space() {
+        let mut v = viewport();
+        v.set_bottom_clearance(notem_ui::DOCK_CLEARANCE);
+        v.scroll_by(0., 10000.);
+        let page = v.visible_pages().last().unwrap();
+        check(
+            page.y + page.height,
+            v.height - GAP - notem_ui::DOCK_CLEARANCE,
+        );
+        v.set_bottom_clearance(0.);
+        let page = v.visible_pages().last().unwrap();
+        check(page.y + page.height, v.height - GAP);
+    }
+
+    #[test]
     fn linked_motion_is_continuous_through_gutters() {
         let mut v = viewport();
-        v.resize(328., 190.);
+        v.resize(300. + 2. * GAP, 190.);
         for n in 0..=2000 {
             let target = n as f64 / 1000.;
             let previous = v.top;
@@ -314,14 +339,14 @@ mod tests {
         let first = v.visible_pages().next().unwrap();
         assert_eq!(
             (first.x, first.y, first.width, first.height),
-            (14., 14., 300., 450.)
+            (GAP, GAP, 300., 450.)
         );
         assert_eq!(v.visible_pages().count(), 1);
         v.scroll_by(100., 300.);
         let pages: Vec<_> = v.visible_pages().collect();
         assert_eq!(pages.len(), 2);
         check(pages[1].y - pages[0].y - pages[0].height, GAP);
-        check(pages[1].x, 51.5);
+        check(pages[1].x, GAP + 37.5);
         check(pages[1].width, 225.);
         assert_eq!(v.current_page(), 0);
         v.scroll_by(0., 50.);
@@ -351,11 +376,11 @@ mod tests {
     #[test]
     fn zoom_in_a_gap_does_not_stretch_the_gap() {
         let mut v = viewport();
-        v.scroll_by(0., 360.);
+        v.scroll_by(0., 450. + GAP - 104.);
         v.zoom_at(2., 121., 109.);
         let pages: Vec<_> = v.visible_pages().collect();
         check(pages[0].y + pages[0].height, 104.);
-        check(pages[1].y, 118.);
+        check(pages[1].y, 104. + GAP);
     }
 
     #[test]
@@ -421,7 +446,7 @@ mod tests {
     #[test]
     fn empty_and_short_documents_ignore_spurious_events() {
         let mut v = Viewport::default();
-        v.resize(328., 440.);
+        v.resize(300. + 2. * GAP, 440.);
         v.go_to(1);
         assert_eq!(v.current_page(), 0);
         assert_eq!(v.visible_pages().count(), 0);

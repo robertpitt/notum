@@ -39,6 +39,7 @@ pub enum Event {
     Resume,
     Checkpoint,
     RecoveryError(String),
+    TextScale(f32),
     Hinge(Option<[f32; 4]>),
     Accessibility(bool, bool),
     AccessibleAction(String),
@@ -117,7 +118,7 @@ mod test_host {
     use super::*;
 
     pub fn listen(_: &mut Context<Viewer>) {}
-    pub fn layout(_: bool, _: f32, _: f32, _: f32, _: f32, _: bool) {}
+    pub fn layout(_: Option<notem_ui::LayoutRect>, _: f32, _: f32, _: bool) {}
     pub fn set_source(_: &str, _: i64, _: usize) {}
     pub fn recovery_path() -> Option<std::path::PathBuf> {
         None

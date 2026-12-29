@@ -16,6 +16,7 @@ enum Panel: String, Identifiable, Hashable {
 struct Panels: View {
     let editor: Editor
     let initial: Panel
+    var embedded = false
     @State private var query = ""
     @AppStorage("textSize") private var size = 14
     @AppStorage("wordCount") private var words = true
@@ -29,11 +30,13 @@ struct Panels: View {
                 .navigationDestination(for: Panel.self) { panel in searchableList(panel) }
         }
         .tint(editor.accent)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
     }
 
     private func finish(_ action: @escaping () -> Void) {
+        if embedded {
+            action()
+            return
+        }
         editor.afterPanel = action
         editor.panel = nil
     }
@@ -92,6 +95,7 @@ struct Panels: View {
                 }
             case .new:
                 row("New blank document", Glyph.add) { editor.workspace.create(example: false) }
+                row("Notum documentation", Glyph.help) { editor.workspace.showDocumentation() }
                 row("Kitchen Sync example", Glyph.documents) { editor.workspace.create(example: true) }
             case .documents:
                 ForEach(editor.workspace.documents, id: \.self) { doc in
@@ -121,7 +125,12 @@ struct Panels: View {
         .onDisappear { query = "" }
         .navigationTitle(panel.rawValue)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("Done") { editor.panel = nil } }
+        .toolbar {
+            Button("Done") {
+                if embedded { editor.workspace.documentsOpen = false }
+                else { editor.panel = nil }
+            }
+        }
     }
 
     @ViewBuilder private var openActions: some View {
@@ -135,6 +144,10 @@ struct Panels: View {
 
     @ViewBuilder private var actions: some View {
         recovery
+        ForEach(Mode.allCases, id: \.self) { mode in
+            row(mode.label, Glyph.documents) { editor.doc.mode = mode }
+                .accessibilityAddTraits(mode == editor.doc.mode ? .isSelected : [])
+        }
         link(.new, Glyph.add)
         openActions
         row("Save", Glyph.save) { editor.workspace.save(editor.doc) }
@@ -161,6 +174,15 @@ struct Panels: View {
             link(.edit, Glyph.tools)
         }
         link(.outline, Glyph.outline)
+        if editor.doc.mode != .write {
+            let reader = editor.reader
+            row("Previous page", Glyph.previous) { reader.go(reader.page - 1) }.disabled(reader.page <= 1)
+            row("Next page", Glyph.next) { reader.go(reader.page + 1) }.disabled(reader.page >= reader.count)
+            row("Zoom out", Glyph.smaller) { reader.setZoom(reader.zoom * 0.8) }.disabled(reader.zoom <= 1)
+            row("Zoom in", Glyph.larger) { reader.setZoom(reader.zoom * 1.25) }
+                .disabled(reader.count == 0 || reader.zoom >= 5)
+            row("Fit width", Glyph.fit) { reader.setZoom(1) }.disabled(reader.count == 0)
+        }
         link(.problems, Glyph.find)
         link(.settings, Glyph.tools)
         row("Close document", Glyph.close) { editor.workspace.close(editor.doc) }

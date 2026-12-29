@@ -180,7 +180,16 @@ impl Tabs {
                 if template.example
                     && let Some(i) = self.documents.iter().position(|doc| {
                         let app = doc.read(cx);
-                        app.path.is_none() && app.untitled == template.filename
+                        if *n == ui::DOCUMENTATION {
+                            // The bundled tab can have a numbered name after a filename collision.
+                            app.path
+                                .as_deref()
+                                .is_some_and(|p| p.ends_with("docs/documentation.notum"))
+                                || (app.path.is_none() || app.name() == template.filename)
+                                    && app.saved == template.source
+                        } else {
+                            app.path.is_none() && app.untitled == template.filename
+                        }
                     })
                 {
                     self.activate(i, false, w, cx);
@@ -497,14 +506,14 @@ impl Render for Tabs {
 }
 
 impl Workspace {
-    pub(super) fn tab_strip(&self, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn tab_strip(&self, density: ui::Density, cx: &Context<Self>) -> Option<AnyElement> {
         let owner = self.tabs.upgrade()?;
         let tabs = owner.read(cx);
         if tabs.documents.len() < 2 {
             return None;
         }
         Some(
-            ui::tab_strip(&tabs.scroll, Compact)
+            ui::tab_strip(&tabs.scroll, density)
                 .children(tabs.documents.iter().map(|doc| {
                     let id = doc.entity_id();
                     let selected = id == cx.entity_id();
@@ -520,6 +529,9 @@ impl Workspace {
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(TabRequest::Activate(id))))
                         .child(
                             ui::inline_button(("close-tab", id.as_u64()), "Close tab")
+                                .when(density == ui::Density::Touch, |b| {
+                                    b.size(px(density.height()))
+                                })
                                 .child(Icon::new(IconName::Close).xsmall())
                                 .on_click(cx.listener(move |_, _, _, cx| {
                                     cx.stop_propagation();

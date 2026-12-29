@@ -75,12 +75,12 @@ def check(page, url, revision=None):
     page.wait_for_function("builds.length > 0")
     if revision:
         assert page.evaluate("document.baseURI") == f"{url}{revision}/"
-    assert page.evaluate("builds[0].changed") == 39
+    assert page.evaluate("builds[0].changed") == 63
     assert page.evaluate("builds[0].rows.length > 0")
     # Prefetch starts only once all visible pages have finished rasterising.
     page.wait_for_function("rasters.includes(1536) && rasters.includes(512)")
     page.wait_for_timeout(250)
-    title = dict(x=766, y=60, width=500, height=45)
+    title = dict(x=740, y=90, width=440, height=32)
     original = page.screenshot(clip=title)
     # Scroll to another page and wait for sharp pixels. Returning to the
     # title must reuse the correct revision.
@@ -94,7 +94,7 @@ def check(page, url, revision=None):
     page.wait_for_timeout(400)
     assert page.screenshot(clip=title) == original
     assert page.evaluate("builds.length") == 1
-    page.mouse.click(1016, 83)
+    page.mouse.click(765, 105)
     page.wait_for_timeout(300)
     # Click-to-source puts the caret at the start of @title { Notum Documentation }.
     for _ in "@title { ":
@@ -126,8 +126,11 @@ def check(page, url, revision=None):
         && JSON.stringify(builds.at(-1).rows) === JSON.stringify(builds[0].rows)""")
     page.wait_for_timeout(450)
     assert page.screenshot(clip=title) == original
+    # The document-first toolbar keeps Open in the Actions menu.
+    page.mouse.click(1314, 22)
+    page.wait_for_timeout(300)
     with page.expect_file_chooser() as picker:
-        page.mouse.click(1223, 22)
+        page.mouse.click(450, 151)  # Open…, the second action
     picker.value.set_files(ROOT / "examples/waves.notum")
     page.wait_for_function("builds.at(-1).pages?.length === 1")
     page.wait_for_timeout(350)
@@ -161,6 +164,15 @@ def check(page, url, revision=None):
         assert chapters and all(p.encode() in main for p in chapters)
         body = b"".join(project.read(p) for p in chapters)
         assert figures and all(p.encode() in body for p in figures)
+    # Help reselects the original tab, including repeated requests from that tab.
+    for _ in range(2):
+        page.mouse.click(1127, 22)
+        page.wait_for_function("document.title === 'documentation.notum'")
+        page.wait_for_timeout(200)
+    with page.expect_download() as handbook:
+        page.mouse.click(1250, 22)
+    assert handbook.value.suggested_filename == "documentation.notum"
+    assert handbook.value.path().read_bytes() == source
     assert all(request.startswith(url) for request in requests), requests
     assert len([url for url in requests if url.endswith(".wasm")]) == 1
     assert not errors, errors

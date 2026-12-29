@@ -1,23 +1,29 @@
 # Notum editor for Android
 
 This ARM64 prototype uses the [shared GPUI design system](../../crates/notem-ui/README.md)
-and the desktop Rust compiler. It opens the bundled [Kitchen Sync manuscript](../../examples/kitchen-sync.notum)
-in Read mode. Typesetting and export run on the device.
+and the desktop Rust compiler. New workspaces open the bundled
+[handbook](../../docs/documentation.notum) in Read mode. Tap **?** to return to
+its tab or reopen it. Typesetting and export run on the device.
 
 ## Edit a document
 
-- Choose **Open** (folder icon) to pick a UTF-8 Notum or Markdown file.
-  Use **New** (+) or **Actions → New document** for a blank, template or example.
-  Tap the filename to switch between open documents.
+- Tap the document title or menu icon to open **Documents**. Choose **Open**
+  for a UTF-8 Notum or Markdown file or **New document** for a blank, template
+  or example. Both commands are also available in **Actions**.
 - **Write** uses Android keyboard input, text selection and clipboard operations.
   In Write or Split, flick the source to coast and tap to stop.
   Syntax colours, snippets and formatting come from Rust. Wider layouts add a page minimap.
 - **Split** places the live preview below the source on phones and beside it
   on wider screens. Tap the paginated preview to jump to the corresponding source.
+  In Split and Read the page and zoom controls float over the paginated
+  preview. Editing controls stay below the source. On short previews use
+  **Actions** for page navigation and zoom.
   Change linked scrolling, preview delay and text size under **Actions → Settings**.
 - **Read** supports scrolling and pinch zoom. On a paginated preview, double-tap
   to zoom, tap the zoom percentage to fit, or use the page arrows. Tap the
-  page number to open the outline. Choose SVG, PNG, PDF or HTML under **Settings**.
+  page number to open the outline. Tap the expand icon for **Focus reading**.
+  Tap the page, press Back or choose **Exit focus** to restore the controls.
+  Choose SVG, PNG, PDF or HTML under **Settings**.
 - **Actions** (…) contains Find and Replace, editing tools, command help,
   completion suggestions, insertions, references, diagnostics and quick fixes.
   Use its search button to filter commands. A connected keyboard can use
@@ -293,6 +299,13 @@ times only. They exclude queue residence, frame production, presentation
 and any measurement of the separate NativeActivity example.
 
 ## How it works
+
+The [shared workspace resolver](../../crates/notem-ui/README.md#responsive-workspace)
+places source, preview, minimap and menus. Android supplies a touch viewport,
+system text scale, separating folds and the saved split ratio. System bars and
+the soft keyboard already reduce the measured content area through Android's
+`adjustResize`. The native editor and its keyboard tools share the resolved
+source bounds. GPUI and the HTML view use the same preview rectangle.
 
 [MainActivity](platform/android/app/src/main/java/dev/notum/android/MainActivity.java)
 embeds [GpuiSurfaceView](../../crates/gpui-android/java/dev/gpui/android/GpuiSurfaceView.java)

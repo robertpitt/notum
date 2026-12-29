@@ -162,7 +162,7 @@ impl Viewer {
                     .when(panel == P::Main && self.query.is_empty(), |r| {
                         r.gap(px(14.))
                             .when_some(icon, |r, icon| r.child(icon.paint(ACCENT)))
-                            .when(i == 4 || i == 11, |r| {
+                            .when(matches!(cmd, C::Panel(P::Documents) | C::Close), |r| {
                                 r.border_t_1().border_color(rgb(RULE))
                             })
                     })
@@ -171,10 +171,27 @@ impl Viewer {
                     .when(selected, |b| b.child(Icon::Check.paint(ACCENT)))
                     .on_click(cx.listener(move |v, _, _, cx| v.dispatch(cmd.clone(), cx)))
             }));
+        let dialog = self.layout.panels == notem_ui::PanelPresentation::Dialog;
+        let region = if dialog {
+            self.layout.panel_region
+        } else {
+            self.layout.toolbar_region
+        };
+        let width = if dialog {
+            region.width.min(570.)
+        } else {
+            region.width
+        };
         div()
+            .absolute()
+            .left(px(region.x + (region.width - width) / 2.))
+            .top(px(region.y))
+            .w(px(width))
+            .h(px(region.height))
+            .bg(rgb(SURFACE))
+            .when(dialog, |el| el.rounded_xl().shadow_lg().overflow_hidden())
             .flex()
             .flex_col()
-            .size_full()
             .child(header)
             .child(list)
     }
@@ -184,6 +201,18 @@ impl Viewer {
         let mut push = |name: &str, cmd| items.push((name.to_owned(), cmd));
         match panel {
             P::Main => {
+                if self
+                    .layout
+                    .toolbar
+                    .overflows(notem_ui::ToolbarAction::Modes)
+                {
+                    for mode in notem_ui::Mode::ALL {
+                        push(mode.label(), C::Mode(mode));
+                    }
+                }
+                if self.can_focus() {
+                    push("Focus reading", C::Focus);
+                }
                 push("New document", C::Panel(P::New));
                 push("Open…", C::Open);
                 push("Save", C::Save(false));
@@ -202,6 +231,13 @@ impl Viewer {
                 push("Close document", C::Close);
                 push("Open project folder…", C::Project);
                 push("Edit included file in a copy…", C::Member);
+                if self.mode() == notem_ui::Mode::Split && self.env.paginated {
+                    push("Previous page", C::Previous);
+                    push("Next page", C::Next);
+                    push("Zoom out", C::Smaller);
+                    push("Zoom in", C::Larger);
+                    push("Fit width", C::Fit);
+                }
             }
             P::New => {
                 for (i, t) in TEMPLATES.iter().enumerate() {
@@ -356,7 +392,7 @@ impl Viewer {
                     push(&format!("{} preview", f.label()), C::Format(f));
                 }
                 push("Fit width", C::Fit);
-                if self.hinge.is_none() {
+                if self.env.hinge.is_none() {
                     push("Change split proportions", C::Resize);
                 }
             }

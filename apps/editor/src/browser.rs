@@ -25,6 +25,8 @@ extern "C" {
     #[wasm_bindgen(catch)]
     fn download(name: &str, bytes: &[u8]) -> Result<(), JsValue>;
     pub(super) fn unsaved(dirty: bool);
+    fn coarse_pointer() -> bool;
+    fn fine_pointer() -> bool;
 }
 
 #[wasm_bindgen(module = "/web/projects.js")]
@@ -36,6 +38,16 @@ extern "C" {
         pages: web_sys::js_sys::Array,
         png: bool,
     ) -> Result<JsValue, JsValue>;
+}
+
+pub(super) fn input_method() -> ui::InputMethod {
+    if !coarse_pointer() {
+        ui::InputMethod::Pointer
+    } else if fine_pointer() {
+        ui::InputMethod::Hybrid
+    } else {
+        ui::InputMethod::Touch
+    }
 }
 
 /// Runs in the archive worker, separate from the interactive preview.

@@ -19,7 +19,7 @@ use gpui_kit::{prelude::*, *};
 use notem_ui::{self as ui, color};
 use std::{collections::BTreeMap, sync::Arc};
 
-const INSET: Pixels = px(10.);
+const INSET: Pixels = px(notem_ui::metrics::PAPER_GUTTER);
 const BORDER: Pixels = px(1.);
 const GAP: Pixels = px(3.);
 
@@ -30,6 +30,7 @@ pub struct ToggleRead;
 
 impl EventEmitter<PageScroll> for Preview {}
 impl EventEmitter<ToggleRead> for Preview {}
+impl EventEmitter<ui::ReadingAction> for Preview {}
 
 pub use ui::PreviewFormat as Format;
 #[cfg(target_os = "macos")]
@@ -76,6 +77,7 @@ impl EventEmitter<PageClick> for Preview {}
 #[derive(Default)]
 struct Tile {
     image: Option<Arc<RenderImage>>,
+    links: std::cell::OnceCell<Vec<notum_svg::InternalLink>>,
     frame: Option<notum_svg::PreviewFrame>,
     pending: Option<Task<()>>,
     failed: bool,
@@ -91,6 +93,7 @@ impl Tile {
 
     fn replace(&mut self, old: &Page, next: &Page) {
         if !Arc::ptr_eq(&old.svg, &next.svg) {
+            self.links.take();
             // During a burst let the current render finish. Restarting
             // on every keystroke can starve a slow page indefinitely.
             if next.aspect != old.aspect {
@@ -115,6 +118,9 @@ impl Tile {
 
 pub struct Preview {
     miniature: bool,
+    pub(super) reading: bool,
+    pub(super) touch: bool,
+    pub(super) focused_reading: bool,
     lens: Option<std::ops::Range<f64>>,
     format: Format,
     menu: bool,
@@ -162,7 +168,14 @@ impl Preview {
     // The native smoke check dispatches mouse events to the painted page.
     pub(super) fn highlight_center(&self) -> Option<Point<Pixels>> {
         let row = self.highlight.as_ref()?;
-        let n = row.page - 1;
+        self.sheet_point(
+            row.page - 1,
+            row.x + row.width / 2.,
+            row.y + row.height / 2.,
+        )
+    }
+
+    pub(super) fn sheet_point(&self, n: usize, x: f64, y: f64) -> Option<Point<Pixels>> {
         let tile = self.tiles.get(&n)?;
         if !tile.current() {
             return None;
@@ -171,8 +184,8 @@ impl Preview {
         let (left, width) = camera::horizontal(item.size.width, self.pages[n].scale);
         let height = item.size.height - INSET - GAP - BORDER * 2.;
         let target = point(
-            item.left() + left + width * (row.x + row.width / 2.) as f32,
-            item.top() + INSET + BORDER + height * (row.y + row.height / 2.) as f32,
+            item.left() + left + width * x as f32,
+            item.top() + INSET + BORDER + height * y as f32,
         );
         self.viewport.contains(&target).then_some(target)
     }
@@ -205,6 +218,9 @@ impl Preview {
         }));
         Self {
             miniature: false,
+            reading: false,
+            touch: false,
+            focused_reading: false,
             lens: None,
             format: Format::Svg,
             zoom: 1.,
@@ -279,9 +295,50 @@ impl Preview {
         }
     }
 
+    pub(super) fn page_controls(&self) -> ui::PageControls {
+        ui::PageControls {
+            current: self.current,
+            count: self.pages.len(),
+            zoom: self.zoom,
+            min_zoom: 0.5,
+            max_zoom: 3.,
+        }
+    }
+
     pub fn jump(&mut self, n: usize, cx: &mut Context<Self>) {
         self.highlight = None;
         self.scroll(n, px(0.), cx);
+    }
+
+    pub(super) fn follow_link(&mut self, hit: &PageClick, cx: &mut Context<Self>) -> bool {
+        let Some(tile) = self.tiles.get(&(hit.page - 1)).filter(|t| t.current()) else {
+            return false;
+        };
+        let Some(link) = tile.links.get().and_then(|links| {
+            links.iter().find(|link| {
+                let b = link.bounds;
+                (b.x..=b.x + b.width).contains(&hit.x) && (b.y..=b.y + b.height).contains(&hit.y)
+            })
+        }) else {
+            return false;
+        };
+        let n = link.page;
+        let Some(page) = self.pages.get(n) else {
+            return false;
+        };
+        let Some((x, y)) = notum_svg::anchor_position(&page.svg, &link.anchor) else {
+            return false;
+        };
+        let width = self.viewport.size.width * self.zoom;
+        let (left, inner) = camera::horizontal(width, page.scale);
+        // Keep the beginning of the section visible even when zoomed in.
+        self.pan = (left + inner * x - INSET)
+            .clamp(px(0.), (width - self.viewport.size.width).max(px(0.)));
+        let offset =
+            (camera::height(width, page) * y - self.viewport.size.height * 0.1).max(px(0.));
+        self.highlight = None;
+        self.scroll(n, offset, cx);
+        true
     }
 
     pub fn clear_highlight(&mut self, cx: &mut Context<Self>) {
@@ -366,6 +423,14 @@ impl Preview {
         };
         let tile = self.tiles.get(&n);
         let ready = tile.is_some_and(Tile::current);
+        let links = tile
+            .filter(|_| ready && self.reading)
+            .map(|t| {
+                t.links
+                    .get_or_init(|| notum_svg::internal_links(&page.svg, n))
+                    .as_slice()
+            })
+            .unwrap_or_default();
         let highlight = self
             .highlight
             .as_ref()
@@ -402,23 +467,32 @@ impl Preview {
                             row.height as f32,
                         ))
                     })
+                    .children(links.iter().map(|link| {
+                        let b = link.bounds;
+                        div()
+                            .absolute()
+                            .left(relative(b.x as f32))
+                            .top(relative(b.y as f32))
+                            .w(relative(b.width as f32))
+                            .h(relative(b.height as f32))
+                            .cursor_pointer()
+                    }))
+                    .when(ready && !self.reading, |this| this.cursor_pointer())
                     .when(ready, |this| {
-                        this.cursor_pointer().on_click(cx.listener(
-                            move |view, event: &ClickEvent, _, cx| {
-                                if !view.dragged
-                                    && view.tiles.get(&n).is_some_and(Tile::current)
-                                    && let Some(item) = view.list.bounds_for_item(n)
-                                    && let Some(hit) = PageClick::from_point(
-                                        n + 1,
-                                        view.pages[n].scale,
-                                        item,
-                                        event.position(),
-                                    )
-                                {
-                                    cx.emit(hit);
-                                }
-                            },
-                        ))
+                        this.on_click(cx.listener(move |view, event: &ClickEvent, _, cx| {
+                            if !view.dragged
+                                && view.tiles.get(&n).is_some_and(Tile::current)
+                                && let Some(item) = view.list.bounds_for_item(n)
+                                && let Some(hit) = PageClick::from_point(
+                                    n + 1,
+                                    view.pages[n].scale,
+                                    item,
+                                    event.position(),
+                                )
+                            {
+                                cx.emit(hit);
+                            }
+                        }))
                     })
                     .when(tile.is_some_and(|t| t.failed), |this| {
                         this.p_4()
@@ -462,6 +536,10 @@ impl Render for Preview {
                 pane = pane.child(self.article(cx));
             }
         } else {
+            let dock = self.touch
+                && !self.miniature
+                && !self.focused_reading
+                && self.viewport.size.height >= px(128.);
             let view = cx.weak_entity();
             let paper = list(self.list.clone(), move |n, _, cx| {
                 view.update(cx, |this, cx| this.page(n, cx))
@@ -472,7 +550,13 @@ impl Render for Preview {
             .left(self.left())
             .w(relative(self.zoom))
             .h_full()
-            .pb(if self.miniature { GAP } else { DOCK_SPACE });
+            .pb(if dock {
+                px(ui::DOCK_CLEARANCE) + GAP
+            } else if self.miniature || self.touch || self.focused_reading {
+                GAP
+            } else {
+                DOCK_SPACE
+            });
             if self.miniature {
                 return pane.child(paper);
             }
@@ -490,9 +574,19 @@ impl Render for Preview {
                     this.zoom_at(this.zoom * (1. + gesture.delta), gesture.position, cx);
                     cx.stop_propagation();
                 }))
-                .child(paper);
+                .child(paper)
+                .when(dock, |pane| {
+                    pane.child(self.page_controls().dock(
+                        self.viewport.size.width.into(),
+                        |item, _, button| {
+                            button.on_click(cx.listener(move |_, _, _, cx| cx.emit(item)))
+                        },
+                    ))
+                });
         }
-        pane.child(self.controls(cx))
+        pane.when(!self.touch && !self.focused_reading, |pane| {
+            pane.child(self.controls(cx))
+        })
     }
 }
 

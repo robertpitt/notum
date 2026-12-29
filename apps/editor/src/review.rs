@@ -319,7 +319,81 @@ impl Workspace {
         self.apply_expansion(fix.span.range.clone(), edit, window, cx);
     }
 
-    pub(super) fn footer(&self, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn touch_status(&self, layout: &ui::WorkspaceLayout, cx: &Context<Self>) -> Div {
+        let issues = self.summary.errors + self.summary.warnings;
+        let problems = issues > 0 || self.error.is_some();
+        let detail = if issues > 0 {
+            count(issues, "issue")
+        } else if self.error.is_some() {
+            "Preview error".to_owned()
+        } else {
+            count(self.summary.words, "word")
+        };
+        let panel = if problems {
+            Panel::Problems
+        } else {
+            Panel::Outline
+        };
+        let header = ui::TouchHeader::resolve(
+            layout.toolbar_region.width,
+            self.dirty,
+            self.can_focus_reading(cx),
+            problems,
+            self.mode == Mode::Write && self.word_count,
+        );
+        ui::workspace_status(layout)
+            .when(header.documents, |bar| {
+                bar.child(self.header_action(layout, ui::ToolbarAction::Documents, cx))
+            })
+            .child(
+                ui::document_name(self.name(), self.dirty)
+                    .role(Role::Button)
+                    .aria_label("Documents")
+                    .h_full()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(if self.dirty {
+                        color::ACCENT
+                    } else {
+                        color::INK
+                    }))
+                    .on_click(
+                        cx.listener(|app, _, w, cx| app.show_palette(Panel::Documents, w, cx)),
+                    ),
+            )
+            .when(header.detail, |bar| {
+                bar.child(
+                    div()
+                        .id("document-detail")
+                        .max_w(px(104.))
+                        .flex()
+                        .items_center()
+                        .h_full()
+                        .px(px(6.))
+                        .role(Role::Button)
+                        .flex_none()
+                        .aria_label(if problems { "Problems" } else { "Outline" })
+                        .text_color(rgb(if problems {
+                            color::ERROR
+                        } else {
+                            color::SUBTLE
+                        }))
+                        .child(div().truncate().child(detail))
+                        .on_click(cx.listener(move |app, _, w, cx| app.show_palette(panel, w, cx))),
+                )
+            })
+            .when(header.save, |bar| {
+                bar.child(self.header_action(layout, ui::ToolbarAction::Save, cx))
+            })
+            .when(header.focus, |bar| {
+                bar.child(self.reading_focus(layout.density, cx))
+            })
+            .child(self.header_action(layout, ui::ToolbarAction::Help, cx))
+            .child(self.header_action(layout, ui::ToolbarAction::More, cx))
+    }
+
+    pub(super) fn footer(&self, layout: &ui::WorkspaceLayout, cx: &Context<Self>) -> AnyElement {
         let state = self.editor.read(cx);
         let pos = state.cursor_position();
         let review = self.review.as_ref();
@@ -332,6 +406,32 @@ impl Workspace {
             .map(|d| format!("{}    {}", d.code, d.message))
             .or_else(|| self.error.clone())
             .unwrap_or_default();
+        if !responsive::expanded(layout) {
+            let failed = summary.errors > 0 || self.error.is_some();
+            let status = if message.is_empty() {
+                self.status.clone()
+            } else {
+                message
+            };
+            return ui::status_bar()
+                .child(
+                    ui::icon_button("sidebar", "Toggle sidebar", Tone::Plain, layout.density)
+                        .child(ui::Icon::Menu.paint(color::INK))
+                        .on_click(cx.listener(|app, _, _, cx| app.toggle_sidebar(cx))),
+                )
+                .child(div().flex_1().min_w_0().truncate().child(self.name()))
+                .child(
+                    ui::action("problems", status, Tone::Plain, layout.density)
+                        .min_w_0()
+                        .max_w(relative(0.5))
+                        .truncate()
+                        .when(failed, |el| el.text_color(rgb(color::ERROR)))
+                        .on_click(
+                            cx.listener(|app, _, w, cx| app.show_palette(Panel::Problems, w, cx)),
+                        ),
+                )
+                .into_any_element();
+        }
         ui::status_bar()
             .child(
                 ui::kit::quiet_action("problems")

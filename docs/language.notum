@@ -558,7 +558,7 @@ See [#tea].
     **Margins** | — | side_note: String, tab: String, headwords: auto / off = off
     **Type** | — | optical: Switch = off, face: regular / italic / bold = regular, byline_face: regular / italic / bold = regular, dropcap: 2 / 3, grid: pt[1..842]
     **Language** | — | language: LanguageTag, features: FeatureMap, hyphenate: en-us / off = off
-    **@page** | paper: PaperSize = A4 | master: Identifier, style: StyleList, template: article / article-v1, Paper, Margins, Running, Type, Language, Furniture, Families
+    **@page** | paper: PaperSize = A4 | master: Identifier, style: StyleList, template: article / article-v1, background: Color, Paper, Margins, Running, Type, Language, Furniture, Families
     **@columns** | count!: 1 / 2 / 3 / 4 / 5 / 6 | Flow, gap: mm[0..] = 6mm
     **@pagebreak** | paper: PaperSize | Paper, Flow, columns: 1 / 2 / 3 / 4 / 5 / 6, gap: mm[0..], Running
     **Paragraph** | — | Text, keep_next: Switch, widows: Integer[1..16], orphans: Integer[1..16], lang: LanguageTag, span: column / all = column
@@ -569,6 +569,11 @@ See [#tea].
 with **`@page`** and the design with **`@theme`**. Either theme can use any [paper size](#paper).
 The theme’s page role can supply a default sheet. For example, **`@theme(default) { page { paper: Letter } }`**
 starts on Letter unless a page style or an explicit page selects another sheet.
+
+**Background.** The sheet is white by default. **`@theme(default) { page { background: "#FAF8F3" } }`**
+sets the colour behind all content, including running text and bleed drawings. A page style can
+override the theme and **`@page(background: white)`** overrides both. The colour applies to every
+sheet, including after a page break.
 
 **Margins.** The default theme centres a 345 TeX point measure (72.27 points per inch)
 on a 210 × 297 mm page. Otherwise the margin is 20 mm, capped at one sixth of the

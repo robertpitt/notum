@@ -1,44 +1,22 @@
 use crate::color::*;
-use gpui::{Div, ElementId, FontWeight, Role, SharedString, Stateful, div, prelude::*, px, rgb};
+use crate::layout::{SEGMENT_SPACING, TOUCH_SEGMENT_PADDING};
+use crate::{Density, Icon, Mode};
+use gpui::{
+    Animation, AnimationExt as _, Div, ElementId, FontWeight, Role, SharedString, Stateful, div,
+    prelude::*, px, relative, rgb,
+};
+use std::time::Duration;
 
-/// Visible editor panes. Hosts choose how to arrange a split.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    Write,
-    Split,
-    Read,
-}
-
-impl Mode {
-    /// Conventional order in the mode switch.
-    pub const ALL: [Self; 3] = [Self::Write, Self::Split, Self::Read];
-
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Write => "Write",
-            Self::Split => "Split",
-            Self::Read => "Read",
-        }
-    }
-}
-
-/// Choose spacing by input method, independently of the OS.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Density {
-    Compact,
-    Touch,
-}
-
-impl Density {
-    /// Logical height of a standard control.
-    #[must_use]
-    pub const fn height(self) -> f32 {
-        match self {
-            Self::Compact => 28.,
-            Self::Touch => 48.,
-        }
-    }
+/// Logical sizes used by the GPUI hosts, independent of manuscript typography.
+pub mod metrics {
+    pub const TITLE: f32 = 17.;
+    pub const CONTROL: f32 = 15.;
+    pub const LABEL: f32 = 14.;
+    pub const DETAIL: f32 = 13.;
+    pub const GAP: f32 = 8.;
+    pub const MODE_MIN: f32 = 86.;
+    pub const TOUCH_HEADER: f32 = 2. * crate::Density::Touch.height();
+    pub const PAPER_GUTTER: f32 = 10.;
 }
 
 /// Visual emphasis. For unavailable actions, use Muted and omit the click listener.
@@ -80,7 +58,11 @@ fn button(
         .items_center()
         .justify_center()
         .gap(px(6.))
-        .text_size(px(if density == Density::Touch { 14. } else { 13. }))
+        .text_size(px(if density == Density::Touch {
+            metrics::CONTROL
+        } else {
+            metrics::DETAIL
+        }))
         .font_weight(FontWeight::MEDIUM)
         .min_w(px(density.height()))
         .h(px(density.height()))
@@ -132,16 +114,71 @@ pub fn segments() -> Div {
     div()
         .flex_none()
         .flex()
-        .gap(px(3.))
+        .gap(px(SEGMENT_SPACING))
         .items_center()
-        .p(px(3.))
+        .p(px(SEGMENT_SPACING))
         .rounded_lg()
         .bg(rgb(TRACK))
 }
 
 /// One segment. Compose a subset of [Mode::ALL] if space is limited.
 pub fn mode_button(mode: Mode, active: Mode, density: Density) -> Stateful<Div> {
-    segment(mode.label(), mode == active, density)
+    let selected = mode == active;
+    let touch = density == Density::Touch;
+    let color = if selected { ACCENT } else { SUBTLE };
+    let glyph = match mode {
+        Mode::Write => Icon::Write,
+        Mode::Split => Icon::Split,
+        Mode::Read => Icon::Read,
+    };
+    div()
+        .id(mode.label())
+        .role(Role::Button)
+        .aria_label(mode.label())
+        .aria_selected(selected)
+        .on_any_mouse_down(|_, window, _| window.prevent_default())
+        .relative()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .cursor_pointer()
+        .text_color(rgb(color))
+        .text_size(px(metrics::LABEL))
+        .font_weight(if selected {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+        .when(touch, |el| {
+            el.flex_1()
+                .min_w(px(metrics::MODE_MIN))
+                .max_w(px(156.))
+                .h(px(density.height()))
+                .child(glyph.sized(color, 18.))
+        })
+        .when(!touch, |el| el.h(px(34.)).px(px(12.)))
+        .hover(|el| el.bg(rgb(HOVER)))
+        .active(|el| el.bg(rgb(PRESSED)))
+        .child(mode.label())
+        .when(selected, |el| {
+            el.child(
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .left(relative(0.1))
+                    .w(relative(0.8))
+                    .h(px(2.))
+                    .rounded_full()
+                    .bg(rgb(ACCENT))
+                    .with_animation(
+                        "mode-underline",
+                        Animation::new(Duration::from_millis(140)),
+                        |line, t| line.opacity(0.35 + t * 0.65),
+                    ),
+            )
+        })
 }
 
 /// One text segment in a group such as preview format or editor mode.
@@ -159,7 +196,7 @@ pub fn segment(label: &'static str, selected: bool, density: Density) -> Statefu
         .when(density == Density::Touch, |el| {
             el.h(px(density.height()))
                 .min_w(px(density.height()))
-                .px(px(8.))
+                .px(px(TOUCH_SEGMENT_PADDING))
                 .text_size(px(14.))
         })
         .when(density == Density::Compact, |el| el.px_3().py_1().text_sm())

@@ -6,6 +6,8 @@ use notum_ide::authoring::{BLOCKS, TEXT};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Panel {
     All,
+    More,
+    Documents,
     #[cfg(target_family = "wasm")]
     Projects,
     Outline,
@@ -50,6 +52,7 @@ pub(super) enum Cmd {
     Link,
     Palette(Panel),
     Format(preview::Format),
+    Reading(ui::ReadingAction),
     Export(files::ExportTarget),
     Problem(bool),
     Find(bool),
@@ -276,6 +279,40 @@ pub(super) fn list(panel: Panel) -> Vec<(String, Cmd)> {
             )
         }));
     }
+    if panel == Panel::More {
+        // Keep common actions at the top without changing palette search order.
+        entries.extend([
+            template(ui::BLANK),
+            ("Open…", Open),
+            ("Documents…", Palette(Panel::Documents)),
+            #[cfg(target_family = "wasm")]
+            ("Download source", Save(false)),
+            #[cfg(not(target_family = "wasm"))]
+            ("Save", Save(false)),
+            ("Export…", Palette(Panel::Export)),
+            template(ui::DOCUMENTATION),
+            #[cfg(target_family = "wasm")]
+            ("Projects…", Palette(Panel::Projects)),
+        ]);
+        entries.extend(VIEW[0]);
+        use ui::ReadingAction as Read;
+        entries.extend([
+            ("Previous page", Reading(Read::Previous)),
+            ("Next page", Reading(Read::Next)),
+            ("Outline…", Reading(Read::Outline)),
+            ("Zoom out", Reading(Read::Smaller)),
+            ("Zoom in", Reading(Read::Larger)),
+            ("Fit width", Reading(Read::Fit)),
+        ]);
+        entries.extend([
+            ("Toggle sidebar", Sidebar),
+            ("Insert…", Palette(Panel::Insert)),
+            ("Editing tools…", Palette(Panel::Tools)),
+            ("Link or unlink scrolling", Link),
+            ("Settings…", Settings),
+            ("All commands…", Palette(Panel::All)),
+        ]);
+    }
     if all {
         entries.extend(FILE.concat());
         entries.push(("References and citations…", Palette(Panel::Insert)));
@@ -303,7 +340,7 @@ pub(super) fn list(panel: Panel) -> Vec<(String, Cmd)> {
         .into_iter()
         .map(|(label, cmd): (&str, Cmd)| (label.to_owned(), cmd))
         .collect();
-    if all || panel == Panel::Tools {
+    if all || matches!(panel, Panel::Tools | Panel::More) {
         entries.extend(preview::FORMATS.map(|f| (format!("Preview {}", f.label()), Format(f))));
     }
     entries
@@ -554,6 +591,21 @@ impl Workspace {
             Outline => self.toggle_outline(cx),
             Link => self.toggle_sync(cx),
             Palette(panel) => self.show_palette(panel, window, cx),
+            Reading(ui::ReadingAction::Outline) => self.show_palette(Panel::Outline, window, cx),
+            Reading(item) => {
+                use ui::ReadingAction::*;
+                if self.mode == super::Mode::Write {
+                    self.set_mode(super::Mode::Split, window, cx);
+                }
+                self.preview.update(cx, |view, cx| match item {
+                    Previous => view.jump(view.current_page().saturating_sub(1), cx),
+                    Next => view.jump(view.current_page() + 1, cx),
+                    Smaller => view.set_zoom(view.zoom() / 1.25, cx),
+                    Larger => view.set_zoom(view.zoom() * 1.25, cx),
+                    Fit => view.set_zoom(1., cx),
+                    Outline => unreachable!(),
+                });
+            }
             Format(f) => {
                 if self.mode == super::Mode::Write {
                     self.set_mode(super::Mode::Split, window, cx);

@@ -28,6 +28,8 @@ public class ReaderTest {
         String pkg = app.getTargetContext().getPackageName();
         app.startActivitySync(new Intent(app.getTargetContext(), MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        assertTrue(device.findObject(new UiSelector().description("Notum documentation")).waitForExists(15000));
+        openKitchenSync(device);
         int w = device.getDisplayWidth();
         Rect page = waitForBand("initial typesetting", r -> r.height() > w / 10);
         int y = page.centerY();
@@ -44,6 +46,14 @@ public class ReaderTest {
         Rect fitted = waitForBand("zoom out", r -> Math.abs(r.height() - page.height()) < 10);
         assertTrue(device.swipe(w / 2, y, w / 2, y - w / 8, 60));
         waitForBand("scroll up", r -> r.centerY() < fitted.centerY() - w / 15);
+    }
+
+    // Keep the known teal artwork as the gesture fixture regardless of the startup tab.
+    static void openKitchenSync(UiDevice device) throws Exception {
+        for (String label : new String[]{"Actions", "New document", "Kitchen Sync example"}) {
+            UiObject button = device.findObject(new UiSelector().description(label));
+            assertTrue(label, button.waitForExists(10000) && button.click());
+        }
     }
 
     private Rect waitForBand(String step, Predicate<Rect> matches) {

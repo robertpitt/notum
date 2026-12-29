@@ -21,84 +21,40 @@ use gpui::{
     ClickEvent, Context, Div, ObjectFit, PinchEvent, ScrollEvent, TouchPhase, Window, div, img,
     prelude::*, px, rgb,
 };
-use notem_ui::{Mode, Preferences, PreviewFormat, color};
+use notem_ui::{
+    InputMethod, LayoutOptions, LayoutRect, Mode, Preferences, PreviewFormat, UiEnvironment,
+    WorkspaceLayout, color,
+};
 use raster::Raster;
-use toolbar::{BAR, STATUS};
+use toolbar::{BAR, HEADER};
 use viewport::{PageRect, Viewport};
 use workspace::{Save, Workspace};
 
-#[derive(Clone, Copy, Default)]
-struct Panes {
-    editor_width: f32,
-    editor_height: f32,
-    left: f32,
-    top: f32,
-    width: f32,
-    height: f32,
+// The Android content view is already inset for system bars and resized by the IME.
+fn environment(width: f32, height: f32) -> UiEnvironment {
+    let mut env = UiEnvironment::new(width, height, InputMethod::Touch);
+    env.chrome.top = HEADER;
+    env.chrome.bottom = BAR;
+    env
 }
 
-impl Panes {
-    fn layout(mode: Mode, width: f32, height: f32, hinge: Option<[f32; 4]>, ratio: f32) -> Self {
-        let available = (height - BAR * 2. - STATUS).max(0.);
-        let mut p = Self {
-            top: BAR + STATUS,
-            width,
-            height: available,
-            ..Self::default()
-        };
-        if mode != Mode::Read {
-            p.editor_width = width;
-            p.editor_height = available;
-        }
-        if mode == Mode::Split {
-            let bottom = height - BAR;
-            if let Some([x, y, right, end]) = hinge
-                && end - y > right - x
-                && x >= 140.
-                && width - right >= 140.
-            {
-                p.editor_width = x;
-                p.left = right;
-                p.width -= right;
-            } else if let Some([x, y, right, end]) = hinge
-                && right - x > end - y
-                && y - p.top >= 72.
-                && bottom - end >= 72.
-            {
-                p.editor_height = y - p.top;
-                p.top = end;
-                p.height = bottom - end;
-            } else if width >= 600. || width > height {
-                p.editor_width = (width * ratio).floor();
-                p.left = p.editor_width;
-                p.width -= p.left;
-            } else {
-                p.editor_height = (available * ratio).floor();
-                p.top += p.editor_height;
-                p.height -= p.editor_height;
-            }
-        }
-        p
-    }
-
-    fn local(self, x: f32, y: f32) -> (f32, f32) {
-        (x - self.left, y - self.top)
-    }
+fn preview_bounds(layout: &WorkspaceLayout) -> LayoutRect {
+    layout.preview.or(layout.minimap).unwrap_or_default()
 }
 
 pub struct Viewer {
     docs: Workspace,
     recovery: recovery::Recovery,
-    hinge: Option<[f32; 4]>,
+    env: UiEnvironment,
+    layout: WorkspaceLayout,
     access: accessibility::Controls,
     editor: edit::Editor,
     page_count: usize,
     error: Option<String>,
     notice: Option<String>,
-    width: f32,
-    panes: Panes,
     viewport: Viewport,
     raster: Raster,
+    focused_reading: bool,
     pinch: Option<(f32, f32)>,
     panel: Option<Panel>,
     menu_scroll: gpui::ScrollHandle,
@@ -138,19 +94,21 @@ impl Viewer {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         host::listen(cx);
         let (recovery, docs, notice) = recovery::Recovery::start();
+        let size = window.viewport_size();
+        let env = environment(size.width.into(), size.height.into());
         let mut view = Self {
             editor: edit::Editor::default(),
-            docs,
             recovery,
-            hinge: None,
+            layout: WorkspaceLayout::resolve(&env, &LayoutOptions::default(), docs.current().mode),
+            env,
             access: accessibility::Controls::default(),
             page_count: 0,
             error: None,
             notice,
-            width: window.viewport_size().width.into(),
-            panes: Panes::default(),
+            docs,
             viewport: Viewport::default(),
             raster: Raster::start(cx),
+            focused_reading: false,
             pinch: None,
             panel: None,
             menu_scroll: gpui::ScrollHandle::new(),
@@ -165,9 +123,7 @@ impl Viewer {
     }
 
     fn minimap(&self) -> bool {
-        self.mode() == Mode::Write
-            && self.width >= 600.
-            && self.preferences.format != PreviewFormat::Html
+        self.layout.minimap.is_some()
     }
 
     fn mode(&self) -> Mode {
@@ -204,8 +160,8 @@ impl Viewer {
     }
 
     fn zoom_center(&mut self, factor: f32) {
-        self.viewport
-            .zoom_at(factor, self.panes.width * 0.5, self.panes.height / 3.);
+        let p = preview_bounds(&self.layout);
+        self.viewport.zoom_at(factor, p.width * 0.5, p.height / 3.);
     }
 
     fn reveal_source(&mut self, byte: usize) {
@@ -256,12 +212,12 @@ impl Viewer {
     }
 
     fn pinch(&mut self, event: &PinchEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let (x, y) = self
-            .panes
-            .local(event.position.x.into(), event.position.y.into());
+        let p = preview_bounds(&self.layout);
+        let x = f32::from(event.position.x) - p.x;
+        let y = f32::from(event.position.y) - p.y;
         match event.phase {
             TouchPhase::Started => {
-                if (0. ..self.panes.height).contains(&y) && (0. ..self.panes.width).contains(&x) {
+                if (0. ..p.height).contains(&y) && (0. ..p.width).contains(&x) {
                     self.pinch = Some((x, y));
                 }
             }
@@ -281,12 +237,20 @@ impl Viewer {
         }
     }
 
+    fn can_focus(&self) -> bool {
+        self.mode() == Mode::Read
+            && self.preferences.format != PreviewFormat::Html
+            && self.error.is_none()
+            && self.page_count > 0
+    }
+
     fn tap(&mut self, event: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
         if self.pinch.is_some() {
             return;
         }
         let p = event.position();
-        let (x, y) = self.panes.local(p.x.into(), p.y.into());
+        let bounds = preview_bounds(&self.layout);
+        let (x, y) = (f32::from(p.x) - bounds.x, f32::from(p.y) - bounds.y);
         if event.click_count() == 2 && !self.minimap() {
             let factor = if self.viewport.zoom() > 1.01 {
                 1. / self.viewport.zoom()
@@ -295,6 +259,9 @@ impl Viewer {
             };
             self.viewport.zoom_at(factor, x, y);
             self.checkpoint(false);
+            cx.notify();
+        } else if self.focused_reading {
+            self.focused_reading = false;
             cx.notify();
         } else if (self.mode() == Mode::Split || self.minimap())
             && let Some(byte) = self.byte_at(x, y)
@@ -324,7 +291,11 @@ impl Viewer {
     }
 
     fn preview(&mut self, scale: f32, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = self.panes;
+        let p = preview_bounds(&self.layout);
+        let dock =
+            !self.minimap() && !self.focused_reading && self.page_count > 0 && p.height >= 128.;
+        self.viewport
+            .set_bottom_clearance(if dock { notem_ui::DOCK_CLEARANCE } else { 0. });
         self.viewport.resize(p.width, p.height);
         let visible: Vec<_> = self.viewport.visible_pages().collect();
         self.raster.schedule(
@@ -337,8 +308,8 @@ impl Viewer {
         let pages = notem_ui::preview_canvas(self.minimap())
             .id("paper")
             .absolute()
-            .top(px(p.top))
-            .left(px(p.left))
+            .top(px(p.y))
+            .left(px(p.x))
             .w(px(p.width))
             .h(px(p.height))
             .items_center()
@@ -370,7 +341,9 @@ impl Viewer {
         } else if self.page_count == 0 {
             pages.child("Typesetting document…")
         } else {
-            pages.children(visible.into_iter().map(|page| self.sheet(page)))
+            pages
+                .children(visible.into_iter().map(|page| self.sheet(page)))
+                .when(dock, |pages| pages.child(self.reading_dock(p.width, cx)))
         }
     }
 }
@@ -378,40 +351,44 @@ impl Viewer {
 impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let size = window.viewport_size();
-        self.width = size.width.into();
-        let height = f32::from(size.height);
         let mode = self.mode();
-        self.panes = Panes::layout(mode, self.width, height, self.hinge, self.docs.split_ratio);
+        let article = self.preferences.format == PreviewFormat::Html;
+        self.env.width = size.width.into();
+        self.env.height = size.height.into();
+        self.env.paginated = !article;
+        self.focused_reading &= self.can_focus() && self.panel.is_none() && self.notice.is_none();
+        let focused = self.focused_reading;
+        self.env.chrome.top = if focused { 0. } else { HEADER };
+        let footer = !focused && (mode != Mode::Read || article);
+        self.env.chrome.bottom = if footer { BAR } else { 0. };
+        let options = LayoutOptions {
+            split_ratio: self.docs.split_ratio,
+            ..Default::default()
+        };
+        self.layout = WorkspaceLayout::resolve(&self.env, &options, mode);
         let mini = self.minimap();
         if mini {
-            let w = (self.width * 0.18).round().min(160.);
-            self.panes.editor_width = self.width - w;
-            self.panes.left = self.panes.editor_width;
-            self.panes.width = w;
             self.viewport.fit_width();
         }
-        let p = self.panes;
+        let p = preview_bounds(&self.layout);
         host::layout(
-            mode != Mode::Read && self.panel.is_none(),
-            BAR + STATUS,
-            (height - BAR - STATUS - p.editor_height).max(0.),
-            p.editor_width,
+            self.layout.source.filter(|_| self.panel.is_none()),
+            self.env.height,
             self.preferences.font_size,
             self.docs.dirty(),
         );
-        let article = self.preferences.format == PreviewFormat::Html;
         #[cfg(target_os = "android")]
         gpui_android::set_pinch_region(
             (mode != Mode::Write && !article && self.panel.is_none()).then(|| {
                 gpui::Bounds::new(
-                    gpui::point(px(p.left), px(p.top)),
+                    gpui::point(px(p.x), px(p.y)),
                     gpui::size(px(p.width), px(p.height)),
                 )
             }),
         );
         self.raster.article(
             (article && mode != Mode::Write && self.panel.is_none())
-                .then_some([p.left, p.top, p.width, p.height]),
+                .then_some([p.x, p.y, p.width, p.height]),
             cx,
         );
         let root = notem_ui::workspace()
@@ -422,16 +399,18 @@ impl Render for Viewer {
             return self.access.finish(root.child(self.menu(panel, cx)));
         }
         let root = root
-            .child(self.header(cx))
-            .child(self.status(cx))
-            .child(div().flex_1())
-            .child(self.footer(cx))
+            .when(!focused, |root| {
+                root.child(self.status(cx))
+                    .child(self.header(cx))
+                    .child(div().flex_1())
+                    .when(footer, |root| root.child(self.footer(cx)))
+            })
             .when(mode != Mode::Write && article, |root| {
                 root.child(
                     div()
                         .absolute()
-                        .left(px(p.left))
-                        .top(px(p.top))
+                        .left(px(p.x))
+                        .top(px(p.y))
                         .w(px(p.width))
                         .h(px(p.height))
                         .p_4()
@@ -450,7 +429,25 @@ impl Render for Viewer {
                 root.capture_pinch(cx.listener(Self::pinch))
                     .child(self.preview(window.scale_factor(), cx))
             });
-        self.access.finish(root)
+        self.access.finish(root.when(focused, |root| {
+            root.child(
+                div()
+                    .absolute()
+                    .occlude()
+                    .top(px(8.))
+                    .right(px(8.))
+                    .rounded_full()
+                    .bg(rgb(color::SURFACE))
+                    .shadow_sm()
+                    .child(self.icon(
+                        notem_ui::Icon::Close,
+                        "Exit focus",
+                        Command::Focus,
+                        true,
+                        cx,
+                    )),
+            )
+        }))
     }
 }
 
@@ -469,29 +466,41 @@ mod tests {
     }
 
     #[test]
-    fn split_tiles_avoid_bars_and_transform_pointers() {
+    fn split_tiles_avoid_bars_and_resize_with_the_ime() {
         for (width, height) in [(390., 850.), (850., 390.), (390., 324.)] {
-            let p = Panes::layout(Mode::Split, width, height, None, 0.5);
-            assert_eq!(p.width + p.left, width);
-            assert_eq!(p.height + p.top, height - BAR);
-            assert_eq!(p.local(p.left, p.top), (0., 0.));
+            let env = environment(width, height);
+            let plan = WorkspaceLayout::resolve(&env, &LayoutOptions::default(), Mode::Split);
+            let editor = plan.source.unwrap();
+            let p = preview_bounds(&plan);
+            assert_eq!(p.width + p.x, width);
+            assert_eq!(p.height + p.y, height - BAR);
+            assert_eq!(editor.y, HEADER);
             assert_eq!(
-                p.width * p.height + p.editor_width * p.editor_height,
-                width * (height - BAR * 2. - STATUS)
+                p.width * p.height + editor.width * editor.height,
+                width * (height - BAR - HEADER)
             );
         }
     }
 
     #[test]
-    fn split_respects_separating_hinges_in_both_orientations() {
-        let book = Panes::layout(Mode::Split, 900., 720., Some([400., 0., 425., 720.]), 0.5);
-        assert_eq!(
-            (book.editor_width, book.left, book.width),
-            (400., 425., 475.)
-        );
-        let table = Panes::layout(Mode::Split, 900., 720., Some([0., 330., 900., 352.]), 0.5);
-        assert_eq!(table.editor_height + BAR + STATUS, 330.);
-        assert_eq!(table.height + table.top + BAR, 720.);
-        assert_eq!(table.top, 352.);
+    fn native_editor_and_preview_follow_the_hinge_and_minimap() {
+        let mut env = environment(900., 720.);
+        env.hinge = Some(LayoutRect {
+            x: 400.,
+            y: 0.,
+            width: 25.,
+            height: 720.,
+        });
+        let options = LayoutOptions::default();
+        let book = WorkspaceLayout::resolve(&env, &options, Mode::Split);
+        assert_eq!(book.source.unwrap().width, 400.);
+        assert_eq!(preview_bounds(&book).x, 425.);
+        let write = WorkspaceLayout::resolve(&env, &options, Mode::Write);
+        assert_eq!(write.source.unwrap().x, 425.);
+        assert!(write.minimap.is_none());
+        env.hinge = None;
+        let wide = WorkspaceLayout::resolve(&env, &options, Mode::Write);
+        assert_eq!(preview_bounds(&wide).x, wide.source.unwrap().width);
+        assert_eq!(preview_bounds(&wide).y, HEADER);
     }
 }

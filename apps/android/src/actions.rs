@@ -27,6 +27,7 @@ pub enum Command {
     Dismiss,
     Filter,
     Mode(Mode),
+    Focus,
     Open,
     Project,
     ProofTeX,
@@ -128,13 +129,18 @@ impl Viewer {
         match cmd {
             C::Dismiss | C::Filter => {}
             C::Panel(panel) => self.panel = Some(panel),
+            C::Focus => self.focused_reading = !self.focused_reading && self.can_focus(),
             C::Mode(mode) => {
+                self.focused_reading = false;
                 self.pinch = None;
                 self.docs.current_mut().mode = mode;
             }
             C::New(i) => {
+                let previous = self.docs.active;
                 self.docs.create(i);
-                self.activate();
+                if self.docs.active != previous {
+                    self.activate();
+                }
             }
             C::Switch(i) => {
                 if i < self.docs.tabs.len() && i != self.docs.active {
@@ -498,7 +504,15 @@ impl Viewer {
                     self.dispatch(cmd, cx);
                 }
             }
-            Event::Hinge(hinge) => self.hinge = hinge,
+            Event::TextScale(scale) => self.env.text_scale = scale,
+            Event::Hinge(hinge) => {
+                self.env.hinge = hinge.map(|[x, y, right, bottom]| notem_ui::LayoutRect {
+                    x,
+                    y,
+                    width: right - x,
+                    height: bottom - y,
+                });
+            }
             Event::RecoveryError(error) => self.notice = Some(error),
             Event::Checkpoint => self.checkpoint(true),
             Event::Resume => self.check_current_file(),
@@ -681,6 +695,7 @@ impl Viewer {
                     self.dispatch(Command::Dismiss, cx)
                 }
                 Some(_) => self.dispatch(Command::Panel(Panel::Main), cx),
+                None if self.focused_reading => self.dispatch(Command::Focus, cx),
                 None => host::finish(),
             },
         }

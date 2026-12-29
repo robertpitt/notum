@@ -1,5 +1,5 @@
-//! The rail is permanent. Peeking floats above the editor so moving across
-//! the rail never reflows a page, while pinning reserves space in the split.
+//! Expanded workspaces reserve a rail and optionally a pinned panel.
+//! Drawers and hover previews float above the editor without reflowing a page.
 #[cfg(not(target_family = "wasm"))]
 mod explorer;
 mod outline;
@@ -71,6 +71,18 @@ impl Sidebar {
 
     pub(super) fn settings_open(&self) -> bool {
         self.settings.is_some()
+    }
+    pub(super) fn requested_width(&self, density: ui::Density) -> f32 {
+        if self.pinned {
+            RAIL + WIDTH
+        } else if density == Compact {
+            RAIL
+        } else {
+            0.
+        }
+    }
+    pub(super) fn drawer_open(&self, layout: &ui::WorkspaceLayout) -> bool {
+        layout.navigation == ui::NavigationLayout::Drawer && self.pinned
     }
     pub(super) fn peeking(&self) -> bool {
         self.peeking
@@ -184,7 +196,27 @@ impl Workspace {
             .into_any_element()
     }
 
-    pub(super) fn sidebar_overlay(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn sidebar_overlay(
+        &mut self,
+        layout: &ui::WorkspaceLayout,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if layout.navigation == ui::NavigationLayout::Drawer {
+            self.sidebar.dismiss_peek();
+            return self.sidebar.pinned.then(|| {
+                ui::scrim("sidebar-drawer")
+                    .justify_start()
+                    .child(self.sidebar(cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .h_full()
+                            .id("dismiss-drawer")
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+                    )
+                    .into_any_element()
+            });
+        }
         self.sidebar.peeking.then(|| {
             ui::panel_overlay(RAIL, WIDTH)
                 .on_hover(

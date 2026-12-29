@@ -14,6 +14,8 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiSelector;
 import java.util.Arrays;
 import org.junit.Test;
 
@@ -33,6 +35,11 @@ public class BridgeBenchmark {
             editor = activity.findViewById(android.R.id.input);
             surface = ((ViewGroup) editor.getParent()).getChildAt(0);
         });
+        // Older revisions already open Kitchen Sync on a clean launch.
+        UiDevice device = UiDevice.getInstance(app);
+        if (device.findObject(new UiSelector().description("Notum documentation")).waitForExists(5000)) {
+            ReaderTest.openKitchenSync(device);
+        }
         SystemClock.sleep(2500);
         boolean reverse = "true".equals(InstrumentationRegistry.getArguments().getString("reverse"));
         motion(reverse ? 2 : 1);
@@ -48,6 +55,7 @@ public class BridgeBenchmark {
         int[] length = new int[1];
         app.runOnMainSync(() -> {
             assertTrue(editor.isShown());
+            assertTrue(editor.getText().toString().startsWith("// Kitchen Sync"));
             length[0] = editor.length();
         });
         int end = length[0];

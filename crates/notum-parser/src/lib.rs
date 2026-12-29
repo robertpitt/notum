@@ -855,6 +855,7 @@ impl<'a> Parser<'a> {
         self.paper.running = args.running_regions()?;
         self.paper.font = args.identifier("font")?.unwrap_or_default().into();
         self.paper.math_font = args.identifier("math_font")?.unwrap_or_default().into();
+        self.paper.background = args.options.remove("background").map(color).transpose()?;
         self.paper.link_color = args.options.remove("link_color").map(color).transpose()?;
         self.paper.running_size = args.points("running_size", 6., 64.)?;
         self.paper.running_face = args
@@ -1605,6 +1606,7 @@ fn default_paper() -> Paper {
         language: None,
         font: String::new(),
         math_font: String::new(),
+        background: None,
         link_color: None,
         margin_y_mm: None,
         running: Default::default(),

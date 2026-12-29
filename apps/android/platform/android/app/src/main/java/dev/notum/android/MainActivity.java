@@ -107,6 +107,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         surface.setResumed(true);
+        emit("textScale", Float.toString(getResources().getConfiguration().fontScale));
         emit("resume", "");
     }
 
@@ -269,11 +270,11 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void editorLayout(boolean visible, float top, float bottom, float width,
+    private void editorLayout(boolean visible, float left, float top, float bottom, float width,
                               float fontSize, boolean dirty) {
         runOnUiThread(() -> {
             this.dirty = dirty;
-            editor.place(visible, top, bottom, width, fontSize);
+            editor.place(visible, left, top, bottom, width, fontSize);
         });
     }
 }

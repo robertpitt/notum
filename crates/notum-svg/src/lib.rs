@@ -11,6 +11,7 @@ use encode::encode;
 #[cfg(feature = "raster-images")]
 pub use raster::PreviewFrame;
 pub use raster::Raster;
+pub use raster::{InternalLink, anchor_position, internal_links};
 pub use transfer::{decode_project, pack_project, unpack_project};
 
 use resvg::{

@@ -31,7 +31,7 @@ impl Key {
         let mut inputs = Vec::with_capacity(page.footer.len() + 160 * rows.len());
         inputs.extend(page.width.to_le_bytes());
         inputs.extend(page.height.to_le_bytes());
-        // Includes the resolved running header, footer and page count.
+        // Includes the paper background (also on bleed pages), running text and page count.
         text(&mut inputs, &page.footer);
         // Independent regions can use different measures on the same sheet.
         // Note markers are included in both the links and the painted SVG.

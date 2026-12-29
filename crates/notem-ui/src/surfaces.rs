@@ -1,9 +1,11 @@
 //! Layout surfaces for document workspaces. All controls are composable:
 //! their event handlers and children are supplied by the host.
-use crate::{Density, bar, color::*, row};
+use crate::{
+    Density, Icon, Tone, ToolbarAction, WorkspaceLayout, action, bar, color::*, icon_button, row,
+};
 use gpui::{
-    Div, ElementId, FontWeight, MouseButton, ScrollHandle, Stateful, div, prelude::*, px, relative,
-    rgb, rgba,
+    AnyElement, Div, ElementId, FontWeight, MouseButton, ScrollHandle, Stateful, div, prelude::*,
+    px, relative, rgb, rgba,
 };
 
 /// Base surface for an editor window.
@@ -15,6 +17,163 @@ pub fn workspace() -> Div {
         .flex_col()
         .bg(rgb(SURFACE))
         .text_color(rgb(INK))
+}
+
+/// Single-row icon header for compact pointer workspaces.
+/// Render the Modes group as a unit. Bind displaced actions in the More menu.
+/// Place this bar within the plan's toolbar region, after native reservations.
+pub fn workspace_header(
+    plan: &WorkspaceLayout,
+    mut render: impl FnMut(ToolbarAction) -> AnyElement,
+) -> Div {
+    use ToolbarAction::*;
+    let mut row = div()
+        .id("workspace-header")
+        .size_full()
+        .overflow_x_scroll()
+        .flex()
+        .items_center()
+        .justify_between();
+    for group in [
+        [Open, New, Documents].as_slice(),
+        &[Modes],
+        &[Help, Export, Save, More],
+    ] {
+        row = row.child(
+            div().flex().flex_none().items_center().children(
+                group
+                    .iter()
+                    .copied()
+                    .filter(|&action| plan.toolbar.shows(action))
+                    .map(&mut render),
+            ),
+        );
+    }
+    bar(plan.density.bar_height())
+        .px(px(plan.header_padding))
+        .bg(rgb(CHROME))
+        .child(row)
+}
+
+/// Display names for the bundled examples. Preserve other filenames, including extensions.
+pub fn document_title(name: &str) -> String {
+    crate::TEMPLATES
+        .iter()
+        .find(|template| template.example && template.filename == name)
+        .map_or(name, |template| template.label.trim_end_matches(" example"))
+        .to_owned()
+}
+
+/// Independent row on touch screens so document actions never squeeze the mode switch.
+pub fn mode_strip(plan: &WorkspaceLayout) -> Stateful<Div> {
+    bar(plan.density.height())
+        .id("workspace-modes")
+        .ml(px(plan.toolbar_region.x))
+        .w(px(plan.toolbar_region.width))
+        .when(
+            plan.toolbar_region.width >= crate::metrics::MODE_MIN * crate::Mode::ALL.len() as f32,
+            |bar| bar.justify_center(),
+        )
+        .overflow_x_scroll()
+}
+
+/// Optional controls beside the always-available document title and Actions menu.
+pub struct TouchHeader {
+    pub documents: bool,
+    pub save: bool,
+    pub focus: bool,
+    pub detail: bool,
+}
+
+impl TouchHeader {
+    /// Reserve the title, Help, overflow button and any diagnostic before optional shortcuts.
+    pub fn resolve(width: f32, dirty: bool, focus: bool, diagnostic: bool, words: bool) -> Self {
+        let target = Density::Touch.height();
+        let mut room = width - 2. * crate::metrics::GAP - 2. * target - 104.;
+        let detail = diagnostic || (words && width >= 360.);
+        if detail {
+            room -= 104.;
+        }
+        let mut take = |wanted| {
+            if wanted && room >= target {
+                room -= target;
+                true
+            } else {
+                false
+            }
+        };
+        Self {
+            save: take(dirty),
+            focus: take(focus),
+            documents: take(width >= 300.),
+            detail,
+        }
+    }
+}
+
+/// Touch document header. Supply the title and detail with host-specific actions.
+pub fn workspace_status(plan: &WorkspaceLayout) -> Div {
+    bar(plan.density.height())
+        .ml(px(plan.toolbar_region.x))
+        .w(px(plan.toolbar_region.width))
+        .px(px(crate::metrics::GAP))
+        .text_size(px(crate::metrics::DETAIL))
+}
+
+/// Editing commands in the touch footer. The host binds them to its text input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditingAction {
+    Undo,
+    Redo,
+    Bold,
+    Italic,
+    Insert,
+    Find,
+    Tools,
+}
+
+/// Scrollable footer with standard edit controls. Hosts can append page
+/// navigation or format controls when those are outside the preview.
+pub fn workspace_footer(
+    plan: &WorkspaceLayout,
+    mut bind: impl FnMut(EditingAction, &'static str, Stateful<Div>) -> Stateful<Div>,
+) -> Stateful<Div> {
+    use EditingAction::*;
+    let layout = plan.footer;
+    let mut controls = bar(plan.density.bar_height())
+        .ml(px(plan.toolbar_region.x))
+        .w(px(plan.toolbar_region.width))
+        .border_t_1()
+        .border_color(rgb(RULE))
+        .justify_between()
+        .px(px(layout.padding))
+        .id("editor-footer")
+        .overflow_x_scroll();
+    if layout.editing {
+        for (command, label, glyph) in [
+            (Undo, "Undo", Some(Icon::Undo)),
+            (Redo, "Redo", Some(Icon::Redo)),
+            (Bold, "Bold", None),
+            (Italic, "Italic", None),
+            (Insert, "Insert", None),
+            (Find, "Find", Some(Icon::Find)),
+            (Tools, "Editing tools", Some(Icon::Tools)),
+        ] {
+            match command {
+                Bold | Italic if !layout.formatting => continue,
+                Tools if !layout.tools => continue,
+                _ => {}
+            }
+            let button = match glyph {
+                Some(icon) => {
+                    icon_button(label, label, Tone::Plain, plan.density).child(icon.paint(INK))
+                }
+                None => action(label, label, Tone::Plain, plan.density),
+            };
+            controls = controls.child(bind(command, label, button));
+        }
+    }
+    controls
 }
 
 /// A horizontal group with the document title and actions balanced around the mode switch.
@@ -59,9 +218,11 @@ pub fn document_name(name: String, dirty: bool) -> Stateful<Div> {
         .items_center()
         .gap_2()
         .min_w_0()
-        .text_sm()
+        .cursor_pointer()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_size(px(crate::metrics::TITLE))
         .text_color(rgb(INK))
-        .child(div().min_w_0().truncate().child(name))
+        .child(div().min_w_0().truncate().child(document_title(&name)))
         .when(dirty, |el| el.child(dirty_mark()))
 }
 
@@ -340,4 +501,28 @@ pub fn settings_page(title: &'static str, fill: bool) -> Div {
                 .border_color(rgb(RULE))
                 .child(title),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn touch_header_preserves_actions_when_space_is_tight() {
+        let narrow = TouchHeader::resolve(320., true, false, true, false);
+        assert!(narrow.detail && !narrow.save && !narrow.documents);
+        let phone = TouchHeader::resolve(390., false, true, false, false);
+        assert!(phone.documents && phone.focus && !phone.save && !phone.detail);
+        let tiny = TouchHeader::resolve(160., true, true, false, true);
+        assert!(!tiny.documents && !tiny.focus && !tiny.detail && !tiny.save);
+    }
+
+    #[test]
+    fn titles_use_example_metadata_and_preserve_other_filenames() {
+        assert_eq!(document_title("kitchen-sync.notum"), "Kitchen Sync");
+        assert_eq!(document_title("fold.notum"), "Fold");
+        for name in ["article.notum", "report-v2.md", "文書.notum"] {
+            assert_eq!(document_title(name), name);
+        }
+    }
 }

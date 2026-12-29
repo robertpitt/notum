@@ -354,6 +354,9 @@ fn typography(p: &Paper, resources: &notum_layout::Resources) -> Result<String> 
         .map(std::path::PathBuf::from)
         .unwrap_or_default();
     let mut css = String::new();
+    if let Some(color) = p.background {
+        write!(css, ":root{{background:{color}}}")?;
+    }
     if let Some(ink) = p.link_color {
         write!(css, "article a{{color:{ink}}}")?;
     }

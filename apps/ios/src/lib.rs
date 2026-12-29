@@ -1,4 +1,10 @@
 //! Local compilation, transfer and syntax highlighting for the iOS editor.
+// SwiftUI uses the same pure layout code as GPUI without linking its renderer.
+#[path = "../../../crates/notem-ui/src/layout/mod.rs"]
+#[allow(dead_code)]
+mod layout;
+mod workspace;
+
 use notum_svg::{Document, Project, SourceKind};
 use std::{
     ffi::{CStr, c_char, c_void},

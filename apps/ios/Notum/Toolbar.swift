@@ -26,63 +26,97 @@ extension Editor {
     func icon(_ lines: [[(CGFloat, CGFloat)]], _ label: String, enabled: Bool = true,
               action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            LineIcon(lines).frame(width: 46, height: 48).contentShape(Rectangle())
+            LineIcon(lines).frame(width: TouchMetrics.target, height: TouchMetrics.target).contentShape(Rectangle())
         }
         .accessibilityLabel(label)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
     }
 
-    func header(width: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            if width >= 317 {
-                icon(Glyph.open, "Open") { workspace.pickFile() }.keyboardShortcut("o")
-            }
-            if width >= 370 { icon(Glyph.add, "New") { panel = .new } }
-            if width > 610 { icon(Glyph.documents, "Documents") { panel = .documents } }
-            Spacer(minLength: 0)
-            HStack(spacing: 3) {
-                ForEach(Mode.allCases, id: \.self) { mode in
-                    Button {
-                        doc.mode = mode
-                    } label: {
-                        Text(mode.rawValue)
-                            .font(.system(size: 14, weight: mode == doc.mode ? .medium : .regular))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(mode == doc.mode ? Color(uiColor: .systemBackground) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 6))
-                            .contentShape(Rectangle())
-                    }
-                    .keyboardShortcut(mode.shortcut)
-                    .accessibilityAddTraits(mode == doc.mode ? .isSelected : [])
+    private func documents(_ plan: NotumLayout) {
+        if plan.sidebar { workspace.documentsOpen.toggle() }
+        else { panel = .documents }
+    }
+
+    func segmentWidth(_ mode: Mode) -> CGFloat {
+        let font = UIFont.systemFont(ofSize: min(labelSize, 26), weight: .medium)
+        let label = (mode.label as NSString).size(withAttributes: [.font: font])
+        return max(TouchMetrics.target, ceil(label.width) + 2 * TouchMetrics.segmentPadding)
+    }
+
+    private var switcher: some View {
+        HStack(spacing: TouchMetrics.spacing) {
+            ForEach(Mode.allCases, id: \.self) { mode in
+                Button {
+                    doc.mode = mode
+                } label: {
+                    Text(mode.label)
+                        .font(.system(size: min(labelSize, 26), weight: .medium))
+                        .frame(width: segmentWidth(mode), height: TouchMetrics.target)
+                        .background(mode == doc.mode ? Color(uiColor: .systemBackground) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(Rectangle())
                 }
+                .accessibilityAddTraits(mode == doc.mode ? .isSelected : [])
             }
-            .padding(3)
-            .frame(maxWidth: 182)
-            .background(scheme == .dark ? Color(uiColor: .tertiarySystemBackground) : Palette.track,
-                        in: RoundedRectangle(cornerRadius: 9))
+        }
+        .padding(TouchMetrics.spacing)
+        .background(scheme == .dark ? Color(uiColor: .tertiarySystemBackground) : Palette.track,
+                    in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    // Shortcut registration must survive moving a button to Actions.
+    private var shortcuts: some View {
+        ZStack {
+            ForEach(Mode.allCases, id: \.self) { mode in
+                Button(mode.label) { doc.mode = mode }.keyboardShortcut(mode.shortcut)
+            }
+            Button("Open") { workspace.pickFile() }.keyboardShortcut("o")
+            Button("Save") { workspace.save(doc) }.keyboardShortcut("s")
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    func header(_ plan: NotumLayout) -> some View {
+        HStack(spacing: 0) {
+            if plan.open { icon(Glyph.open, "Open") { workspace.pickFile() } }
+            if plan.new_document { icon(Glyph.add, "New") { panel = .new } }
+            if plan.documents { icon(Glyph.documents, "Documents") { documents(plan) } }
             Spacer(minLength: 0)
-            if width > 610 { icon(Glyph.export, "Export PDF", enabled: canExport, action: exportPDF) }
-            icon(Glyph.save, "Save") { workspace.save(doc) }
-                .keyboardShortcut("s")
-                .foregroundStyle(doc.dirty ? Color.white : Color.primary)
-                .background(doc.dirty ? Palette.accent : .clear, in: RoundedRectangle(cornerRadius: 10))
+            if plan.modes { switcher }
+            Spacer(minLength: 0)
+            if plan.export_pdf { icon(Glyph.export, "Export PDF", enabled: canExport, action: exportPDF) }
+            if plan.save {
+                icon(Glyph.save, "Save") { workspace.save(doc) }
+                    .foregroundStyle(doc.dirty ? Color.white : Color.primary)
+                    .background(doc.dirty ? Palette.accent : .clear, in: RoundedRectangle(cornerRadius: 10))
+            }
             icon(Glyph.more, "Actions") { panel = .actions }.keyboardShortcut("k")
         }
-        .padding(.horizontal, width >= 340 ? 6 : 0)
-        .frame(height: 54)
+        .background { shortcuts }
+        .padding(.horizontal, CGFloat(plan.header_padding))
+        .frame(height: CGFloat(plan.bar_height))
         .background((scheme == .dark ? Color(uiColor: .secondarySystemBackground) : Palette.chrome).ignoresSafeArea(edges: .top))
     }
 
-    var status: some View {
+    func status(_ plan: NotumLayout) -> some View {
         HStack {
-            Button { panel = .documents } label: {
+            Button { documents(plan) } label: {
                 Text(statusTitle)
                     .fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(doc.dirty ? accent : Color.primary)
                     .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                     .contentShape(Rectangle())
             }
+            Button { workspace.showDocumentation() } label: {
+                LineIcon(Glyph.help)
+                    .frame(width: 44, height: CGFloat(plan.status_height))
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Notum documentation")
             if rendering || preparingExport { ProgressView().controlSize(.mini) }
             Button { panel = hasIssue ? .problems : .outline } label: {
                 Text(statusDetail).foregroundStyle(hasIssue ? Color.red : .secondary)
@@ -90,7 +124,7 @@ extension Editor {
         }
         .font(.system(size: 13))
         .padding(.horizontal, 14)
-        .frame(height: 32)
+        .frame(height: CGFloat(plan.status_height))
         .overlay(alignment: .bottom) { Divider() }
     }
 
@@ -109,56 +143,70 @@ extension Editor {
         return reader.count == 1 ? "1 page" : "\(reader.count) pages"
     }
 
-    func footer(width: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            if doc.mode == .write || (doc.mode == .split && width >= 770) {
-                icon(Glyph.undo, "Undo") { editor.view?.undoManager?.undo() }
-                icon(Glyph.redo, "Redo") { editor.view?.undoManager?.redo() }
-                Spacer(minLength: 0)
-                if width >= 345 {
-                    Button("Bold") { editor.wrap("**") }.frame(minWidth: 48, minHeight: 44)
-                    Spacer(minLength: 0)
-                    Button("Italic") { editor.wrap("*") }.frame(minWidth: 48, minHeight: 44)
-                    Spacer(minLength: 0)
-                }
-                Button("Insert") { panel = .insert }.frame(minWidth: 54, minHeight: 44)
-                Spacer(minLength: 0)
-                icon(Glyph.find, "Find") { editor.find() }
-                if width >= 560 { icon(Glyph.tools, "Editing tools") { panel = .edit } }
-            }
-            if doc.mode != .write {
-                if width >= 770 { Spacer() }
-                icon(Glyph.previous, "Previous page", enabled: reader.page > 1) { reader.go(reader.page - 1) }
-                Button {
-                    panel = .outline
-                } label: {
-                    Text(reader.count == 0 ? "—" : width < 345 ? "\(reader.page)" : "\(reader.page) / \(reader.count)")
-                        .monospacedDigit().frame(minWidth: 44, minHeight: 44)
-                }.accessibilityLabel("Outline, page \(reader.page) of \(reader.count)")
-                icon(Glyph.next, "Next page", enabled: reader.page < reader.count) { reader.go(reader.page + 1) }
-                Spacer(minLength: 0)
-                HStack(spacing: 0) {
-                    icon(Glyph.smaller, "Zoom out", enabled: reader.zoom > 1) { reader.setZoom(reader.zoom * 0.8) }
-                    Button { reader.setZoom(1) } label: {
-                        Text("\(Int((reader.zoom * 100).rounded()))%")
-                            .monospacedDigit().fontWeight(.medium)
-                            .foregroundStyle(accent)
-                            .frame(width: 62, height: 44)
-                            .background(scheme == .dark ? Palette.accent.opacity(0.35) : Palette.selected,
-                                        in: RoundedRectangle(cornerRadius: 8))
-                    }.accessibilityLabel("Fit width, \(Int((reader.zoom * 100).rounded())) percent")
-                    icon(Glyph.larger, "Zoom in", enabled: reader.zoom < 5) { reader.setZoom(reader.zoom * 1.25) }
-                    if width >= 422 { icon(Glyph.fit, "Fit width") { reader.setZoom(1) } }
-                }
-                .background(scheme == .dark ? Color(uiColor: .secondarySystemBackground) : Palette.panel,
-                            in: RoundedRectangle(cornerRadius: 12))
-                .disabled(reader.count == 0)
-            }
+    func footer(_ plan: NotumLayout) -> some View {
+        ViewThatFits(in: .horizontal) {
+            footerRow(plan)
+            ScrollView(.horizontal, showsIndicators: false) { footerRow(plan) }
         }
-        .font(.system(size: 14))
-        .padding(.horizontal, width >= 360 ? 10 : 2)
-        .frame(height: 54)
+        .frame(height: CGFloat(plan.bar_height))
         .overlay(alignment: .top) { Divider() }
+    }
+
+    private func footerRow(_ plan: NotumLayout) -> some View {
+        HStack(spacing: 0) {
+            icon(Glyph.undo, "Undo") { editor.view?.undoManager?.undo() }
+            icon(Glyph.redo, "Redo") { editor.view?.undoManager?.redo() }
+            Spacer(minLength: 0)
+            if plan.formatting {
+                Button("Bold") { editor.wrap("**") }.frame(minWidth: TouchMetrics.target, minHeight: TouchMetrics.target)
+                Spacer(minLength: 0)
+                Button("Italic") { editor.wrap("*") }.frame(minWidth: TouchMetrics.target, minHeight: TouchMetrics.target)
+                Spacer(minLength: 0)
+            }
+            Button("Insert") { panel = .insert }.frame(minWidth: 54, minHeight: TouchMetrics.target)
+            Spacer(minLength: 0)
+            icon(Glyph.find, "Find") { editor.find() }
+            if plan.tools { icon(Glyph.tools, "Editing tools") { panel = .edit } }
+        }
+        .font(.system(size: min(labelSize, 26)))
+        .lineLimit(1)
+        .padding(.horizontal, CGFloat(plan.footer_padding))
+    }
+
+    func readingDock(width: CGFloat) -> some View {
+        let wide = width >= 422
+        let available = max(0, width - 2 * TouchMetrics.dockInset)
+        let controls = HStack(spacing: 0) {
+            icon(Glyph.previous, "Previous page", enabled: reader.page > 1) { reader.go(reader.page - 1) }
+            Button { panel = .outline } label: {
+                Text(width >= 345 ? "\(reader.page) / \(reader.count)" : "\(reader.page)")
+                    .monospacedDigit().fontWeight(.semibold)
+                    .frame(minWidth: TouchMetrics.target, minHeight: TouchMetrics.target)
+            }.accessibilityLabel("Outline, page \(reader.page) of \(reader.count)")
+            icon(Glyph.next, "Next page", enabled: reader.page < reader.count) { reader.go(reader.page + 1) }
+            Spacer(minLength: 0)
+            Divider().frame(height: 24)
+            icon(Glyph.smaller, "Zoom out", enabled: reader.zoom > 1) { reader.setZoom(reader.zoom * 0.8) }
+            Button { reader.setZoom(1) } label: {
+                Text("\(Int((reader.zoom * 100).rounded()))%")
+                    .monospacedDigit().foregroundStyle(.secondary)
+                    .frame(minWidth: TouchMetrics.target, minHeight: TouchMetrics.target)
+            }.accessibilityLabel("Fit width, \(Int((reader.zoom * 100).rounded())) percent")
+            icon(Glyph.larger, "Zoom in", enabled: reader.zoom < 5) { reader.setZoom(reader.zoom * 1.25) }
+            if wide { icon(Glyph.fit, "Fit width") { reader.setZoom(1) } }
+        }
+        .font(.system(size: min(labelSize, 26)))
+        .lineLimit(1)
+        return ViewThatFits(in: .horizontal) {
+            controls
+            ScrollView(.horizontal, showsIndicators: false) { controls }
+        }
+        .frame(width: min(available, wide ? 394 : 346), height: TouchMetrics.target)
+        .background(Color(uiColor: .systemBackground), in: Capsule())
+        .clipShape(Capsule())
+        .overlay { Capsule().stroke(Color.primary.opacity(0.10)) }
+        .shadow(color: .black.opacity(0.16), radius: 6, y: 3)
+        .padding(.bottom, TouchMetrics.dockInset)
     }
 
     var canExport: Bool {

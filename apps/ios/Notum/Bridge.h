@@ -54,3 +54,16 @@ typedef void (*NotumHighlights)(void * _Nonnull context,
                                const NotumHighlight * _Nonnull spans, size_t count);
 void notum_highlight(const uint8_t * _Nullable source, size_t length,
                      void * _Nonnull context, NotumHighlights _Nonnull receive);
+
+// Logical points inside SwiftUI's keyboard and system safe area.
+// mode indexes the shared Write, Split, Read switch.
+typedef struct {
+    float source_width, source_height, sidebar_width;
+    float bar_height, status_height, header_padding, footer_padding;
+    bool horizontal, sidebar, sheet;
+    bool open, new_document, documents, modes, export_pdf, save;
+    bool editing, reading, formatting, tools, page_count, fit;
+} NotumLayout;
+
+NotumLayout notum_layout(float width, float height, float text_scale, float modes_width,
+                         uint8_t mode, float split_ratio, bool documents_open);

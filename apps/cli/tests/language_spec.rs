@@ -65,7 +65,66 @@ fn specification_is_a_complete_manuscript() {
     }
 }
 
-/// Compile every fenced example alone. Returns the accepted and rejected counts.
+// Some handbook rows build on earlier rows or show the contents of several files.
+// Supply those dependencies explicitly so every listing is still checked.
+fn handbook_example(source: &str, location: &str) {
+    let base = Path::new("tests/fixtures/handbook");
+    let press = "@data(id: press) {\nRun | Sheets\nA | 20\nB | 60\nC | 40\n}";
+    let pocket = "@master pocket { paper: A6, margin: 12mm }\n@page(master: pocket)\nProof";
+    let books = "@sources {\n@book{bell, author={Bell, Ada}, title={Type on Paper}, year={2024}}\n@book{reed, author={Reed, May}, title={Ink}, year={2025}}\n}";
+    let sample = match source {
+        s if s.starts_with("See ") && (s.contains("#paper)") || s.contains("@ref(paper")) => {
+            format!("# Pages {{#paper}}\n\n{s}")
+        }
+        s if s.contains("[type size](#type)") => format!("# Type {{#type}}\n# Flow {{#flow}}\n{s}"),
+        s if s.starts_with("@sources {") => format!("{s}\nSee [@bell].\n\n@bibliography"),
+        s if s.contains("[@bell") && s.contains("@bibliography") => format!("{books}\n{s}"),
+        s if s.contains("[@bell") => format!("{books}\n{s}\n@bibliography"),
+        s if s.starts_with("@style large extends ink") => {
+            format!("@style ink {{ face: italic, color: blue }}\n{s}")
+        }
+        s if s.starts_with("@data(id: press)") => format!("{s}\n@table(data: press)"),
+        s if s.starts_with("@chart(data: press") => format!("{press}\n{s}"),
+        s if s.starts_with("@usepath") => {
+            format!("@draw {{\n@path(\"M 8 64 Q 8 12 36 12 Z\", name: leaf)\n{s}}}")
+        }
+        s if ["@point(", "@wire(", "@gate("]
+            .iter()
+            .any(|p| s.starts_with(p)) =>
+        {
+            format!("@draw {{\n@canvas(width: 100, height: 80)\n{s}}}")
+        }
+        s if s.starts_with("@master wide extends pocket")
+            || s.starts_with("@pagebreak(master: pocket") =>
+        {
+            format!("{pocket}\n\n{s}")
+        }
+        s if s.starts_with("// book.notum") => {
+            let (root, file) = s.split_once("\n// ").unwrap();
+            let (name, contents) = file.split_once('\n').unwrap();
+            let path = match name {
+                "parts/title.notum" | "label.notum" | "parts/page.notum" => base.join(name),
+                _ => panic!("missing companion file for {location}"),
+            };
+            assert_eq!(
+                std::fs::read_to_string(path).unwrap(),
+                contents,
+                "{location}"
+            );
+            root.to_owned()
+        }
+        _ => source.to_owned(),
+    };
+    let analysis = notum_analysis::inspect(&sample, base, notum_assets::SourceKind::Notum, false);
+    assert!(
+        analysis.diagnostics.is_empty(),
+        "{location}: {:?}",
+        analysis.diagnostics
+    );
+    Document::from_source(&sample, base).unwrap_or_else(|err| panic!("{location}: {err}"));
+}
+
+/// Compile fenced examples. Returns the accepted and rejected counts.
 fn examples(manuscript: &str, name: &str) -> (usize, usize) {
     let mut lines = manuscript.lines().enumerate();
     let (mut valid, mut invalid) = (0, 0);
@@ -84,7 +143,11 @@ fn examples(manuscript: &str, name: &str) -> (usize, usize) {
             source.push('\n');
         }
         if line == "~~~notum" {
-            check(&source, &location);
+            if name == "documentation.notum" {
+                handbook_example(&source, &location);
+            } else {
+                check(&source, &location);
+            }
             valid += 1;
         } else {
             assert!(parse_spanned(&source).is_err(), "{location}");
@@ -107,10 +170,10 @@ fn specification_examples_obey_their_declared_outcomes() {
 #[test]
 fn documentation_and_its_samples_compile() {
     check(DOCUMENTATION, "documentation.notum");
-    // Most page numbers are typed into the artwork, so a spill would misnumber them.
+    // Each lesson and reference table is laid out to fit a fixed page.
     let doc = Document::from_source(DOCUMENTATION, Path::new(".")).unwrap();
-    assert_eq!(doc.pages.len(), 39);
-    assert!(examples(DOCUMENTATION, "documentation.notum").0 >= 35);
+    assert_eq!(doc.pages.len(), 63);
+    assert_eq!(examples(DOCUMENTATION, "documentation.notum"), (170, 8));
 }
 
 #[test]

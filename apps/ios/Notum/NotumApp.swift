@@ -22,6 +22,7 @@ struct WorkspaceView: View {
                     Button("Open…") { workspace.pickFile() }.buttonStyle(.borderedProminent)
                     Button("Open project folder…") { workspace.pickFile(folder: true) }
                     Button("New document") { workspace.create(example: false) }
+                    Button("Notum documentation") { workspace.showDocumentation() }
                     Button("Kitchen Sync example") { workspace.create(example: true) }
                     ForEach(workspace.drafts, id: \.self) { draft in
                         Button("Recover \(draft.lastPathComponent)") { workspace.recover(draft) }
@@ -36,7 +37,7 @@ struct WorkspaceView: View {
             else { for doc in workspace.documents { doc.checkpoint(immediate: true) } }
         }
         .task {
-            // Let a file supplied by the launch scene take priority over the example.
+            // Let a file supplied by the launch scene take priority over the handbook.
             await Task.yield()
             workspace.start()
         }
@@ -121,6 +122,7 @@ struct Editor: View {
     @ObservedObject var workspace: Workspace
     @ObservedObject var reader: Reader
     @State var editor = EditingTools()
+    @ScaledMetric(relativeTo: .body) var labelSize: CGFloat = 14
     @State var panel: Panel?
     @State var afterPanel: (() -> Void)?
     @State var compiler = Compiler()
@@ -145,43 +147,70 @@ struct Editor: View {
         reader = doc.reader
     }
 
+    private func layout(in size: CGSize) -> NotumLayout {
+        // GeometryReader already excludes system chrome and a docked keyboard.
+        let track = CGFloat(Mode.allCases.count + 1) * TouchMetrics.spacing
+        let switchWidth = Mode.allCases.reduce(track) { $0 + segmentWidth($1) }
+        return notum_layout(Float(size.width), Float(size.height), Float(labelSize / 14), Float(switchWidth),
+                            doc.mode.rawValue, Float(split) / 100, workspace.documentsOpen)
+    }
+
+    private func panes(_ plan: NotumLayout) -> some View {
+        // Keep both native views mounted when a resize changes the split axis.
+        let layout = plan.horizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        return layout {
+            if doc.mode != .read {
+                SourceEditor(source: Binding(get: { doc.source }, set: doc.edit),
+                             tools: editor, textSize: textSize, linked: linked && doc.mode == .split,
+                             reader: reader)
+                    .accessibilityLabel("Manuscript")
+                    .padding(.horizontal, 9)
+                    .frame(width: CGFloat(plan.source_width), height: CGFloat(plan.source_height))
+                    .clipped()
+            }
+            if doc.mode != .write {
+                GeometryReader { preview in
+                    let dock = reader.count > 0 && preview.size.height >= 128
+                    Pages(reader: reader, dock: dock)
+                        .frame(width: preview.size.width, height: preview.size.height)
+                        .overlay { if rendering && reader.count == 0 { ProgressView() } }
+                        .overlay(alignment: .bottom) {
+                            if dock { readingDock(width: preview.size.width) }
+                        }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     var body: some View {
         GeometryReader { geometry in
+            let plan = layout(in: geometry.size)
             VStack(spacing: 0) {
-                header(width: geometry.size.width)
-                status
-                GeometryReader { pane in
-                    let horizontal = pane.size.width > 610
-                    let fraction = CGFloat(split) / 100
-                    let layout = horizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-                    layout {
-                        if doc.mode != .read {
-                            SourceEditor(source: Binding(get: { doc.source }, set: doc.edit),
-                                         tools: editor, textSize: textSize, linked: linked && doc.mode == .split,
-                                         reader: reader)
-                                .accessibilityLabel("Manuscript")
-                                .padding(.horizontal, 9)
-                                .frame(width: horizontal && doc.mode == .split ? pane.size.width * fraction : nil,
-                                       height: !horizontal && doc.mode == .split ? pane.size.height * fraction : nil)
-                        }
-                        if doc.mode != .write {
-                            Pages(reader: reader)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .overlay { if rendering && reader.count == 0 { ProgressView() } }
-                        }
+                header(plan)
+                status(plan)
+                HStack(spacing: 0) {
+                    if plan.sidebar_width > 0 {
+                        Panels(editor: self, initial: .documents, embedded: true)
+                            .frame(width: CGFloat(plan.sidebar_width))
+                            .overlay(alignment: .trailing) { Divider() }
                     }
+                    panes(plan)
                 }
-                footer(width: geometry.size.width)
+                if plan.editing { footer(plan) }
             }
             .buttonStyle(.plain)
             .foregroundStyle(scheme == .dark ? Color.primary : Palette.ink)
-        }
-        .sheet(item: $panel, onDismiss: {
-            let action = afterPanel
-            afterPanel = nil
-            action?()
-        }) { selected in
-            Panels(editor: self, initial: selected)
+            .sheet(item: $panel, onDismiss: {
+                let action = afterPanel
+                afterPanel = nil
+                action?()
+            }) { selected in
+                Panels(editor: self, initial: selected)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(plan.sheet ? .visible : .hidden)
+                    .presentationCompactAdaptation(plan.sheet ? .sheet : .automatic)
+            }
         }
         .sheet(item: $review, onDismiss: {
             guard let transfer = approvedTransfer else { return }

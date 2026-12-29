@@ -3,6 +3,22 @@ import PDFKit
 
 @main
 struct Smoke {
+    // Exercise the C struct boundary on both the host and simulator.
+    static func checkWorkspace() {
+        let phone = notum_layout(390, 844, 1, 180, 1, 0.5, true)
+        precondition(phone.sheet && !phone.horizontal && !phone.sidebar && phone.sidebar_width == 0)
+        precondition(phone.source_width == 390 && phone.source_height == 352)
+        precondition(phone.modes && phone.save && phone.open && !phone.export_pdf)
+        precondition(phone.editing && !phone.reading && phone.formatting)
+        let largeText = notum_layout(390, 844, 2, 300, 2, 0.5, false)
+        precondition(!largeText.modes && largeText.reading && !largeText.editing)
+        let tablet = notum_layout(1280, 800, 1, 180, 1, 0.6, true)
+        precondition(tablet.horizontal && tablet.sidebar && tablet.sidebar_width == 280)
+        precondition(tablet.source_width == 600 && tablet.source_height == 660)
+        precondition(tablet.editing && tablet.reading && tablet.fit && tablet.tools)
+        precondition(tablet.export_pdf && tablet.documents && tablet.new_document)
+    }
+
     static func main() async throws {
         var args = Array(CommandLine.arguments.dropFirst())
         #if targetEnvironment(simulator)
@@ -14,6 +30,7 @@ struct Smoke {
             return
         }
         #endif
+        checkWorkspace()
         let source = try String(contentsOfFile: "examples/kitchen-sync.notum", encoding: .utf8)
         let highlighter = Highlighter()
         let runs = try await highlighter.runs(source)
