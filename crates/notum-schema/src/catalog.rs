@@ -80,6 +80,14 @@ const DATA: Arg = arg("data", Dataset, "Name of a preceding @data declaration");
 const GRID: Arg = arg("grid", SWITCH, "Show grid lines").default("on");
 
 const MASTER: Arg = arg("master", Identifier, "Name of a declared page master");
+const DECLARATION_NAME: Arg = arg("name", Identifier, "Name of the new rule")
+    .pos(0)
+    .required();
+const EXTENDS: Arg = arg(
+    "extends",
+    Identifier,
+    "Inherit from an earlier compatible rule",
+);
 const PAPER: Arg = arg(
     "paper",
     Enum(super::paper::CHOICES),
@@ -111,7 +119,7 @@ const MARGIN_Y: Arg = arg("margin_y", MM, "Top and bottom margins");
 const WIDTHS: Arg = arg(
     "widths",
     TrackWidths,
-    "Track sizes such as [1fr, 2fr] or quoted percentages",
+    "Track sizes such as [1fr, 2fr] or [40%, 60%]",
 );
 const FLOAT: Arg = arg(
     "float",
@@ -134,7 +142,11 @@ const SPACE_AFTER: Arg = arg(
     "Extra spacing after this block",
 );
 const SHAPES: ValueType = Enum(&["rect", "pill", "circle", "diamond", "rounded", "ellipse"]);
-const STROKE: Arg = arg("stroke", Stroke, "Stroke width up to 64pt");
+const STROKE: Arg = arg(
+    "stroke",
+    Stroke,
+    "Stroke width with a unit, such as 2pt (up to 64pt)",
+);
 const DASH: Arg = arg("dash", Enum(&["solid", "dashed", "dotted"]), "Line pattern");
 const ARROWS: Arg = arg(
     "arrows",
@@ -211,9 +223,17 @@ const WITH_OPTIONS: &[Arg] = &[
     arg("node_shape", SHAPES, "Default node shape"),
     arg("node_color", Color, "Default node colour"),
     arg("node_fill", Color, "Default node background"),
-    arg("node_stroke", Stroke, "Default node outline width"),
+    arg(
+        "node_stroke",
+        Stroke,
+        "Default node outline width with a unit, such as 1pt",
+    ),
     arg("edge_color", Color, "Default edge colour"),
-    arg("edge_stroke", Stroke, "Default edge width"),
+    arg(
+        "edge_stroke",
+        Stroke,
+        "Default edge width with a unit, such as 1pt",
+    ),
     arg("header_face", FACE, "Table heading typeface"),
     arg("cell_face", FACE, "Body cell typeface"),
     arg("header_fill", Color, "Table heading background"),
@@ -257,9 +277,9 @@ pub(super) const BLOCKS: &[Cmd] = &[
         Literal,
         "Declare reusable visual properties",
         "(${1:lead}) { size: ${2:14pt}, face: bold }",
-        arg("name", Identifier, "Visual style name")
-            .pos(0)
-            .required()
+        DECLARATION_NAME,
+        arg("for", Identifier, "Restrict this style to a command"),
+        EXTENDS
     ),
     cmd!(
         "theme",
@@ -274,7 +294,9 @@ pub(super) const BLOCKS: &[Cmd] = &[
         "template",
         Literal,
         "Declare an article template",
-        " ${1:paper} extends article-v1 { margin: ${2:18mm} }",
+        "(${1:paper}, extends: article-v1) { margin: ${2:18mm} }",
+        DECLARATION_NAME,
+        EXTENDS
     ),
     cmd!(
         "outline",
@@ -348,7 +370,9 @@ pub(super) const BLOCKS: &[Cmd] = &[
         "master",
         Literal,
         "Define a reusable page master",
-        " ${1:report} { columns: ${2:2}, gap: 6mm }",
+        "(${1:report}) { columns: ${2:2}, gap: 6mm }",
+        DECLARATION_NAME,
+        EXTENDS
     ),
     cmd!(
         "grid",
@@ -364,7 +388,7 @@ pub(super) const BLOCKS: &[Cmd] = &[
         arg(
             "regions",
             RegionList,
-            "Rows of region names or a quoted grid pattern"
+            "Rows of region names such as [[top, top], [a, b]]"
         )
     ),
     cmd!("content", None, "Insert a component body", "",),
@@ -410,12 +434,12 @@ pub(super) const BLOCKS: &[Cmd] = &[
         arg(
             "header",
             StringOrOff,
-            "Running header with optional {page} and {pages}"
+            "Running header with optional ${page} and ${pages}"
         ),
         arg(
             "footer",
             StringOrOff,
-            "Running footer with optional {page} and {pages}"
+            "Running footer with optional ${page} and ${pages}"
         ),
         arg(
             "headwords",
@@ -707,7 +731,7 @@ pub(super) const BLOCKS: &[Cmd] = &[
         "math",
         Math,
         "Declare notation or set shorthand mode",
-        " {\n    @define(\"${1:name}\") { ${2:x} }\n}",
+        " {\n    @define ${1:name}() { ${2:x} }\n}",
         arg(
             "shorthand",
             SWITCH,
@@ -905,9 +929,17 @@ pub(super) const BLOCKS: &[Cmd] = &[
         arg("node_shape", SHAPES, "Default node shape"),
         arg("node_color", Color, "Default node colour"),
         arg("node_fill", Color, "Default node background"),
-        arg("node_stroke", Stroke, "Default node outline width"),
+        arg(
+            "node_stroke",
+            Stroke,
+            "Default node outline width with a unit, such as 1pt"
+        ),
         arg("edge_color", Color, "Default edge colour"),
-        arg("edge_stroke", Stroke, "Default edge width")
+        arg(
+            "edge_stroke",
+            Stroke,
+            "Default edge width with a unit, such as 1pt"
+        )
     ),
     cmd!(
         "draw",
@@ -953,8 +985,8 @@ pub(super) const BLOCKS: &[Cmd] = &[
         SPAN,
         WIDTH.default("100%"),
         GRID,
-        arg("domain", Interval, "Horizontal interval").default("-10..10"),
-        arg("range", Interval, "Vertical interval").default("-2..2"),
+        arg("domain", Interval, "Closed horizontal interval").default("-10..=10"),
+        arg("range", Interval, "Closed vertical interval").default("-2..=2"),
         arg("height", Length(60, 900), "Viewport height").default("50mm")
     ),
     cmd!(
@@ -1071,8 +1103,8 @@ pub(super) const MATH: &[Cmd] = &[
     cmd!(
         "define",
         Math,
-        "Define a mathematical command",
-        r#"("${1:name}") { ${2:x} }"#,
+        "Define a mathematical command with up to nine named parameters",
+        " ${1:name}() { ${2:x} }",
         arg("name", String, "Command name without a backslash")
             .pos(0)
             .required(),
@@ -1183,11 +1215,15 @@ pub(super) const GRAPH: &[Cmd] = &[
     ),
 ];
 
-const DOMAIN: Arg = arg("domain", Interval, "Interval for the independent variable");
+const DOMAIN: Arg = arg(
+    "domain",
+    Interval,
+    "Closed interval for the independent variable",
+);
 const THICKNESS: Arg = arg(
     "thickness",
     Thickness,
-    "Curve thickness in points, 0.1 to 10. Inherits the document theme",
+    "Curve thickness with a unit, from 0.1pt to 10pt. Inherits the document theme",
 );
 const PLOT_DASH: Arg = arg("dash", Enum(&["solid", "dashed"]), "Line pattern").default("solid");
 const X: Arg = arg("x", Expression, "Horizontal coordinate")
@@ -1201,7 +1237,7 @@ pub(super) const PLOT: &[Cmd] = &[
         "area",
         None,
         "Fill between a function of x and a horizontal baseline",
-        "(${1:sin(x)}, domain: ${2:0..pi}, color: ${3:light-teal})",
+        "(${1:sin(x)}, domain: ${2:0..=pi}, color: ${3:light-teal})",
         arg("y", Expression, "Function of x").pos(0).required(),
         arg("baseline", Expression, "Constant vertical coordinate").default("0"),
         DOMAIN,
@@ -1238,7 +1274,7 @@ pub(super) const PLOT: &[Cmd] = &[
         "Plot radius as a function of angle",
         "(${1:cos(3*t)})",
         arg("radius", Expression, "Function of t").pos(0).required(),
-        DOMAIN.default("0..2*pi"),
+        DOMAIN.default("0..=2*pi"),
         COLOR,
         THICKNESS,
         NAMED_STYLE,
@@ -1251,7 +1287,7 @@ pub(super) const PLOT: &[Cmd] = &[
         "(${1:cos(t)}, ${2:sin(t)})",
         X,
         Y,
-        DOMAIN.default("0..2*pi"),
+        DOMAIN.default("0..=2*pi"),
         COLOR,
         THICKNESS,
         NAMED_STYLE,

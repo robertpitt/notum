@@ -1,12 +1,6 @@
 use super::*;
 use std::cmp::Ordering;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unit {
-    Mm,
-    Pt,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Number(f64),
@@ -140,15 +134,16 @@ impl Value {
                 rhs.type_name()
             )));
         }
-        let n = match (self, rhs) {
-            (Self::Length(_, Unit::Mm), Self::Length(b, Unit::Pt)) => b * (25.4 / 72.),
-            (Self::Length(_, Unit::Pt), Self::Length(b, Unit::Mm)) => b * (72. / 25.4),
-            _ => rhs.magnitude()?,
-        };
-        if !n.is_finite() {
-            return Err(err("unit conversion overflow"));
+        if let (Self::Length(_, target), Self::Length(n, unit)) = (self, rhs) {
+            return unit.convert(*n, *target).ok_or_else(|| {
+                if *unit == Unit::Em || *target == Unit::Em {
+                    err("cannot combine em and absolute lengths without a font size")
+                } else {
+                    err("unit conversion overflow")
+                }
+            });
         }
-        Ok(n)
+        rhs.magnitude()
     }
     fn compare(&self, right: &Self) -> Result<Ordering> {
         match (self, right) {
@@ -246,8 +241,7 @@ impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (n, suffix) = match self {
             Self::Number(n) => (n, ""),
-            Self::Length(n, Unit::Mm) => (n, "mm"),
-            Self::Length(n, Unit::Pt) => (n, "pt"),
+            Self::Length(n, unit) => (n, unit.suffix()),
             Self::Percent(n) => (n, "%"),
             Self::String(text) => return f.write_str(text),
             Self::Bool(flag) => return flag.fmt(f),
@@ -262,17 +256,33 @@ impl fmt::Display for Value {
     }
 }
 
+fn constructor(name: &str) -> Option<Unit> {
+    match name {
+        "inch" => Some(Unit::In),
+        "in" => None,
+        _ => Unit::from_suffix(name),
+    }
+}
+
 pub(super) fn arity(name: &str) -> Option<usize> {
     match name {
         "min" | "max" => Some(2),
         "len" | "str" | "upper" | "lower" | "abs" | "round" | "ceil" | "floor" | "sqrt" | "sin"
-        | "cos" | "tan" | "mm" | "pt" => Some(1),
-        _ => None,
+        | "cos" | "tan" => Some(1),
+        _ => constructor(name).map(|_| 1),
     }
 }
 
 pub(super) fn builtin(name: &str, args: &[Value]) -> Result<Value> {
     let x = &args[0];
+    if let Some(unit) = constructor(name) {
+        let target = Value::Length(0., unit);
+        let n = match x {
+            Value::Number(n) => *n,
+            _ => target.comparable(x)?,
+        };
+        return target.with_magnitude(n);
+    }
     match name {
         "len" => Ok(Value::Number(match x {
             Value::String(s) => s.chars().count(),
@@ -298,15 +308,6 @@ pub(super) fn builtin(name: &str, args: &[Value]) -> Result<Value> {
             } else {
                 args[1].clone()
             })
-        }
-        "mm" | "pt" => {
-            let target = Value::Length(0., if name == "mm" { Unit::Mm } else { Unit::Pt });
-            let n = if let Value::Number(n) = x {
-                *n
-            } else {
-                target.comparable(x)?
-            };
-            target.with_magnitude(n)
         }
         _ => x.with_magnitude(match name {
             "abs" => x.magnitude()?.abs(),

@@ -6,7 +6,7 @@ use crate::{
 };
 use notum_diagnostics::FileId;
 use notum_syntax::{
-    Mode, TokenKind, Tree,
+    Command, Mode, TokenKind, Tree,
     shortcuts::{fence, image, image_path},
 };
 
@@ -176,7 +176,7 @@ fn escape_text(out: &mut String, text: &str) {
     }
 }
 
-impl<'s> Lower<'s, '_> {
+impl<'s, 'tree> Lower<'s, 'tree> {
     fn copy(&mut self, text: &str) -> Result<()> {
         self.out.write(text, span(self.source, text), true)
     }
@@ -208,16 +208,7 @@ impl<'s> Lower<'s, '_> {
             let len = match token {
                 Some((_, TokenKind::FencedCode)) => {
                     let input = &rest[raw.len() - text.len()..];
-                    let block = fence(input);
-                    if !block.closed {
-                        return Err(Error::new(
-                            span(self.source, text),
-                            "expected matching closing code fence",
-                        ));
-                    }
-                    let hint = input[..block.content.start].trim_start_matches(['`', '~']);
-                    self.code(&input[..block.end], hint, &input[block.content])?;
-                    raw.len() - text.len() + block.end
+                    raw.len() - text.len() + self.code(input, None)?
                 }
                 Some((_, TokenKind::PipeRow)) => self.table(rest)?,
                 _ if block
@@ -235,6 +226,11 @@ impl<'s> Lower<'s, '_> {
                     raw.len()
                 }
                 _ if block && let Some((ordered, _)) = item(text) => self.list(rest, ordered)?,
+                _ if let Some((start, cmd, input)) = self.fenced_command(raw) => {
+                    self.inline(&raw[..start])?;
+                    self.code(input, Some(cmd))?;
+                    cmd.span.end - span(self.source, raw).start
+                }
                 _ => {
                     self.inline(raw)?;
                     raw.len()
@@ -365,7 +361,7 @@ impl<'s> Lower<'s, '_> {
                 .then(|| notum_syntax::shortcuts::alignment(&row[1..row.len() - 1]))?
         });
         let open = match &align {
-            Some(value) => format!("@table(escaped: on, align: \"{value}\") {{\n"),
+            Some(value) => format!("@table(escaped: on, align: [{value}]) {{\n"),
             None => "@table(escaped: on) {\n".into(),
         };
         self.emit(&open, first)?;
@@ -425,23 +421,76 @@ impl<'s> Lower<'s, '_> {
         self.emit(&escaped, data)
     }
 
-    fn code(&mut self, block: &str, hint: &str, content: &str) -> Result<()> {
+    // The header may follow a container opener, e.g. @box { @code(...).
+    // Only the syntax tree can distinguish such a command from literal text.
+    fn fenced_command(&self, raw: &str) -> Option<(usize, &'tree Command, &'s str)> {
+        raw.match_indices("@code").find_map(|(start, marker)| {
+            let at = span(self.source, marker).start;
+            let cmd = self.tree.command_at(at)?;
+            if cmd.span.start != at || &self.source[cmd.name.clone()] != "code" {
+                return None;
+            }
+            let last = self.tree.token_at(cmd.span.end - 1)?;
+            (last.kind == TokenKind::FencedCode)
+                .then(|| (start, cmd, &self.source[last.span.clone()]))
+        })
+    }
+
+    fn code(&mut self, input: &str, cmd: Option<&Command>) -> Result<usize> {
+        let parsed = fence(input);
+        if !parsed.closed {
+            return Err(Error::new(
+                span(self.source, line(input)),
+                "expected matching closing code fence",
+            ));
+        }
+        let block = &input[..parsed.end];
+        let hint = input[..parsed.content.start]
+            .trim_start_matches(input.as_bytes()[0] as char)
+            .trim();
+        let content = &input[parsed.content];
         if content.len() > 256 * 1024 {
             return Err(Error::new(
                 span(self.source, block),
                 "code block exceeds 256 KiB",
             ));
         }
-        // A hint can hold any text. Only a plain first word names a language.
-        let language = hint.split_whitespace().next().filter(|word| {
-            word.len() <= 64
-                && word.starts_with(|c: char| c.is_ascii_alphabetic())
-                && word.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-        });
-        let mut encoded = String::from("@code(escaped: on");
-        if let Some(language) = language {
-            encoded.push_str(", language: ");
-            encoded.push_str(language);
+        let mut encoded = String::new();
+        if let Some(cmd) = cmd {
+            if !hint.is_empty() {
+                return Err(Error::new(
+                    span(self.source, hint),
+                    "expected a bare fence after @code. Put language and options on @code",
+                ));
+            }
+            for key in cmd.args.iter().filter_map(|arg| arg.name.as_ref()) {
+                if &self.source[key.clone()] == "escaped" {
+                    return Err(Error::new(
+                        key.clone(),
+                        "escaped is internal to fenced code",
+                    ));
+                }
+            }
+            // Keep expressions in authored options mapped byte for byte.
+            let header = &self.source[cmd.span.start..cmd.name.end];
+            self.emit("@code(escaped: on", header)?;
+            if let Some(args) = &cmd.arguments
+                && !self.source[args.clone()].trim().is_empty()
+            {
+                self.emit(", ", header)?;
+                self.copy(&self.source[args.clone()])?;
+            }
+        } else {
+            encoded.push_str("@code(escaped: on");
+            // A standalone hint can hold any text. Only a plain first word names a language.
+            if let Some(language) = hint.split_whitespace().next().filter(|word| {
+                word.len() <= 64
+                    && word.starts_with(|c: char| c.is_ascii_alphabetic())
+                    && word.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            }) {
+                encoded.push_str(", language: ");
+                encoded.push_str(language);
+            }
         }
         encoded.push_str(") {\n");
         for c in content.chars() {
@@ -451,7 +500,8 @@ impl<'s> Lower<'s, '_> {
             encoded.push(c);
         }
         encoded.push_str("\n}");
-        self.emit(&encoded, block)
+        self.emit(&encoded, block)?;
+        Ok(parsed.end)
     }
 
     fn inline(&mut self, text: &'s str) -> Result<()> {

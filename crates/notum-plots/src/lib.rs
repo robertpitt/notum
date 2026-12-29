@@ -78,7 +78,7 @@ impl<'a> Args<'a> {
     }
 }
 fn range(src: &str) -> Result<(f64, f64)> {
-    let (a, b) = src.split_once("..").ok_or("expected plot interval a..b")?;
+    let (a, b) = notum_schema::plot_interval(src)?;
     let (a, b) = (constant(a)?, constant(b)?);
     if b - a < 1e-9 {
         return Err("expected increasing plot interval of length at least 1e-9".into());
@@ -95,7 +95,9 @@ fn color(s: &str) -> Result<Rgb> {
         .ok_or_else(|| format!("unknown plot color {s}"))
 }
 fn length(s: &str) -> Result<f64> {
-    constant(s.strip_suffix("pt").unwrap_or(s))
+    notum_units::Unit::Pt
+        .read(s)
+        .ok_or_else(|| "expected a plot thickness with a unit, such as 1pt".into())
 }
 
 struct Axes {
@@ -383,8 +385,8 @@ mod tests {
         render(
             body,
             &notum_model::PlotAxes {
-                domain: "-2..2".into(),
-                range: "-2..2".into(),
+                domain: "-2..=2".into(),
+                range: "-2..=2".into(),
                 height_pt: 198.,
                 grid: false,
             },
@@ -392,10 +394,33 @@ mod tests {
         )
     }
     #[test]
+    fn plot_intervals_are_closed_for_axes_and_local_domains() {
+        assert_eq!(range("-2..=2").unwrap(), (-2., 2.));
+        assert!(range("-2..2").unwrap_err().contains("-2..=2"));
+        for mark in ["@function(x", "@area(x", "@polar(t", "@parametric(t,t"] {
+            let src = format!("{mark}, domain: 0..1)");
+            let err = plot(&src).expect_err("bare local domain");
+            assert!(err.contains("0..=1"), "{err}");
+            plot(&src.replace("0..1", "0..=1")).unwrap();
+        }
+    }
+
+    #[test]
+    fn plot_thickness_needs_an_absolute_length() {
+        for bad in ["1", "pi/2", "1em", "0.01pt", "1in"] {
+            assert!(plot(&format!("@function(x, thickness: {bad})")).is_err());
+        }
+        assert_eq!(
+            plot("@guide(x: 1, thickness: 4px)").unwrap().svg,
+            plot("@guide(x: 1, thickness: 3pt)").unwrap().svg,
+        );
+    }
+
+    #[test]
     fn all_marks_emit_repeatable_geometry_and_defer_labels() {
         let src = r#"
             @function(sin(x), color: teal, style: dashed, thickness: 1.2pt)
-            @parametric(cos(3*t), sin(2*t), domain: 0..2*pi, color: purple)
+            @parametric(cos(3*t), sin(2*t), domain: 0..=2*pi, color: purple)
             @polar(1+cos(t), color: orange)
             @point(0,1)
             @label(0,1.4,$\frac{1}{2}$)
@@ -413,7 +438,7 @@ mod tests {
     #[test]
     fn region_domain_and_guides_use_data_coordinates() {
         let g = plot(
-            "@area(1, baseline: -1, domain: -4..0, color: orange)
+            "@area(1, baseline: -1, domain: -4..=0, color: orange)
                       @guide(x: 2, color: teal)
                       @guide(y: -2, color: blue)",
         )
@@ -423,8 +448,8 @@ mod tests {
         assert!(g.svg.contains("M199,180 L199,8"));
         assert!(g.svg.contains("M27,180 L199,180"));
         assert_eq!(
-            plot("@area(x, domain: 3..4)").unwrap().svg,
-            plot("@area(x, domain: -4..-3)").unwrap().svg
+            plot("@area(x, domain: 3..=4)").unwrap().svg,
+            plot("@area(x, domain: -4..=-3)").unwrap().svg
         );
     }
 
@@ -432,7 +457,7 @@ mod tests {
     fn malformed_or_unbounded_plots_are_diagnostics() {
         for command in [
             "@area(x, baseline: x)",
-            "@area(x, domain: 1..0)",
+            "@area(x, domain: 1..=0)",
             "@area(t)",
             "@guide(x: 1, y: 1)",
             "@guide()",
@@ -443,7 +468,7 @@ mod tests {
             "@function(x, color: red, color: teal)",
             "@function(t)",
             "@parametric(x,t)",
-            "@polar(t, domain: 1..1)",
+            "@polar(t, domain: 1..=1)",
             "@point(999,0)",
             "@label(0,0,bad)",
             "@function(1, style: dotted)",

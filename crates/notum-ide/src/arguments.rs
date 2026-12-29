@@ -4,6 +4,27 @@ use notum_schema::{ArgumentSpec, Context, ValueType, lookup};
 use notum_syntax::Command;
 use std::ops::Range;
 
+impl Completion {
+    pub(super) fn option(
+        name: &str,
+        detail: &str,
+        range: Range<usize>,
+        existing: bool,
+        default: Option<&str>,
+    ) -> Self {
+        let mut item = Self::new(CompletionKind::Option, name, detail, range);
+        if !existing {
+            item.insert_text.push_str(": ");
+            item.snippet = Some(format!(
+                "{}${{1:{}}}${{0}}",
+                item.insert_text,
+                default.unwrap_or("")
+            ));
+        }
+        item
+    }
+}
+
 impl Query<'_> {
     pub(super) fn arguments(&self, cmd: &Command) -> Vec<Completion> {
         let parent = self.parent(cmd);
@@ -12,6 +33,14 @@ impl Query<'_> {
         let Some(spec) = lookup(context, name).or_else(|| lookup(Context::Inline, name)) else {
             return vec![];
         };
+        // Named maths signatures take author-defined parameters. Only the
+        // older parenthesised form accepts the name and args options.
+        if context == Context::Math
+            && name == "define"
+            && !self.source[cmd.name.end..].trim_start().starts_with('(')
+        {
+            return vec![];
+        }
         let mut position = 0;
         let mut existing = false;
         let mut value = self.offset..self.offset;
@@ -25,6 +54,34 @@ impl Query<'_> {
                     let Some(option) = spec.option(&self.source[key.clone()]) else {
                         return vec![];
                     };
+                    if option.name == "for" && name == "style" {
+                        let word = self.word(|c| c.is_ascii_alphanumeric() || c == '_');
+                        let prefix = &self.source[word.start..self.offset];
+                        return notum_schema::commands(Context::Document)
+                            .filter(|c| {
+                                c.option("style").is_some()
+                                    && !matches!(c.name, "bibliography" | "with")
+                                    && c.name.starts_with(prefix)
+                            })
+                            .map(|c| {
+                                Completion::new(
+                                    CompletionKind::Value,
+                                    c.name,
+                                    "Style target",
+                                    word.clone(),
+                                )
+                            })
+                            .collect();
+                    }
+                    if option.name == "extends" {
+                        let target = match name {
+                            "master" => Some("master"),
+                            "template" => return self.styles(Some("page")),
+                            _ => self.option(cmd, "for"),
+                        };
+                        return self
+                            .matching_styles(target, target.and_then(notum_schema::command));
+                    }
                     let start = arg.value.start.min(self.offset);
                     let mut values = self.values(cmd, option, start..arg.value.end);
                     if option.name == "master" {
@@ -81,21 +138,13 @@ impl Query<'_> {
             {
                 continue;
             }
-            let mut item = Completion::new(
-                CompletionKind::Option,
+            let item = Completion::option(
                 option.name,
                 option.description,
                 word.clone(),
+                existing,
+                option.default.or_else(|| option.choices().first().copied()),
             );
-            if !existing {
-                item.insert_text.push_str(": ");
-                let value = option.default.or_else(|| option.choices().first().copied());
-                item.snippet = Some(format!(
-                    "{}${{1:{}}}${{0}}",
-                    item.insert_text,
-                    value.unwrap_or("")
-                ));
-            }
             if name == "list" && option.name == "kind" && "type".starts_with(prefix) {
                 let mut alias = item.clone();
                 alias.label = "type".into();
@@ -116,6 +165,9 @@ impl Query<'_> {
         arg: &ArgumentSpec,
         range: Range<usize>,
     ) -> Vec<Completion> {
+        if self.name(cmd) == "include" {
+            return self.literal_values(cmd, arg, range);
+        }
         let mut items = self.option_bindings(arg, range.clone());
         items.extend(self.literal_values(cmd, arg, range));
         items
@@ -142,7 +194,10 @@ impl Query<'_> {
             TrackWidths | TableWidths | RegionList | AlignmentList | FeatureMap => {
                 let (example, values): (&str, &[&str]) = match arg.kind {
                     TrackWidths => ("[1fr, 2fr]", &["fr", "%", "fill", "auto"]),
-                    TableWidths => ("[auto, 24mm]", &["fr", "%", "mm", "pt", "fill", "auto"]),
+                    TableWidths => (
+                        "[auto, 24mm]",
+                        &["fr", "%", "mm", "pt", "cm", "in", "px", "fill", "auto"],
+                    ),
                     AlignmentList => ("[left, decimal]", &["left", "center", "right", "decimal"]),
                     RegionList => ("[[left, right]]", &[]),
                     _ => (
@@ -157,6 +212,10 @@ impl Query<'_> {
                         arg.description,
                         range,
                     )];
+                }
+                let open = if arg.kind == FeatureMap { '{' } else { '[' };
+                if !prefix.trim_start().starts_with(open) {
+                    return vec![];
                 }
                 let word = self.word(|c| c.is_ascii_alphabetic() || c == '%');
                 values
@@ -217,7 +276,7 @@ impl Query<'_> {
                     if arg.name == "paper" {
                         item.detail = match notum_schema::paper_size(choice) {
                             Some(size) => format!("{} × {} mm", size.width_mm, size.height_mm),
-                            None => "Specify width and height in mm (25–500 each)".into(),
+                            None => "Specify width and height (25–500 mm each)".into(),
                         };
                     }
                     item

@@ -1,14 +1,10 @@
 //! Parse cell decoration separately from the article inline grammar. Literal
 //! mode preserves raw cell values. Formatted cells never execute commands.
-use super::{Args, Budget, MAX_COLUMNS, MAX_NODES, Result, Table, quoted};
+use super::{Args, Budget, MAX_COLUMNS, MAX_NODES, Result, Table, list_items};
 use notum_model::{Block, CellRun, ColumnWidth, TableCell, TableRules};
 
 fn points(s: &str) -> Result<f64> {
-    if s.ends_with("mm") {
-        Ok(super::quantity(s, "mm")? * 72. / 25.4)
-    } else {
-        super::quantity(s, "pt")
-    }
+    super::quantity(s, "pt")
 }
 
 fn widths(value: Option<&str>, columns: usize) -> Result<Vec<ColumnWidth>> {
@@ -19,7 +15,7 @@ fn widths(value: Option<&str>, columns: usize) -> Result<Vec<ColumnWidth>> {
     let mut percent = 0.;
     let mut shares = Vec::new();
     let mut points_total = 0.;
-    for raw in quoted(value)?.split(',').map(str::trim) {
+    for raw in list_items(value)? {
         let w = if raw == "auto" {
             ColumnWidth::Auto
         } else if raw.ends_with("fr") {
@@ -227,7 +223,7 @@ pub(super) fn table(
             && bordered
             && let Some(align) = notum_syntax::shortcuts::alignment(line)
         {
-            separator = Some(format!("\"{align}\""));
+            separator = Some(format!("[{align}]"));
             continue;
         }
         let i = rows.len();
@@ -319,10 +315,7 @@ pub(super) fn table(
     }
     let align = match args.options.remove("align").or(separator.as_deref()) {
         Some(value) => {
-            let align: Vec<_> = quoted(value)?
-                .split(',')
-                .map(|s| s.trim().to_owned())
-                .collect();
+            let align: Vec<_> = list_items(value)?.map(str::to_owned).collect();
             if align.len() != columns
                 || align
                     .iter()

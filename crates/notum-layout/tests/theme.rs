@@ -185,7 +185,7 @@ fn drawing_labels_follow_the_body_size_while_axis_ticks_remain_small() {
     @line((0,0), (80,0))
     @label((40,25), "Length")
 }
-@plot(domain: -2..2, range: -1..1, height: 40mm) {
+@plot(domain: -2..=2, range: -1..=1, height: 40mm) {
     @function(sin(x))
 }"#;
     for (theme, expected) in [("default", 10.), ("article-v1", 8.5)] {
@@ -369,7 +369,7 @@ The **measured** value $x_i$ appears in @ref("start").
     @line((0,0), (80,0))
     @label((40,25), "Length")
 }
-@plot(domain: -2..2, range: -1..1, height: 40mm) {
+@plot(domain: -2..=2, range: -1..=1, height: 40mm) {
     @function(sin(x))
 }
 @table(caption: "Times", rules: grid) {
@@ -392,7 +392,7 @@ Milk | 40
             .replace("Length", "Depth"),
         original.replace("sin(x)", "cos(x)"),
         original.replace("grid", "rows").replace("Milk", "**Milk**"),
-        format!("@page(A4, features: \"liga=0\", math_font: pagella)\n{original}"),
+        format!("@page(A4, features: {{liga: 0}}, math_font: pagella)\n{original}"),
     ];
     for input in edits.iter().chain(edits.iter().rev()) {
         let mut locations = Vec::new();
@@ -454,4 +454,22 @@ Sample | Result
 A | 35
 }"#;
     check_edits_and_undo(&[source.into(), source.replace("Source", "Data")]);
+}
+
+#[test]
+fn relative_text_and_physical_page_units_survive_edits_and_undo() {
+    let src = "@page(margin: 1in)\n@paragraph(size: 1.2em, leading: 1.5em, space_after: 0.5em) { Type }\nMore.";
+    let absolute = "@page(margin: 25.4mm)\n@paragraph(size: 12pt, leading: 18pt, space_after: 6pt) { Type }\nMore.";
+    assert_eq!(svg(src), svg(absolute));
+    check_edits_and_undo(&[
+        src.into(),
+        src.replace("1.2em", "1.4em"),
+        src.replace("1in", "64px"),
+    ]);
+}
+
+#[test]
+fn table_lengths_and_fractions_share_the_remaining_measure() {
+    let src = "@table(widths: [2.54cm, 96px, 1fr]) {\nA | B | C\n1 | 2 | 3\n}";
+    assert_eq!(svg(src), svg(&src.replace("2.54cm, 96px", "72pt, 72pt")));
 }

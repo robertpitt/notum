@@ -23,8 +23,7 @@ fn wrong_reference_kinds() {
     for (source, token, reason) in [
         ("@let n = 3\n${n()}", "n", "not callable"),
         ("@fn f(n) = n\n${f}", "f", "requires a call"),
-        ("@fn pi() = 3\n${pi}", "pi", "requires a call"),
-        ("@fn f(len) = len([])\nHi", "len", "not callable"),
+        ("@fn f(count) = count([])\nHi", "count", "not callable"),
         ("@fn f(n) = n\n@let v = f()\nHi", "f", "expects 1"),
         ("${upper}", "upper", "requires a call"),
         ("${pi()}", "pi", "not callable"),
@@ -55,9 +54,36 @@ fn declaration_errors_point_at_the_rejected_name() {
         ("@define card(true) { OK }\nHi", "true", "reserved"),
         ("@for false in [] { OK }\nHi", "false", "reserved"),
         ("@let true = 1\nOK", "true", "reserved"),
+        ("@fn pi() = 3\n${pi}", "pi", "reserved"),
+        ("@fn f(len) = len([])\nHi", "len", "reserved"),
+        ("@let red = \"#FF5733\"\nOK", "red", "palette"),
+        ("@if true { @let e = 1 }\nOK", "e", "reserved"),
+        ("@for teal in [] { OK }\nHi", "teal", "palette"),
+        ("@define card(blue) { OK }\nHi", "blue", "palette"),
+        ("@fn gold(x) = x\nHi", "gold", "palette"),
+        ("@define orange() { Hi }\nOK", "orange", "palette"),
+        ("@let sin = 0\nOK", "sin", "reserved"),
     ] {
         check_error(source, token, reason);
     }
+}
+
+#[test]
+fn field_choices_and_record_keys_remain_local() {
+    let source = r#"@let left = 20
+@let right = 60
+@let brand = {red: "teal"}
+@paragraph(text_align: left, color: brand.red) { Example }
+@draw(alt: "Line") {
+    @line((left, 20), (right, 20), color: red)
+}"#;
+    let analysis = analyze(source);
+    assert!(
+        analysis.diagnostics.is_empty(),
+        "{:?}",
+        analysis.diagnostics
+    );
+    parse_spanned(source).unwrap();
 }
 
 #[test]
@@ -73,7 +99,7 @@ fn lookup_respects_scope_and_activation() {
         "@page(A4, header: \"Été ${missing}\")\nOK",
         "@if missing { Yes }",
         "@for n in missing { ${n} }",
-        "@style note { size: ${missing} }\nOK",
+        "@style(note, for: paragraph) { size: ${missing} }\nOK",
     ] {
         check_error(source, "missing", "unknown variable");
     }
@@ -180,7 +206,7 @@ fn typing_prefixes_deletions_and_replacements() {
         "| Item | Qty |\n| :--- | ---: |\n| Thé | 3 |\n\n```\n${x}\n```",
         "@let x = 3\n@grid(columns: 2) { @cell { ${x} } @cell { Ü } }",
         "@section(id: intro) { Intro }\n@outline(sections)\n@ref(intro)\n@equation { \\frac{1}{2} }",
-        "@let v = [1,2]\n@draw(caption: \"α\") { @line((0,0), (${v[1]},2)) }",
+        "@let v = [1,2]\n@draw(caption: \"α\") { @line((0,0), (v[1],2)) }",
         "@page(A4, features: {liga: false})\n@table(align: [left, decimal]) {A | B\n米 | 2}",
     ];
     for seed in seeds {
@@ -228,4 +254,18 @@ fn repeated_titles_only_need_labels_when_linked_by_name() {
     }
     let a = analyze(&format!("{src}# Summary {{#overview}}\nSee [#overview]."));
     assert!(a.diagnostics.is_empty(), "{:?}", a.diagnostics);
+}
+
+#[test]
+fn component_argument_errors_select_the_callers_key_or_value() {
+    let header = "@define badge(title, size) { @paragraph(size: size) { ${title} } }\n";
+    let valid = format!("{header}@badge(size: 12pt, title: \"Café\")");
+    assert!(analyze(&valid).diagnostics.is_empty());
+    for (arg, token, message) in [
+        ("szie: 12pt", "szie", "szie"),
+        ("size: 12", "12", "length"),
+        ("size: 12pt, title: \"B\"", "title", "title"),
+    ] {
+        check_error(&format!("{header}@badge(\"Café\", {arg})"), token, message);
+    }
 }

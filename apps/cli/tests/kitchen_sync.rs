@@ -359,8 +359,8 @@ fn showcase_columns_align_when_a_grid_is_requested() -> Result<()> {
     // Leave room for the grid to increase leading. Compare equal-sized body
     // text, since the guide mixes small labels, headings and prose in one column.
     let source = SOURCE.replacen(
-        "@page(A4, margin: 15mm,",
-        "@page(custom, width: 210mm, height: 430mm, margin: 15mm, grid: 12.6pt,",
+        "@page(A4,",
+        "@page(custom, width: 210mm, height: 430mm, grid: 12.6pt,",
         1,
     );
     let mut parsed = parse_spanned(&source)?;

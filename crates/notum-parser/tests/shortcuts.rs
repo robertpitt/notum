@@ -154,3 +154,47 @@ After ${x}."#;
     assert_eq!(table.rows[4], ["@ref(missing)", "https://example.org"]);
     assert_eq!(blocks[1].text, "After 42.");
 }
+
+#[test]
+fn explicit_fenced_code_preserves_options_and_original_source() {
+    let raw = "@include(\"missing.notum\")\r\n@paragraph {\r\n${unknown} \\{ \\} \\\\ π  ";
+    for mark in ["```", "~~~~"] {
+        let code = format!(
+            "@code(language: notum, frame: on, numbers: on, highlight: on, size: textSize)\r\n{mark}\r\n{raw}\r\n{mark}"
+        );
+        let source = format!("@let textSize = 12pt\r\n@columns(1) {{\r\n  {code}\r\nAfter.\r\n}}");
+        let (tree, result) = parse_with_syntax(FileId(12), &source);
+        assert!(tree.diagnostics.is_empty(), "{:?}", tree.diagnostics);
+        let parsed = result.unwrap();
+        assert_eq!(parsed.spans, parse_spanned(&source).unwrap().spans);
+        let blocks = &parsed.paper.blocks;
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0].kind, "code");
+        assert_eq!(blocks[0].text, raw);
+        assert_eq!(blocks[0].size_pt, Some(12.));
+        let style = blocks[0].code.as_ref().unwrap();
+        assert!(style.frame && style.numbers && style.highlight);
+        assert_eq!(&source[blocks[0].span.clone()], code);
+        assert_eq!(blocks[1].text, "After.");
+    }
+}
+
+#[test]
+fn explicit_fenced_code_can_omit_options_and_rejects_malformed_bodies() {
+    for header in ["@code", "@code()", "@code(\n frame: on\n)"] {
+        let source = format!("{header}\n  ~~~\n}}\n  ~~~");
+        assert_eq!(parse_spanned(&source).unwrap().paper.blocks[0].text, "}");
+    }
+    for source in [
+        "@code(frame: on)\n```notum\n{\n```",
+        "@code\n~~~(frame: on)\n{\n~~~",
+        "@code\n```~~~\n{\n```",
+        "@code(escaped: off)\n~~~\n{\n~~~",
+        "@code(escaped: on)\n~~~\n{\n~~~",
+        "@code(language: notum)\n~~~~\n@paragraph {\n~~~",
+    ] {
+        let err = parse_spanned(source).unwrap_err();
+        assert!(err.message.contains("fence"), "{err:?}");
+        assert!(source.get(err.span).is_some());
+    }
+}

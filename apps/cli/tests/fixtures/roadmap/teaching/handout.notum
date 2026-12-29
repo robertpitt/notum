@@ -7,4 +7,4 @@
 @waveplot()
 @paragraph(style: kicker) { Mark the curve }
 @paragraph(style: prompt) { Mark the top, left and bottom of the wheel on the graph. Label each position with its angle. }
-@questions(12, 17)
+@questions(size: 12pt, line: 17pt)

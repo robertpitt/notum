@@ -2,6 +2,7 @@
 //! implicit nodes, so authors can declare styles before or after the edges.
 use super::{Args, Budget, Dataset, Result, quantity, quoted, valid_key};
 use notum_model::{Graph, GraphEdge, GraphGroup, GraphStyle, Rgb};
+use notum_schema::stroke_points;
 use std::collections::BTreeSet;
 
 fn choice(value: &str, allowed: &[&str]) -> Result<String> {
@@ -14,11 +15,7 @@ fn choice(value: &str, allowed: &[&str]) -> Result<String> {
     Ok(value.into())
 }
 fn length(s: &str) -> Result<f64> {
-    let v = if s.ends_with("mm") {
-        quantity(s, "mm")? * 72. / 25.4
-    } else {
-        quantity(s, "pt")?
-    };
+    let v = quantity(s, "pt")?;
     if v > 4096. {
         return Err("graph length exceeds 4096pt".into());
     }
@@ -26,18 +23,6 @@ fn length(s: &str) -> Result<f64> {
 }
 
 const SHAPES: &[&str] = &["rect", "pill", "circle", "diamond", "rounded", "ellipse"];
-
-fn stroke(raw: &str) -> Result<f64> {
-    let pt = if raw.ends_with("mm") {
-        quantity(raw, "mm")? * 72. / 25.4
-    } else {
-        quantity(raw.strip_suffix("pt").unwrap_or(raw), "")?
-    };
-    if pt <= 0. || pt > 64. {
-        return Err("expected a graph stroke above 0pt through 64pt".into());
-    }
-    Ok(pt)
-}
 
 pub(super) fn parse(
     data: Option<Dataset>,
@@ -94,14 +79,19 @@ pub(super) fn parse(
             .map(super::color)
             .transpose()?
             .or_else(|| default_theme.then_some(Rgb([255; 3]))),
-        node_stroke: stroke(args.take("node_stroke", if default_theme { "0.4" } else { "1.1" }))?,
+        node_stroke: stroke_points(
+            args.take("node_stroke", if default_theme { "0.4pt" } else { "1.1pt" }),
+        )?,
         edge_color: args
             .options
             .remove("edge_color")
             .map(super::color)
             .transpose()?
             .unwrap_or(Rgb(if default_theme { [0; 3] } else { [61, 85, 98] })),
-        edge_stroke: stroke(args.take("edge_stroke", if default_theme { "0.4" } else { "1.05" }))?,
+        edge_stroke: stroke_points(args.take(
+            "edge_stroke",
+            if default_theme { "0.4pt" } else { "1.05pt" },
+        ))?,
     };
     let mut graph = Graph {
         style,
@@ -280,7 +270,7 @@ impl Builder<'_> {
             n.fill = Some(super::color(value)?);
         }
         if let Some(value) = args.options.remove("stroke") {
-            n.stroke = stroke(value)?;
+            n.stroke = stroke_points(value)?;
         }
         match (args.options.remove("x"), args.options.remove("y")) {
             (Some(x), Some(y)) if self.graph.layout == "manual" => {

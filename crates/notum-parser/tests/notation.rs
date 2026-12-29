@@ -1,6 +1,31 @@
 use notum_parser::{parse, parse_spanned};
 
 #[test]
+fn plot_axes_include_both_limits_while_loops_can_stop_short() {
+    let paper = parse(
+        "@for i in 1..4 { @paragraph { Label ${i} } }\n\
+         @plot(domain: 1..=4, range: 0..=4) { @guide(x: 4) }",
+    )
+    .unwrap();
+    assert_eq!(paper.blocks.len(), 4);
+    assert_eq!(paper.blocks[2].text, "Label 3");
+    let axes = paper.blocks[3]
+        .artwork
+        .as_ref()
+        .unwrap()
+        .axes
+        .as_ref()
+        .unwrap();
+    assert_eq!(axes.domain, "1..=4");
+    assert_eq!(axes.range, "0..=4");
+    for key in ["domain", "range"] {
+        let input = format!("@plot({key}: 1..4) {{ @function(x) }}");
+        let err = parse(&input).expect_err("bare plot interval");
+        assert!(err.contains("1..=4"), "{err}");
+    }
+}
+
+#[test]
 fn display_padding_preserves_an_escaped_final_space_and_original_span() {
     let source = r"@equation { x\    }";
     let paper = parse_spanned(source).unwrap().paper;

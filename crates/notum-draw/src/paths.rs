@@ -1,5 +1,5 @@
 //! Compound paths and projected grids. Parse coordinates only, never markup.
-use super::{Drawing, Result, color, positive, scalar};
+use super::{Drawing, Result, color, scalar};
 use kurbo::{BezPath, Point, Shape};
 use notum_graphics::{fill, polyline, stroke};
 
@@ -43,11 +43,7 @@ pub(super) fn path(raw: &str) -> Result<BezPath> {
 
 impl Drawing {
     /// A row-major grid of projected vertices with one colour per face.
-    pub(super) fn mesh(&mut self, points: &str, colors: &str, weight: &str) -> Result<()> {
-        let width = positive(weight)?;
-        if width > 64. {
-            return Err("drawing stroke exceeds 64 pt".into());
-        }
+    pub(super) fn mesh(&mut self, points: &str, colors: &str, width: f64) -> Result<()> {
         let mut palette = quoted(colors)?.split_ascii_whitespace();
         let mut previous = Vec::<Point>::new();
         let mut faces = 0;

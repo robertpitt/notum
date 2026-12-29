@@ -7,9 +7,9 @@
     @equation(id: wave) { y = ${amplitude} \sin \theta }
 }
 @define waveplot() {
-    @plot(id: trace, domain: 0..2*pi, range: -4..4, height: 46mm, thickness: 2pt, alt: "One cycle. The teal sine curve ranges from minus ${amplitude} to plus ${amplitude} over one turn.") {
-        @area(${amplitude}*sin(x), color: light-teal)
-        @function(${amplitude}*sin(x), color: teal)
+    @plot(id: trace, domain: 0..=2*pi, range: -4..=4, height: 46mm, thickness: 2pt, alt: "One cycle. The teal sine curve ranges from minus ${amplitude} to plus ${amplitude} over one turn.") {
+        @area(amplitude*sin(x), color: light-teal)
+        @function(amplitude*sin(x), color: teal)
     }
 }
 @define wheel() {
@@ -17,18 +17,18 @@
         @canvas(width: 166, height: 144)
         @point(O, 72, 72)
         @point(P, 105, 28)
-        @circle(O, 55, color: teal, fill: light-teal, stroke: 1.5)
+        @circle(O, 55, color: teal, fill: light-teal, stroke: 1.5pt)
         @line((6,72), (138,72), color: ink)
         @line((72,6), (72,138), color: ink)
-        @line(O, P, color: ink, stroke: 1.5)
-        @line(P, (105,72), color: orange, stroke: 2)
+        @line(O, P, color: ink, stroke: 1.5pt)
+        @line(P, (105,72), color: orange, stroke: 2pt)
         @dot(P, radius: 4, color: teal)
         @label((116,49), $y$, color: ink)
         @label((94,64), $\theta$, color: ink)
-        @label((82,45), "${amplitude}", color: ink)
+        @label((82,45), str(amplitude), color: ink)
     }
 }
-@define questions(size: number, line: number) {
-    @paragraph(style: prompt, size: ${size}pt, leading: ${line}pt) { **1.** The wheel has radius ${amplitude} cm. Find the signed height after ${turns} quarter turns. }
-    @paragraph(style: prompt, size: ${size}pt, leading: ${line}pt) { **2.** How far does the point travel vertically from its highest to its lowest position? }
+@define questions(size: length, line: length) {
+    @paragraph(style: prompt, size: size, leading: line) { **1.** The wheel has radius ${amplitude} cm. Find the signed height after ${turns} quarter turns. }
+    @paragraph(style: prompt, size: size, leading: line) { **2.** How far does the point travel vertically from its highest to its lowest position? }
 }

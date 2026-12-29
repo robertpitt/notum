@@ -1,9 +1,9 @@
 use notum_parser::{parse, parse_spanned};
 #[test]
 fn style_defaults_follow_braces_and_local_overrides() {
-    let text = r##"@style body { size: 12pt }
-@style base for page { paper: A4, paragraph: body }
-@style report extends base { footer: "Page ${page} of ${pages}" }
+    let text = r##"@style(body, for: paragraph) { size: 12pt }
+@style(base, for: page) { paper: A4, paragraph: body }
+@style(report, extends: base) { footer: "Page ${page} of ${pages}" }
 @page(style: report)
 Before.
 @with(size: 15pt, color: "#112233") {
@@ -80,7 +80,7 @@ fn reject_bad_defaults_and_parameters() {
 
 #[test]
 fn page_styles_share_geometry_and_headers() {
-    let src = r#"@style report for page {
+    let src = r#"@style(report, for: page) {
         paper: A4, margin: 20mm, widths: [1fr,2fr], gap: 6mm,
         regions: [[a,b]], header: "Service"
     }
@@ -103,4 +103,16 @@ fn page_styles_share_geometry_and_headers() {
             .new_columns,
         Some(2)
     );
+}
+
+#[test]
+fn constant_expressions_work_without_declarations() {
+    for src in [
+        "@paragraph(size: 10pt + 2pt) { Text. }",
+        "@paragraph(size: max(11pt, 12pt)) { Text. }",
+        "@paragraph(size: (3 * 4pt)) { Text. }",
+    ] {
+        let parsed = parse_spanned(src).unwrap();
+        assert_eq!(parsed.paper.blocks[0].size_pt, Some(12.), "{src}");
+    }
 }

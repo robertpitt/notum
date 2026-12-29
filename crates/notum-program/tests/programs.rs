@@ -5,7 +5,7 @@ fn ordered_lexical_bindings_and_typed_functions() {
     let src = r#"@let spacing: length = 6mm
 @let count: int = 3
 @fn width(x: int) = spacing * x
-@columns(2, gap: ${spacing}) {
+@columns(2, gap: spacing) {
     @let spacing = 4mm
     @for i in 1..=count {
         @paragraph { ${i}. ${width(i)} vs ${spacing*i} }
@@ -70,7 +70,7 @@ fn generated_graphics_and_note_records() {
     let src = r#"@let points = [{x: 10, y: 2}, {x: 20, y: 4}]
 @draw(caption: "Samples") {
     @for p in points {
-        @circle((${p.x}, ${p.y}), ${p.y + 1}, fill: teal)
+        @circle((p.x, p.y), p.y + 1, fill: teal)
     }
 }"#;
     let out = expand(src).unwrap();
@@ -138,9 +138,9 @@ fn limits_bound_nested_iteration() {
 #[test]
 fn style_and_template_values_and_overrides() {
     let src = r#"@let size = 12pt
-@style note { size: ${size} }
-@style lead extends note { face: bold }
-@template paper extends article-v1 { margin: 15mm
+@style(note, for: paragraph) { size: size }
+@style(lead, extends: note) { face: bold }
+@template(paper, extends: article-v1) { margin: 15mm
 paragraph: note }
 @page(A4, template: paper)
 @paragraph { Small }

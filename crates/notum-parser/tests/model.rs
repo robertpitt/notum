@@ -46,7 +46,7 @@ fn article_features_lower_into_consumer_fields() {
 @columns(2) {
 See @ref("pairs") and $\frac{x_i}{2}$, then $q$.
 @footnote { A note. }
-@table(id: "pairs", caption: "Times", align: "left,right") {
+@table(id: "pairs", caption: "Times", align: [left,right]) {
   Pair | Wait
   A | 5
   B | 6
@@ -79,7 +79,7 @@ fn rejects_unsupported_layout_and_math_at_the_input() {
         "@page(A4, grid: 0pt)\nA",
         "@page(A4, template: unknown)\nA",
         "@table(caption: \"Bad\") { A | B\n1 }",
-        "@table(caption: \"Bad\", align: \"left\") { A | B\n1 | 2 }",
+        "@table(caption: \"Bad\", align: [left]) { A | B\n1 | 2 }",
         "@footnote { No owner }",
         "@figure(\"../x.svg\") { Bad }",
         "A $x_1",

@@ -57,3 +57,43 @@ fn nested_visual_blocks_preserve_raw_arguments_and_language_modes() {
     assert_eq!(cursor.0, "graph.node");
     assert_eq!(cursor.1.trim(), "color: bl");
 }
+
+#[test]
+fn code_command_owns_the_fence_and_its_raw_interior() {
+    let src = "@columns(2) {\r\n    @code(language: notum, numbers: on) \r\n ~~~~\r\n@include(\"π.notum\")\r\n{ ${x}\r\n~~~\r\n  ~~~~~\r\n}\r\nAfter.";
+    let tree = parse(FileId(0), src);
+    assert!(tree.diagnostics.is_empty(), "{:?}", tree.diagnostics);
+    assert_eq!(tree.commands.len(), 2);
+    let code = &tree.commands[1];
+    assert_eq!(code.parent, Some(0));
+    assert_eq!(code.args.len(), 2);
+    assert!(src[code.span.clone()].ends_with("~~~~~"));
+    assert_eq!(
+        &src[code.body.clone().unwrap()],
+        "@include(\"π.notum\")\r\n{ ${x}\r\n~~~"
+    );
+    assert_eq!(tree.command_at(src.find("include").unwrap()), Some(code));
+    let token = tree.token_at(src.find("include").unwrap()).unwrap();
+    assert_eq!(
+        (token.kind, token.mode),
+        (TokenKind::FencedCode, Mode::Code)
+    );
+    for (n, _) in src.char_indices() {
+        let prefix = &src[..n];
+        let partial = parse(FileId(0), prefix);
+        assert!(
+            partial
+                .commands
+                .iter()
+                .all(|c| &prefix[c.name.clone()] != "include")
+        );
+        assert_eq!(
+            partial
+                .tokens
+                .iter()
+                .map(|t| &prefix[t.span.clone()])
+                .collect::<String>(),
+            prefix
+        );
+    }
+}

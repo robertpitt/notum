@@ -19,7 +19,7 @@ impl<'s> Engine<'s> {
                     command,
                     args,
                     span(self.source, header),
-                    &notum_expr::Env::default(),
+                    None,
                     Some("math"),
                 )?;
                 if options == args {

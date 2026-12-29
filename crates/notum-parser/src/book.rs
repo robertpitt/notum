@@ -26,7 +26,7 @@ fn letters(mut n: usize) -> String {
 
 impl<'a> Book<'a> {
     pub(super) fn statement(&mut self, args: &mut Args<'a>, b: &mut Block) -> Result<String> {
-        typography(b, args)?;
+        typography(b, args, true)?;
         let mut field = |key: &str| -> Result<Option<&str>> {
             let value = args.quoted(key)?;
             if value.is_some_and(|v| {

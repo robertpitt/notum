@@ -54,7 +54,7 @@ impl PageSetup {
                 let (Some(width), Some(height)) =
                     (args.options.remove("width"), args.options.remove("height"))
                 else {
-                    return Err("custom paper requires both width and height in mm".into());
+                    return Err("custom paper requires both width and height".into());
                 };
                 let width_mm = quantity(width, "mm")?;
                 let height_mm = quantity(height, "mm")?;

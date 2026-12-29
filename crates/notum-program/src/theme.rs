@@ -1,8 +1,8 @@
 //! Compile a document's visual defaults once. Declarations are data, never
 //! executable blocks. The same argument schemas validate direct and inherited
 //! values, including values that will never be used.
+use crate::arguments::Arguments;
 use crate::{Error, Result, source::body_end, style::Fields};
-use notum_expr::Env;
 use notum_schema::{ArgumentSpec, DEFAULT_PAPER, theme_role};
 use std::{collections::BTreeMap, ops::Range};
 
@@ -26,11 +26,11 @@ fn target<'a>(path: &'a str, key: &'a str) -> (&'a str, String) {
 pub(super) fn property(
     spec: &ArgumentSpec,
     raw: &str,
-    env: &Env,
+    env: &mut Arguments<'_>,
     at: &Range<usize>,
 ) -> Result<String> {
     let fail = |e: String| Error::new(at.clone(), format!("{} {e}", spec.name));
-    let value = crate::options::option_value(spec, raw, env).map_err(fail)?;
+    let value = env.value(spec, raw, at)?;
     spec.validate(&value).map_err(fail)?;
     Ok(value.into_owned())
 }
@@ -42,7 +42,7 @@ impl Theme {
 
     pub(super) fn read(
         body: &str,
-        env: &Env,
+        env: &mut Arguments<'_>,
         origin: &dyn Fn(&str) -> Range<usize>,
     ) -> Result<Self> {
         if body.len() > 65536 {
@@ -57,7 +57,7 @@ impl Theme {
         &mut self,
         path: &str,
         mut text: &str,
-        env: &Env,
+        env: &mut Arguments<'_>,
         origin: &dyn Fn(&str) -> Range<usize>,
     ) -> Result<()> {
         let role = (!path.is_empty()).then(|| theme_role(path)).flatten();

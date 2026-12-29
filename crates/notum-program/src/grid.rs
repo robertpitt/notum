@@ -8,8 +8,8 @@ use std::{collections::BTreeMap, ops::Range};
 
 const MAX_CELLS: usize = 4096;
 
-fn quoted(text: &str) -> Option<&str> {
-    text.strip_prefix('"')?.strip_suffix('"')
+fn list(text: &str) -> Option<&str> {
+    text.strip_prefix('[')?.strip_suffix(']')
 }
 
 fn widths(fields: &Fields, limit: usize, at: &Range<usize>) -> Result<Vec<f64>> {
@@ -28,8 +28,8 @@ fn widths(fields: &Fields, limit: usize, at: &Range<usize>) -> Result<Vec<f64>> 
         return Ok(vec![100. / n as f64; n]);
     };
     let mut shares = Vec::new();
-    for value in quoted(raw)
-        .ok_or_else(|| fail("expected quoted widths"))?
+    for value in list(raw)
+        .ok_or_else(|| fail("expected a list of widths"))?
         .split(',')
     {
         let width = value
@@ -61,10 +61,11 @@ fn regions<'a>(
     };
     let mut names = std::collections::BTreeSet::new();
     let mut order: Vec<(&str, usize)> = Vec::new();
-    let pattern = quoted(raw).ok_or_else(|| Error::new(at.clone(), "expected quoted regions"))?;
-    for row in pattern.split('/') {
+    let invalid = || Error::new(at.clone(), "expected a list of region rows");
+    let pattern = list(raw).ok_or_else(invalid)?;
+    for row in style::parts(pattern, false) {
         let mut columns = 0;
-        for name in row.split_whitespace() {
+        for name in list(row).ok_or_else(invalid)?.split(',').map(str::trim) {
             if columns > 0
                 && let Some((prev, n)) = order.last_mut()
                 && *prev == name
@@ -238,7 +239,14 @@ impl<'s> Engine<'s> {
             return Err(Error::new(at, "nested grids are not supported"));
         }
         let args = self.options(&scope.env, cmd.args.unwrap_or_default())?;
-        let args = crate::options::normalize("grid", &args, at.clone(), &scope.env, self.parent)?;
+        let parent = self.parent;
+        let args = crate::options::normalize(
+            "grid",
+            &args,
+            at.clone(),
+            Some(&mut self.arguments(&scope.env)),
+            parent,
+        )?;
         let page_style = style::parts(&args, false).find_map(|part| {
             let (key, value) = part.split_once(':')?;
             (key.trim() == "style" && scope.styles.is_page(value.trim())).then_some(part)

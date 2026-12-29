@@ -51,6 +51,11 @@ impl Query<'_> {
         } else {
             return None;
         };
+        let code_body = matches!(head, "~~~" | "```")
+            && self
+                .tree
+                .command_at(self.offset)
+                .is_some_and(|cmd| self.name(cmd) == "code");
         let (label, detail, snippet) = match head {
             "#" => ("# Heading", "Numbered section", "# ${1:Heading}${0}"),
             "##" => ("## Heading", "Subsection", "## ${1:Heading}${0}"),
@@ -61,7 +66,11 @@ impl Query<'_> {
             "~~~" => (
                 "~~~ Code",
                 "Literal code block",
-                "~~~${1:rust}\n${2:code}\n~~~${0}",
+                if code_body {
+                    "~~~\n${1:code}\n~~~${0}"
+                } else {
+                    "~~~${1:rust}\n${2:code}\n~~~${0}"
+                },
             ),
             "1." => (
                 "1. Item",
@@ -81,7 +90,11 @@ impl Query<'_> {
             "```" => (
                 "``` Code",
                 "Literal code block",
-                "```${1:rust}\n${2:code}\n```${0}",
+                if code_body {
+                    "```\n${1:code}\n```${0}"
+                } else {
+                    "```${1:rust}\n${2:code}\n```${0}"
+                },
             ),
             _ => return None,
         };

@@ -10,7 +10,7 @@ fn bare_and_explicit_default_share_geometry_and_article_is_pinned() {
     for opening in [
         "@theme(article-v1)",
         "@page(A4, template: article-v1)",
-        "@style old for page extends article-v1 { paper: A4 }\n@page(style: old)",
+        "@style(old, for: page, extends: article-v1) { paper: A4 }\n@page(style: old)",
     ] {
         let paper = parse_spanned(&format!("{opening}\nText")).unwrap().paper;
         assert_eq!(paper.template, "article", "{opening}");

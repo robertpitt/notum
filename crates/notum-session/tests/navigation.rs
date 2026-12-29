@@ -122,8 +122,8 @@ fn a_prose_edit_and_undo_reuse_a_long_run_of_equations() -> Result<()> {
 
 #[test]
 fn generated_style_edit_and_undo_match_clean_pages() -> Result<()> {
-    let src = r##"@style callout { color: "#008877", size: 14pt }
-@template lab extends article-v1 { paragraph: callout, footer: "Test {page}/{pages}" }
+    let src = r##"@style(callout, for: paragraph) { color: "#008877", size: 14pt }
+@template(lab, extends: article-v1) { paragraph: callout, footer: "Test {page}/{pages}" }
 @page(A4, template: lab)
 @let guests = 3
 @fn total(count: int) = count * 2
@@ -232,5 +232,31 @@ fn markdown_alignment_rows_do_not_shift_preview_links() -> Result<()> {
         };
         assert!(locate("Dish") < locate("Thé") && locate("Thé") < locate("Cake"));
     }
+    Ok(())
+}
+
+#[test]
+fn named_component_arguments_survive_reordering_edits_and_undo() -> Result<()> {
+    let dir = Path::new(".");
+    let mut session = Session::with_source_map();
+    let src =
+        "@define card(label, size) { @paragraph(size: size) { ${label} } }\n@card(\"Café\", 12pt)";
+    session.update(src, dir)?;
+    let initial = session.document().unwrap().pages.clone();
+    let named = src.replace("\"Café\", 12pt", "size: 12pt, label: \"Café\"");
+    session.update(&named, dir)?;
+    assert_eq!(session.document().unwrap().pages, initial);
+    let bad = named.replace("label:", "lable:");
+    assert!(session.update(&bad, dir).is_err());
+    assert_eq!(session.document().unwrap().pages, initial);
+    let edit = named.replace("12pt", "14pt");
+    session.update(&edit, dir)?;
+    assert_ne!(session.document().unwrap().pages, initial);
+    assert_eq!(
+        session.document().unwrap().pages,
+        Document::from_source(&edit, dir)?.pages
+    );
+    session.update(src, dir)?;
+    assert_eq!(session.document().unwrap().pages, initial);
     Ok(())
 }

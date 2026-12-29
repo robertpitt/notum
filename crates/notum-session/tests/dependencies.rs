@@ -126,7 +126,7 @@ fn replacing_a_font_at_the_same_path_invalidates_preview() -> Result<()> {
 fn feature_and_language_changes_cannot_reuse_an_incompatible_run() -> Result<()> {
     let project = Path::new(".");
     let mut session = Session::default();
-    let article = r#"@page(A4, language: "en", features: "liga=1")
+    let article = r#"@page(A4, language: "en", features: {liga: 1})
 The office opens.
 @paragraph(lang: "fr") { Écart entre les lignes. }"#;
     let first = session.update(article, project)?;
@@ -141,7 +141,7 @@ The office opens.
     assert!(language.shapes.shaped > 1);
     let clean = Document::from_source(&switched, project)?;
     assert!(session.document().unwrap().pages == clean.pages);
-    let changed = switched.replace("liga=1", "liga=0");
+    let changed = switched.replace("liga: 1", "liga: 0");
     let style = session.update(&changed, project)?;
     assert_eq!(style.shapes.reused, 0);
     assert!(style.shapes.shaped > 0);
@@ -233,7 +233,7 @@ fn editing_a_plot_reuses_drawing_and_rejects_invalid_function() -> Result<()> {
     @circle((15, 15), 10)
 }
 @pagebreak
-@plot(domain: -3..3, range: -2..2, caption: "Curve") {
+@plot(domain: -3..=3, range: -2..=2, caption: "Curve") {
     @function(sin(x))
 }"#;
     let mut session = Session::with_source_map();
@@ -280,5 +280,21 @@ fn markdown_image_appearing_and_disappearing_rechecks_the_same_source() -> Resul
             .is_err()
     );
     fs::remove_dir(dir)?;
+    Ok(())
+}
+
+#[test]
+fn fenced_code_reflows_and_recovers_after_an_unfinished_edit() -> Result<()> {
+    let dir = Path::new(".");
+    let mut session = Session::default();
+    let src = "@code(frame: on, numbers: on)\n~~~\n@paragraph {\n@include(\"absent.notum\")\n~~~";
+    let initial = refreshed(&mut session, src, dir)?;
+    let changed = src.replace("paragraph", "title");
+    let edited = refreshed(&mut session, &changed, dir)?;
+    assert!(initial != edited);
+    let unfinished = changed.trim_end_matches('~');
+    assert!(session.update(unfinished, dir).is_err());
+    assert!(session.preview(1)? == edited);
+    assert!(refreshed(&mut session, src, dir)? == initial);
     Ok(())
 }

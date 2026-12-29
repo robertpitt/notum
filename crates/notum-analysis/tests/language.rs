@@ -87,8 +87,8 @@ See @ref("intro") and [@clock].
 
 #[test]
 fn reports_multiple_exact_issues_and_edits() {
-    let a = analyze("@page(A4, margin: 20px)\n@columns(1, gpa: 5mm) {\n@sectoin { Hi }\n}");
-    for (token, fix) in [("px", "mm"), ("gpa", "gap"), ("sectoin", "section")] {
+    let a = analyze("@page(A4, margin: 20mx)\n@columns(1, gpa: 5mm) {\n@sectoin { Hi }\n}");
+    for (token, fix) in [("mx", "mm"), ("gpa", "gap"), ("sectoin", "section")] {
         let d = a
             .diagnostics
             .iter()
@@ -150,7 +150,7 @@ After $\calA$."#;
         assert!(issue.fixes.is_empty(), "{issue:?}");
         let help = issue.help.as_deref().unwrap();
         assert!(help.contains(expansion));
-        assert!(help.contains("@define"));
+        assert!(help.contains(&format!("@define {}()", &cmd[1..])));
     }
     assert_eq!(
         a.diagnostics[0].primary.range.start,
@@ -162,7 +162,7 @@ After $\calA$."#;
 
 #[test]
 fn precise_errors_do_not_cascade() {
-    let a = analyze("@page(A4, margin: 20px)\n@columns(1) { Hi }");
+    let a = analyze("@page(A4, margin: 20mx)\n@columns(1) { Hi }");
     assert_eq!(a.diagnostics.len(), 1, "{:?}", a.diagnostics);
     let a = analyze("@columns(1) {\n@sect");
     assert_eq!(
@@ -313,8 +313,8 @@ fn repeated_math_typos_have_separate_fixes() {
 #[test]
 fn raw_program_tree_and_generated_references_agree() {
     let source = r#"@let title = "Café"
-@style note { size: 12pt, face: italic }
-@template report extends article { paragraph: note }
+@style(note, for: paragraph) { size: 12pt, face: italic }
+@template(report, extends: article) { paragraph: note }
 @page(A4, template: report)
 @outline(sections)
 @outline(figures)
@@ -402,6 +402,27 @@ fn visual_names_link_to_the_nearest_author_declaration() {
             src.rfind(&format!("({label})")).unwrap() + 1
         );
         assert_eq!(result.files.slice(target), Some(label));
+    }
+}
+
+#[test]
+fn declarations_link_names_and_parents_in_authored_order() {
+    let src = "@style(ink) { color: teal }\n\
+               @style(for: paragraph, name: note, extends: ink) { face: italic }\n\
+               @template(name: report) { paragraph: note }\n\
+               @master(sheet) { columns: 2 }\n\
+               @master(name: wide, extends: sheet) { gap: 4mm }\n\
+               @page(template: report)\n\
+               @paragraph(style: note) { Café }\n\
+               @pagebreak(master: wide)\nText";
+    let a = analyze(src);
+    assert!(a.diagnostics.is_empty(), "{:?}", a.diagnostics);
+    for name in ["ink", "note", "report", "sheet", "wide"] {
+        let target = a
+            .definition_at(FileId(0), src.rfind(name).unwrap())
+            .unwrap();
+        assert_eq!(a.files.slice(target), Some(name));
+        assert_eq!(target.range.start, src.find(name).unwrap());
     }
 }
 

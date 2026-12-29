@@ -4,7 +4,7 @@ use std::path::Path;
 
 #[test]
 fn spanning_boxes_keep_logical_order_and_css_gutters() {
-    let src = r#"@grid(widths: "20%,50%,30%", gap: 3mm) {
+    let src = r#"@grid(widths: [20%,50%,30%], gap: 3mm) {
         @cell(span: 2) { First }
         @cell { Second }
         @for i in 1..=3 { @cell { Part ${i} } }

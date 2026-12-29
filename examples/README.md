@@ -67,6 +67,6 @@ From the repository root, open the one-page example in the editor.
 ./notum editor examples/waves.notum
 ```
 
-Change the plot domain from `0..4*pi` to `0..2*pi` to show one full cycle instead of two.
+Change the plot domain from `0..=4*pi` to `0..=2*pi` to show one full cycle instead of two.
 
 [Back to Notum](../README.md) · [Language specification](../docs/language.notum)

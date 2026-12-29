@@ -1,15 +1,12 @@
 use super::{ArgumentSpec, ValueType::*};
+use notum_units::Unit;
 
 fn number(s: &str) -> Option<f64> {
     s.parse::<f64>().ok().filter(|n| n.is_finite())
 }
 
 fn coordinate(raw: &str) -> bool {
-    let value = if let Some(mm) = raw.strip_suffix("mm") {
-        number(mm.trim()).map(|x| x * 72. / 25.4)
-    } else {
-        number(raw.strip_suffix("pt").unwrap_or(raw).trim())
-    };
+    let value = Unit::Pt.read(raw).or_else(|| number(raw));
     value.is_some_and(|x| x.abs() <= 16384.)
 }
 
@@ -132,9 +129,18 @@ impl ArgumentSpec {
 
     pub fn units(&self) -> &'static [&'static str] {
         match self.kind {
-            Points(..) | Thickness => &["pt"],
-            Millimetres(..) => &["mm"],
-            Length(..) | Coordinate | Stroke => &["pt", "mm"],
+            Millimetres(..) => &["mm", "cm", "in", "pt", "px"],
+            Points(..)
+                if matches!(
+                    self.name,
+                    "size" | "leading" | "space_after" | "space_before" | "inset" | "tag_size"
+                ) =>
+            {
+                &["pt", "mm", "cm", "in", "px", "em"]
+            }
+            Points(..) | Thickness | Length(..) | Coordinate | Stroke => {
+                &["pt", "mm", "cm", "in", "px"]
+            }
             Percentage => &["%"],
             BoxWidth => &["%", "fr"],
             _ => &[],
@@ -167,14 +173,21 @@ impl ArgumentSpec {
             }
             Millimetres(min, max) | Points(min, max) | Length(min, max) => {
                 let units = self.units();
-                let value = units.iter().find_map(|unit| {
-                    let n = number(raw.strip_suffix(unit)?)?;
-                    Some(if matches!(self.kind, Length(..)) && *unit == "mm" {
-                        n * 72. / 25.4
-                    } else {
-                        n
-                    })
-                });
+                // The parser checks contextual bounds after style resolution.
+                if units.contains(&"em")
+                    && let Some(n) = raw.strip_suffix("em").and_then(number)
+                {
+                    if n > 0. || (min == 0 && n == 0.) {
+                        return Ok(());
+                    }
+                    return Err("expected nonnegative em spacing or a positive font size".into());
+                }
+                let target = if matches!(self.kind, Millimetres(..)) {
+                    Unit::Mm
+                } else {
+                    Unit::Pt
+                };
+                let value = target.read(raw);
                 if value.is_some_and(|v| {
                     v >= f64::from(min) && (max == u16::MAX || v <= f64::from(max))
                 }) {
@@ -216,23 +229,18 @@ impl ArgumentSpec {
             Point if !point(raw) => {
                 "a point name, a terminal such as Q1.base or a pair such as (10, 20)"
             }
-            // Symbolic constants and compound expressions belong to notum-plots.
             Thickness
-                if raw
-                    .strip_suffix("pt")
-                    .unwrap_or(raw)
-                    .parse::<f64>()
-                    .is_ok_and(|x| !(0.1..=10.).contains(&x))
-                    || raw.ends_with("mm")
-                    || raw == "pt" =>
+                if !Unit::Pt
+                    .read(raw)
+                    .is_some_and(|pt| (0.1..=10.).contains(&pt)) =>
             {
-                "a plot thickness from 0.1pt to 10pt"
+                "an absolute length from 0.1pt to 10pt, such as 1pt"
             }
+            Stroke => return stroke_points(raw).map(|_| ()),
             StyleList if !styles(raw) => "a style name or a list such as [base, lead]",
             Opacity if !number(raw).is_some_and(|n| (0.0..=1.0).contains(&n)) => {
                 "an opacity from 0 to 1"
             }
-            Stroke if !stroke(raw) => "a positive stroke width up to 64pt",
             Color | Ink if self.choices().contains(&raw) => return Ok(()),
             Color | Ink | HexColor
                 if !quoted(raw).is_some_and(|v| {
@@ -244,10 +252,7 @@ impl ArgumentSpec {
                 "a palette colour or quoted #RRGGBB colour"
             }
             StringOrOff if raw != "off" && quoted(raw).is_none() => "quoted text or off",
-            String | DatasetColumn | AssetPath | TrackWidths | TableWidths | AlignmentList
-            | FeatureMap | RegionList
-                if quoted(raw).is_none() =>
-            {
+            String | DatasetColumn | AssetPath if quoted(raw).is_none() => {
                 "a nonempty double-quoted string"
             }
             LanguageTag if !language(quoted(raw).unwrap_or(raw)) => {
@@ -282,18 +287,38 @@ impl ArgumentSpec {
             {
                 "quoted text or a dollar-delimited formula"
             }
-            Interval
-                if !raw
-                    .split_once("..")
-                    .is_some_and(|(a, b)| !a.trim().is_empty() && !b.trim().is_empty()) =>
-            {
-                "an interval such as -2..2"
-            }
+            Interval => return plot_interval(raw).map(|_| ()),
             _ if raw.is_empty() => "a value",
             _ => return Ok(()),
         };
         Err(format!("expected {expected}"))
     }
+}
+
+/// Split a closed plot interval without evaluating its endpoint expressions.
+/// Return slices of the original source so expansion can map errors precisely.
+pub fn plot_interval(raw: &str) -> Result<(&str, &str), std::string::String> {
+    const EXPECTED: &str = "expected a closed plot interval such as -2..=2";
+    let (lower, rest) = raw.split_once("..").ok_or(EXPECTED)?;
+    let lower = lower.trim();
+    let upper = rest.strip_prefix('=').unwrap_or(rest).trim();
+    if lower.is_empty()
+        || upper.is_empty()
+        || upper.contains("..")
+        || lower.contains('=')
+        || upper.contains('=')
+    {
+        return Err(EXPECTED.into());
+    }
+    if !rest.starts_with('=') {
+        if raw.len() <= 128 && !raw.contains(char::is_control) {
+            return Err(format!(
+                "plot intervals include both endpoints, write {lower}..={upper}"
+            ));
+        }
+        return Err(EXPECTED.into());
+    }
+    Ok((lower, upper))
 }
 
 /// Names of drawing components, nets and paths use the same spelling as styles.
@@ -315,10 +340,12 @@ fn styles(raw: &str) -> bool {
     }
 }
 
-fn stroke(raw: &str) -> bool {
-    let pt = match raw.strip_suffix("mm") {
-        Some(mm) => number(mm.trim()).map(|n| n * 72.0 / 25.4),
-        None => number(raw.strip_suffix("pt").unwrap_or(raw).trim()),
-    };
-    pt.is_some_and(|n| n > 0.0 && n <= 64.0)
+/// Parse a drawing or graph stroke as an absolute length in points.
+pub fn stroke_points(raw: &str) -> Result<f64, std::string::String> {
+    Unit::Pt
+        .read(raw)
+        .filter(|pt| *pt > 0. && *pt <= 64.)
+        .ok_or_else(|| {
+            "expected a positive stroke width up to 64pt with a unit, such as 2pt".into()
+        })
 }

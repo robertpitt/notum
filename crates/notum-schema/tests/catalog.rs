@@ -217,7 +217,7 @@ fn simple_values_keep_source_spelling_and_bounds() {
         ("graph", "spacing", "10mm", "200mm"),
         ("graph", "layout", "layout-rs", "unknown"),
         ("chart", "width", "100%", "0%"),
-        ("plot", "range", "-pi..pi", "pi"),
+        ("plot", "range", "-pi..=pi", "pi"),
         ("graph", "columns", "1", "129"),
     ] {
         let arg = command(name).unwrap().option(option).unwrap();
@@ -244,7 +244,7 @@ fn typo_suggestions_are_deterministic_and_bounded() {
 }
 
 #[test]
-fn drawing_points_and_plot_strokes_have_different_units() {
+fn coordinates_allow_bare_points_but_pen_widths_require_absolute_lengths() {
     let point = lookup(Draw, "line").unwrap().positional(0).unwrap();
     for raw in ["(10, 20)", "(12pt,-9mm)", "P_2", "Q-1.collector"] {
         assert!(point.validate(raw).is_ok());
@@ -252,13 +252,31 @@ fn drawing_points_and_plot_strokes_have_different_units() {
     for raw in ["(10)", "(NaN, 3)", "(0, 10000mm)", "Q.", ".a", "Q.a.b"] {
         assert!(point.validate(raw).is_err());
     }
-    let stroke = lookup(Plot, "function")
-        .unwrap()
-        .option("thickness")
-        .unwrap();
-    assert!(stroke.validate("1.35pt").is_ok());
-    assert!(stroke.validate("pi/2").is_ok());
-    assert!(stroke.validate("10.1pt").is_err());
+    for (context, name, key) in [
+        (Draw, "line", "stroke"),
+        (Draw, "mesh", "stroke"),
+        (Document, "graph", "node_stroke"),
+        (Document, "graph", "edge_stroke"),
+        (Graph, "node", "stroke"),
+        (Plot, "function", "thickness"),
+        (Plot, "guide", "thickness"),
+    ] {
+        let field = lookup(context, name).unwrap().option(key).unwrap();
+        for raw in ["1.35pt", "4px", "0.2mm", "0.1cm", "0.1in"] {
+            field.validate(raw).unwrap();
+        }
+        for raw in ["1", "pi/2", "0pt", "-2px", "1em", "10%", "1in"] {
+            assert!(field.validate(raw).is_err(), "{name}.{key}: {raw}");
+        }
+        let (min, max, above) = if key == "thickness" {
+            ("0.1pt", "10pt", "10.1pt")
+        } else {
+            ("0.01pt", "64pt", "64.1pt")
+        };
+        field.validate(min).unwrap();
+        field.validate(max).unwrap();
+        assert!(field.validate(above).is_err());
+    }
 }
 
 // Interpret just the specification's signature notation. Compare positions in

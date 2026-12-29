@@ -1,12 +1,12 @@
-@pagebreak(header_left: "The chord atlas", header_right: "{page}")
+@pagebreak(header_left: "The chord atlas", header_right: "${page}")
 @chapter(id: square) { Seven squares }
 
 A quarter turn on a ring of 28 points takes seven places. Join the four corners to construct a square. Repeat this construction from each of the first seven points.@footnote{The diagonal of each square is a diameter.}
 
 @draw(alt: "Seven squares rotate around a common centre.", width: 68%) {
     @canvas(width: 220, height: 220)
-    @net(28,7)
+    @net(n: 28, k: 7)
 }
 
 @paragraph(style: guide) { **Try this.** Compare a side with a diagonal of the square. Which chords lie closest to the centre? Use @ref(length) to compare their lengths. }
-@plates(28,12)
+@plates(28, count: 12)

@@ -30,7 +30,7 @@ PROBES = {
     "columns": "@columns(3) { Sample. }",
     "jpeg": '@figure("sample.jpg") { Image }',
     "wide": '@columns(2) {\n@table(span: all, caption: "Test") {\nA | B\n1 | 2\n}\n}',
-    "named_template": "@template report extends article-v1 { margin: 18mm }\n@page(A4, template: report)\nSample.",
+    "named_template": "@template(report, extends: article-v1) { margin: 18mm }\n@page(A4, template: report)\nSample.",
     "template": "@page(A4, template: report)\nSample.",
     "style": "@bibliography(style: chicago)",
     "include": '@include("chapter.notum")',
@@ -68,7 +68,7 @@ def audit(work):
 @box(id: "first", caption: "Before") { Early }
 @box(id: "last", caption: "After") { Late }
 }
-@table(caption: "Amounts", widths: "40%,auto", align: "left,decimal", rules: grid, stripe: on) {
+@table(caption: "Amounts", widths: [40%, auto], align: [left, decimal], rules: grid, stripe: on) {
 Item | Price
 Bolt | 0.95
 Clamp | 4.5
@@ -147,12 +147,12 @@ def main():
         record["geometry_sha256"] = geometry_digest(svg)
         host = record["warm"]["platform"]
         expected = {
-            "source": "c5be7c951aaa2de1acb22ab2b2dd3e7898bd8f7e594f9878a1347178a131d92c",
-            "labels_sha256": "9a231f092c61beab9e7b6afc7f9d8fef47241118e8f08b24762662f6f72b3784",
-            "geometry_sha256": "339538fb1fd0e4da9fd15b999a98c72cea3b8b25747ad9331d76b420500c9cd0",
+            "source": "d85788cd7aea6676c387894239636a38d2fee6d7b382a562f0c21c438e9b33c1",
+            "labels_sha256": "2de2513e0aaf907eb2691f4c7ec7725e4345881725acad24991ffe1b8120dd7a",
+            "geometry_sha256": "ed397782cd31e238aaa84bcfafd461968be6e60974c102237f858911605edbb1",
         }
         if host == "macos-aarch64":
-            expected["svg_sha256"] = "b20ca0d7c1fb50ae2d4f71ee47562533357c32b8c664d7617ac9738ba88655f7"
+            expected["svg_sha256"] = "dd56d3e892873075abb885396ad477f5bacc2933bc889b18e6cadbd97b2fea57"
         for field, value in expected.items():
             actual = record.get(field, record["warm"].get(field))
             if actual != value:

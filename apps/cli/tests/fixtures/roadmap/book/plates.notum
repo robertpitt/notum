@@ -1,16 +1,16 @@
-@fn px(i,n) = round(1100+990*sin(2*pi*i/n))/10
-@fn py(i,n) = round(1100-990*cos(2*pi*i/n))/10
+@fn pointX(i,n) = round(1100+990*sin(2*pi*i/n))/10
+@fn pointY(i,n) = round(1100-990*cos(2*pi*i/n))/10
 @define net(n: int,k: int) {
-    @circle((110,110),99, color: "#7DA397", stroke: 0.6)
+    @circle((110,110),99, color: "#7DA397", stroke: 0.6pt)
     @for i in 0..n {
-        @line((${px(i,n)},${py(i,n)}),(${px(i+k,n)},${py(i+k,n)}), color: "#005C55", stroke: 0.95)
+        @line((pointX(i, n),pointY(i, n)),(pointX(i + k, n),pointY(i + k, n)), color: "#005C55", stroke: 0.95pt)
     }
-    @line((110,11),(${px(k,n)},${py(k,n)}), color: "#D4420E", stroke: 2.2, arrows: end)
+    @line((110,11),(pointX(k, n),pointY(k, n)), color: "#D4420E", stroke: 2.2pt, arrows: end)
     @circle((110,11),3, color: "#D4420E", fill: "#D4420E")
 }
 @define plates(n: int,count: int) {
     @for k in 1..=count {
-        @pagebreak(header_left: "{page}", header_right: "Ring of ${n}")
+        @pagebreak(header_left: "${page}", header_right: "Ring of ${n}")
         @paragraph(style: band) { Ring ${n}   /   Step ${k} }
         @draw(id: "route${n}-${k}", alt: "Each of ${n} points joins the point ${k} positions clockwise. The arrow starts at the top.", width: 92%) {
             @canvas(width: 220, height: 220)
@@ -18,7 +18,7 @@
         }
         @paragraph(style: guide) { **Trace**   Start at zero. The first three landings are ${k}, ${2*k % n} and ${3*k % n}. }
         @paragraph(style: guide) { **Measure**   Turn ${round(3600*k/n)/10} degrees clockwise. Each chord measures ${round(2000*sin(pi*k/n))/1000} radii. }
-        @pagebreak(header_left: "Ring of ${n}", header_right: "{page}")
+        @pagebreak(header_left: "Ring of ${n}", header_right: "${page}")
         @paragraph(style: band) { Reverse the route   /   Step ${n-k} }
         @paragraph(style: guide) { Walk by ${n-k} positions each time. Check the first eight jumps against the route for step ${k}. }
         @table(stripe: on, header: shaded) {
@@ -30,7 +30,7 @@
         @paragraph(style: guide) { **Predict**   Which two positions will you reach after nine jumps? When do the two routes first reach the same point at the same time? }
         @paragraph(style: guide) { **Check**   The ninth pair is ${9*k % n} and ${9*(n-k) % n}. Each pair sums to ${n} unless both land at zero. }
     }
-    @pagebreak(header_left: "{page}", header_right: "Ring of ${n}")
+    @pagebreak(header_left: "${page}", header_right: "Ring of ${n}")
     @paragraph(style: band) { Field notes   /   ${n} points }
     @paragraph(style: guide) { Each row gives the angle and length of one jump. Use the table to check a measurement on any plate in this chapter. Lengths are in radii. }
     @table(header: shaded, stripe: on) {

@@ -95,7 +95,7 @@ fn incompatible_styles_and_attached_content_force_recomposition() -> Result<()> 
         "optical: on",
         "hyphenate: en-us",
         "language: \"de\"",
-        "features: \"liga=0\"",
+        "features: {liga: 0}",
         "face: bold",
         "dropcap: 2",
     ] {

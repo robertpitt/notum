@@ -52,7 +52,7 @@ pub fn uses_program(source: &str) -> bool {
             let n = tail.bytes().take_while(u8::is_ascii_alphabetic).count();
             matches!(
                 &tail[..n],
-                "outline" | "grid" | "cell" | "region" | "theme" | "style"
+                "outline" | "grid" | "cell" | "region" | "theme" | "style" | "template" | "master"
             ) && tail[n..].trim_start().starts_with('(')
                 || directive(&tail[..n])
                     && (tail[n..].is_empty() || tail[n..].starts_with([' ', '\t', '\n', '{', '\r']))

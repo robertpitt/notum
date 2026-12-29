@@ -1,8 +1,8 @@
 // Kitchen Sync    /    A visual guide to Notum
 // Change the default styles once to restyle every specimen in the guide.
 @theme(article-v1) {
-    title { size: 45pt, leading: 54pt, color: "#102E38", space_after: 3pt }
-    author { size: 10pt, leading: 15pt, face: bold, color: "#B53C1B", space_after: 4pt }
+    title { size: 45pt, leading: 1.2em, color: "#102E38", space_after: 3pt }
+    author { size: 10pt, leading: 1.5em, face: bold, color: "#B53C1B", space_after: 4pt }
     abstract { size: 12pt, leading: 17pt, color: "#334F59", space_after: 8pt }
     chapter { size: 18pt, leading: 26pt, space_after: 5pt }
     appendix { size: 18pt, leading: 26pt, space_after: 5pt }
@@ -21,7 +21,7 @@
     }
     draw { color: "#006964", stroke: 1pt }
 }
-@page(A4, margin: 15mm, footer: "Kitchen Sync      /      Notum                                     {page}    of    {pages}")
+@page(A4, margin: 1.5cm, footer: "Kitchen Sync      /      Notum                                     ${page}    of    ${pages}")
 
 @style(display) { size: 29pt, leading: 39pt, face: bold, color: "#102E38", space_after: 6pt }
 @style(label) { face: bold, color: "#B53C1B", size: 9pt, leading: 13pt, space_after: 4pt }
@@ -80,8 +80,8 @@
     @rect((255,0), (382.5,108), fill: "#BDEDDC", color: none)
     @rect((382.5,0), (510,108), fill: "#FF754B", color: none)
     @for y in [34, 48, 71] {
-        @line((0,${y}), (255,${y}), color: white, stroke: 0.4, opacity: 0.5)
-        @line((255,${y}), (510,${y}), color: "#102E38", stroke: 0.4, opacity: 0.45)
+        @line((0,y), (255,y), color: white, stroke: 0.4pt, opacity: 0.5)
+        @line((255,y), (510,y), color: "#102E38", stroke: 0.4pt, opacity: 0.45)
     }
     @label((64,54), "Aa", size: 54pt, color: white)
     @label((191,54), "Éé", size: 54pt, color: white)
@@ -223,9 +223,9 @@
     @for i in 0..3 {
         @let x = 15 + 129*i
         @let width = [4, 7, 13][i]
-        @rect((${x},4),(${x+91},13), fill: "#102E38", color: none)
-        @rect((${x},13),(${x+91},${13+width}), fill: "#FF754B", color: none)
-        @rect((${x},${13+width}),(${x+91},${22+width}), fill: "#102E38", color: none)
+        @rect((x,4),(x + 91,13), fill: "#102E38", color: none)
+        @rect((x,13),(x + 91,13 + width), fill: "#FF754B", color: none)
+        @rect((x,13 + width),(x + 91,22 + width), fill: "#102E38", color: none)
     }
     @rect((402,4),(439,35), fill: "#102E38", color: none)
     @rect((439,4),(456,35), fill: "#FF754B", color: none)
@@ -283,14 +283,14 @@
     @rect((0,52),(510,93), color: none, fill: "#FF754B")
     @for i in 0..2 {
         @let x = i*263.5
-        @rect((${x},52),(${x+246.5},93), color: none, fill: "#006964")
-        @label((${x+123.25},73), "87 mm", size: 13pt, color: white)
+        @rect((x,52),(x + 246.5,93), color: none, fill: "#006964")
+        @label((x + 123.25,73), "87 mm", size: 13pt, color: white)
     }
     @rect((0,104),(510,145), color: none, fill: "#FF754B")
     @for i in 0..3 {
         @let x = i*175.67
-        @rect((${x},104),(${x+158.66},145), color: none, fill: "#BDEDDC")
-        @label((${x+79.33},125), "56 mm", size: 13pt, color: "#102E38")
+        @rect((x,104),(x + 158.66,145), color: none, fill: "#BDEDDC")
+        @label((x + 79.33,125), "56 mm", size: 13pt, color: "#102E38")
     }
 }
 @row(span: all, gap: 6mm) {
@@ -382,16 +382,16 @@ Try changing the gap to 8 mm. Each column loses one millimetre. The wide illustr
         @region(plate) { @content }
     }
 }
-@course("Garden leaves", "17.40", "Cucumber water") {
+@course("Garden leaves", send: "17.40", pour: "Cucumber water") {
     Butterhead, radish and dill.
 }
-@course("Spring risotto", "18.02", "Sparkling elderflower") {
+@course("Spring risotto", send: "18.02", pour: "Sparkling elderflower") {
     Garden peas, mint and aged cheese.
 }
-@course("Roast carrots", "18.25", "Apple and fennel") {
+@course("Roast carrots", send: "18.25", pour: "Apple and fennel") {
     White bean purée and toasted seeds.
 }
-@course("Poached pears", "18.50", "Chilled pear cordial") {
+@course("Poached pears", send: "18.50", pour: "Chilled pear cordial") {
     Orange peel, cream and toasted oats.
 }
 
@@ -416,7 +416,7 @@ Use `@cell(span: 2)` for each table name. The next eight cells fill the tracks o
 @band("LAYOUT SYSTEM", "04 / 05")
 @section(id: sec:cards, style: display) { Reusable cards }
 @paragraph(span: all, style: lead) {
-    Give each card a time, an action and a slot for instructions. The three columns below share the same component. Each station has its own schedule.
+    Name the time and task in either order. Put the instructions inside the braces. All three stations share one card design.
 }
 
 @row(span: all, gap: 6mm) {
@@ -433,7 +433,7 @@ Use `@cell(span: 2)` for each table name. The next eight cells fill the tracks o
     @box {
         @eyebrow("INSTANCE")
 ```notum
-@card("17.00", "Sort") {
+@card(time: "17.00", task: "Sort") {
     Shell the peas. Save the smallest
     ones for the garnish.
 }
@@ -456,42 +456,42 @@ Use `@cell(span: 2)` for each table name. The next eight cells fill the tracks o
     @label((431,23), "Pass", size: 18pt, color: "#102E38")
 }
 
-@card("17.00", "Sort") {
+@card(time: "17.00", task: "Sort") {
     Shell the peas. Save the smallest ones for the garnish.
 }
-@card("17.20", "Chill") {
+@card(time: "17.20", task: "Chill") {
     Blanch half the peas. Lift them into iced water to set the colour.
 }
-@card("17.40", "Blend") {
+@card(time: "17.40", task: "Blend") {
     Blend with warm stock. Press through a sieve and season.
 }
-@card("17.55", "Send") {
+@card(time: "17.55", task: "Send") {
     Carry the purée to the stove. Keep the whole peas separate.
 }
 @columnbreak
-@card("17.10", "Heat") {
+@card(time: "17.10", task: "Heat") {
     Bring the stock to a simmer. Set a ladle beside each pan.
 }
-@card("17.35", "Soften") {
+@card(time: "17.35", task: "Soften") {
     Sweat the shallots in butter. Stir to keep the edges pale.
 }
-@card("17.45", "Toast") {
+@card(time: "17.45", task: "Toast") {
     Add the rice and turn it in the butter until the edges clear.
 }
-@card("18.00", "Finish") {
+@card(time: "18.00", task: "Finish") {
     Stir in the purée. Remove from the heat and fold in cold butter.
 }
 @columnbreak
-@card("17.15", "Count") {
+@card(time: "17.15", task: "Count") {
     Read the guest list. Group the bowls in sets of four.
 }
-@card("17.30", "Garnish") {
+@card(time: "17.30", task: "Garnish") {
     Pick the smallest mint leaves. Grate a little lemon zest.
 }
-@card("17.50", "Warm") {
+@card(time: "17.50", task: "Warm") {
     Warm the bowls and wipe the rims. Leave a gap between sets.
 }
-@card("18.02", "Serve") {
+@card(time: "18.02", task: "Serve") {
     Tap each bowl to level the rice. Add mint and lemon.
 }
 @paragraph(span: all, style: key) { CUSTOMISE THE CARD }
@@ -537,20 +537,20 @@ The drawing comes next in the source. With `float: next`, it moves to the top of
     @rect((1,93),(313,175), radius: 7, color: none, fill: "#006964")
     @for i in 0..4 {
         @let x = 46 + i*74
-        @circle((${x},42), 28, color: none, fill: white)
-        @circle((${x},134), 28, color: none, fill: white)
-        @label((${x},42), "${i + 1}", size: 16pt, color: "#102E38")
-        @label((${x},134), "${i + 5}", size: 16pt, color: "#102E38")
+        @circle((x,42), 28, color: none, fill: white)
+        @circle((x,134), 28, color: none, fill: white)
+        @label((x,42), str(i + 1), size: 16pt, color: "#102E38")
+        @label((x,134), str(i + 5), size: 16pt, color: "#102E38")
     }
-    @circle((194,42), 22, stroke: 4, color: "#FF754B")
+    @circle((194,42), 22, stroke: 4pt, color: "#FF754B")
 }
-@card("17.35", "Read back") {
+@card(time: "17.35", task: "Read back") {
     Read each change aloud. The cook repeats the seat number and marks the ticket before dressing the leaves.
 }
-@card("17.58", "Line up") {
+@card(time: "17.58", task: "Line up") {
     Warm eight bowls. Set out two trays with the handles towards the runners. Place the ticket beside the first bowl.
 }
-@card("18.02", "Release") {
+@card(time: "18.02", task: "Release") {
     Count both rows. Once the cook has checked the rims, send the trays together. Leave the tickets on the rail.
 }
 @columnbreak
@@ -886,10 +886,10 @@ The `calculus` library supplies @literal { \deriv }, @literal { \pderiv } and @l
     @label((157,32), "d", color: white, size: 20pt)
     @label((286,32), "l", color: "#102E38", size: 20pt)
     @label((415,32), "u", color: "#102E38", size: 20pt)
-    @arrow((51,32),(101,32), color: white, stroke: 1.8)
-    @arrow((210,12),(210,52), color: white, stroke: 1.8)
-    @arrow((359,32),(309,32), color: "#102E38", stroke: 1.8)
-    @arrow((468,52),(468,12), color: "#102E38", stroke: 1.8)
+    @arrow((51,32),(101,32), color: white, stroke: 1.8pt)
+    @arrow((210,12),(210,52), color: white, stroke: 1.8pt)
+    @arrow((359,32),(309,32), color: "#102E38", stroke: 1.8pt)
+    @arrow((468,52),(468,12), color: "#102E38", stroke: 1.8pt)
 }
 @eyebrow("DIAGRAM    /    TWO ROUTES TO D")
 @row(gap: 6mm) {
@@ -1077,7 +1077,7 @@ The [tables on the next page](#pass) put maths inside a cell. The [service board
          7 |        6 |         1 |     5
          8 |        8 |         1 |     7
 }
-@table(data: timings, id: tab:times, align: "left,right,right,right", caption: "Minutes at the pass by ticket")
+@table(data: timings, id: tab:times, align: [left, right, right, right], caption: "Minutes at the pass by ticket")
 
 ## Read a row {#sec:mean}
 For ticket 1, the wait falls from six minutes to two. The last column records the difference. The [matrix example](#eq:pair) uses the first two tickets.
@@ -1303,7 +1303,7 @@ Follow [the grouped bars](#fig:grouped) to compare all eight tickets. The [scatt
 @row {
     @box {
         @eyebrow("EXPONENTIAL    /    COOLING")
-        @plot(id: fig:heat, domain: 0..30, range: 0..100, height: 49mm,
+        @plot(id: fig:heat, domain: 0..=30, range: 0..=100, height: 49mm,
               caption: "Two cups cool from 85 degrees towards a room temperature of 21 degrees.") {
             @area(21 + 64*exp(-0.055*x), baseline: 21, color: light-teal)
             @function(21 + 64*exp(-0.055*x))
@@ -1315,10 +1315,10 @@ Follow [the grouped bars](#fig:grouped) to compare all eight tickets. The [scatt
     }
     @box {
         @eyebrow("PIECEWISE    /    START TIMES")
-        @plot(domain: 0..12, range: 0..14, height: 49mm,
+        @plot(domain: 0..=12, range: 0..=14, height: 49mm,
               caption: "A six-minute head start aligns the plates. A longer head start costs twice as much per minute.") {
-            @function(6-x, domain: 0..6)
-            @function(2*(x-6), domain: 6..12, color: "#CC552D")
+            @function(6-x, domain: 0..=6)
+            @function(2*(x-6), domain: 6..=12, color: "#CC552D")
             @point(4, 2)
             @point(8, 4)
             @label(3, 8, "Waiting")
@@ -1331,8 +1331,8 @@ Follow [the grouped bars](#fig:grouped) to compare all eight tickets. The [scatt
     @box {
         @eyebrow("SUM    /    ARRIVAL RATES")
         @plot(
-            domain: 0..60,
-            range: 0..30,
+            domain: 0..=60,
+            range: 0..=30,
             height: 49mm,
             caption: "Two waves of arrivals overlap. The upper curve gives their combined rate."
         ) {
@@ -1344,8 +1344,8 @@ Follow [the grouped bars](#fig:grouped) to compare all eight tickets. The [scatt
     @box {
         @eyebrow("ENVELOPE    /    DAMPING")
         @plot(
-            domain: 0..20,
-            range: -6..6,
+            domain: 0..=20,
+            range: -6..=6,
             height: 49mm,
             caption: "The oven controller settles after a disturbance. The two outer curves bound the error."
         ) {
@@ -1359,7 +1359,7 @@ Follow [the grouped bars](#fig:grouped) to compare all eight tickets. The [scatt
 @row {
     @box {
         @eyebrow("RECIPROCAL    /    BREAK AT ZERO")
-        @plot(id: fig:limits, domain: -5..5, range: -6..6, height: 49mm,
+        @plot(id: fig:limits, domain: -5..=5, range: -6..=6, height: 49mm,
               caption: "The curves show the reciprocal and three times its value. Both curves break at zero.") {
             @guide(x: 0, color: gray, dash: dashed)
             @function(1/x)
@@ -1370,7 +1370,7 @@ Follow [the grouped bars](#fig:grouped) to compare all eight tickets. The [scatt
     }
     @box {
         @eyebrow("TANGENT    /    REPEATED BREAKS")
-        @plot(domain: -6..6, range: -4..4, height: 49mm,
+        @plot(domain: -6..=6, range: -4..=4, height: 49mm,
               caption: "Tangent leaves the frame repeatedly. A sine wave provides a continuous reference.") {
             @function(tan(x))
             @function(sin(x), color: "#CC552D")
@@ -1389,7 +1389,7 @@ Follow [the grouped bars](#fig:grouped) to compare all eight tickets. The [scatt
 @row {
     @box {
         @eyebrow("DOMAIN    /    ROOTS AND LOGARITHMS")
-        @plot(domain: -2..10, range: -4..4, height: 39mm,
+        @plot(domain: -2..=10, range: -4..=4, height: 39mm,
               caption: "Square roots begin at zero. The logarithm approaches the vertical axis from the right.") {
             @function(sqrt(x))
             @function(-sqrt(x))
@@ -1401,7 +1401,7 @@ Follow [the grouped bars](#fig:grouped) to compare all eight tickets. The [scatt
     }
     @box {
         @eyebrow("FLOOR    /    WHOLE TRAYS")
-        @plot(domain: 0..25, range: 0..7, height: 39mm,
+        @plot(domain: 0..=25, range: 0..=7, height: 39mm,
               caption: "Each group of four plates fills one tray. The steps count only full trays.") {
             @function(x/4, color: "#CC552D", dash: dashed)
             @function(floor(x/4))
@@ -1416,27 +1416,27 @@ Follow [the grouped bars](#fig:grouped) to compare all eight tickets. The [scatt
 }
 
 @eyebrow("PARAMETRIC    /    TWO COORDINATES")
-@plot(id: fig:patterns, domain: -10.5..10.5, range: -3..3, height: 36mm,
+@plot(id: fig:patterns, domain: -10.5..=10.5, range: -3..=3, height: 36mm,
       caption: "An ellipse, a figure of eight and a woven loop. Change the frequency of each hand motion.") {
-    @parametric(-7+2.5*cos(t), 2*sin(t), domain: 0..2*pi)
-    @parametric(2.5*cos(t), 2*sin(2*t), domain: 0..2*pi, color: "#B53C1B")
-    @parametric(7+2.5*sin(3*t), 2*sin(2*t), domain: 0..2*pi)
+    @parametric(-7+2.5*cos(t), 2*sin(t), domain: 0..=2*pi)
+    @parametric(2.5*cos(t), 2*sin(2*t), domain: 0..=2*pi, color: "#B53C1B")
+    @parametric(7+2.5*sin(3*t), 2*sin(2*t), domain: 0..=2*pi)
 }
 
 @eyebrow("POLAR    /    PETAL COUNT")
-@plot(domain: -10.5..10.5, range: -3..3, height: 36mm,
+@plot(domain: -10.5..=10.5, range: -3..=3, height: 36mm,
       caption: "The radial rule sets the petal count. The centre rose uses polar coordinates.") {
-    @parametric(-7+2.4*cos(3*t)*cos(t), 2.4*cos(3*t)*sin(t), domain: 0..pi)
-    @polar(2.4*cos(2*t), domain: 0..2*pi, color: "#B53C1B")
-    @parametric(7+2.4*cos(4*t)*cos(t), 2.4*cos(4*t)*sin(t), domain: 0..2*pi)
+    @parametric(-7+2.4*cos(3*t)*cos(t), 2.4*cos(3*t)*sin(t), domain: 0..=pi)
+    @polar(2.4*cos(2*t), domain: 0..=2*pi, color: "#B53C1B")
+    @parametric(7+2.4*cos(4*t)*cos(t), 2.4*cos(4*t)*sin(t), domain: 0..=2*pi)
 }
 
 @eyebrow("SPIRALS    /    TURN COUNT")
-@plot(domain: -10.5..10.5, range: -3..3, height: 36mm,
+@plot(domain: -10.5..=10.5, range: -3..=3, height: 36mm,
       caption: "Three spirals reach the same radius in two, four and six turns.") {
-    @parametric(-7+2.5*t*cos(t)/(4*pi), 2.5*t*sin(t)/(4*pi), domain: 0..4*pi)
-    @polar(2.5*t/(8*pi), domain: 0..8*pi, color: "#B53C1B")
-    @parametric(7+2.5*t*cos(t)/(12*pi), 2.5*t*sin(t)/(12*pi), domain: 0..12*pi)
+    @parametric(-7+2.5*t*cos(t)/(4*pi), 2.5*t*sin(t)/(4*pi), domain: 0..=4*pi)
+    @polar(2.5*t/(8*pi), domain: 0..=8*pi, color: "#B53C1B")
+    @parametric(7+2.5*t*cos(t)/(12*pi), 2.5*t*sin(t)/(12*pi), domain: 0..=12*pi)
 }
 @paragraph(style: small) { **Try it.** Replace `cos(2*t)` with `cos(3*t)` in the centre rose to draw three petals. }
 
@@ -2168,7 +2168,8 @@ These bars show the same waits as the [native chart](#fig:grouped). Compare the 
 @row(span: all, gap: 6mm) {
     @box(width: 52%) {
         @eyebrow("SOURCE    /    A LOCAL FILE")
-```notum
+@code(language: notum, numbers: on, size: 8pt, leading: 10pt)
+```
 @figure("plates.svg", width: 100%,
         alt: "Risotto beside a salad") {
     Two plates ready to leave the kitchen.
@@ -2215,14 +2216,14 @@ These bars show the same waits as the [native chart](#fig:grouped). Compare the 
     @canvas(width: 510, height: 103)
     @for pan in 0..ceil(portions / base) {
         @let left = pan * 172
-        @rect((${left},1),(${left+166},100), radius: 6, color: none, fill: "#102E38")
-        @label((${left+83},78), "Pan ${pan+1}", size: 13pt, color: white)
+        @rect((left,1),(left + 166,100), radius: 6, color: none, fill: "#102E38")
+        @label((left + 83,78), "Pan ${pan+1}", size: 13pt, color: white)
     }
     @for i in 0..portions {
         @let x = 23 + 40*i + 12*floor(i / base)
-        @circle((${x},36), 17, color: none, fill: "#BDEDDC")
-        @circle((${x},36), 13, color: "#006964", stroke: 0.6)
-        @label((${x},36), "${i+1}", size: 11pt, color: "#102E38")
+        @circle((x,36), 17, color: none, fill: "#BDEDDC")
+        @circle((x,36), 13, color: "#006964", stroke: 0.6pt)
+        @label((x,36), str(i + 1), size: 11pt, color: "#102E38")
     }
 }
 

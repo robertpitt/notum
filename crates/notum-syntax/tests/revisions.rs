@@ -7,6 +7,7 @@ fn edit_each_character_at_structural_boundaries() {
     for source in [
         "Pre.\n\n@box { @strong { café } }\n\nBody.\n\n@box { @em { End } }\n",
         "One.\n  ```rust\n\n@foo\n  ```\n\n// notes\n| a | b |\n\nLast.",
+        "One.\n@code(frame: on)\n  ~~~\n@foo { café\n  ~~~\nAfter.\nLast.",
         "@page(a4)\n\n@title { Hello }\n\n![x](p.png)\n\n@draw { @circle((32,32),5,fill: red) }\nAfter",
         "@section\n  { Intro }\r\n  Words.\r\n@pagebreak\r\nNext\nLast",
     ] {

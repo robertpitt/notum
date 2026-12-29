@@ -19,7 +19,7 @@ fn one_paragraph_rewraps_at_track_and_page_boundaries() {
         .join(" ");
     let source = format!(
         r#"@page(custom, width: 160mm, height: 120mm, margin: 10mm, grid: 13pt)
-@columns(2, widths: "30%, 70%", gap: 10mm) {{
+@columns(2, widths: [30%,70%], gap: 10mm) {{
 {text}
 }}"#
     );
@@ -55,7 +55,7 @@ const DRAW: &str = r#"@draw(float: next, caption: "Deferred") {
 #[test]
 fn deferred_drawing_uses_destination_width_and_allows_backfill() {
     let s = format!(
-        "@page(A4, margin: 20mm)\n@columns(2, widths: \"35%,65%\") {{\nBefore.\n{DRAW}\nAfter.\n@columnbreak\nBelow.\n}}"
+        "@page(A4, margin: 20mm)\n@columns(2, widths: [35%,65%]) {{\nBefore.\n{DRAW}\nAfter.\n@columnbreak\nBelow.\n}}"
     );
     let report = render(&s);
     assert_eq!(report.pages.len(), 1);
@@ -71,7 +71,7 @@ fn deferred_drawing_uses_destination_width_and_allows_backfill() {
 
 #[test]
 fn top_table_is_placed_now_or_deferred_until_next_sheet() {
-    let table = r#"@table(float: top, caption: "Sampling", align: "left,right") {
+    let table = r#"@table(float: top, caption: "Sampling", align: [left,right]) {
 Name | Unit
 Time | s
 }"#;
@@ -98,7 +98,7 @@ Time | s
 #[test]
 fn width_and_float_edits_and_undo_match_cold_pages() {
     let original = format!(
-        "@columns(2, widths: \"35%,65%\") {{\nBefore.\n{DRAW}\n{}\n}}",
+        "@columns(2, widths: [35%,65%]) {{\nBefore.\n{DRAW}\n{}\n}}",
         "lake sky shore ".repeat(420)
     );
     let wider = original.replace("35%,65%", "57%,43%");
@@ -137,7 +137,7 @@ fn opening_height_does_not_leak_into_later_regions_and_widths_can_reset() {
 @abstract { This introduction belongs entirely to page one. }
 @columns(2) {
 A.
-@pagebreak(widths: "30%,70%")
+@pagebreak(widths: [30%,70%])
 @paragraph(span: all) { Second. }
 B.
 @columnbreak
@@ -175,7 +175,7 @@ fn headings_and_notes_travel_with_text_that_moves_to_the_next_track() {
     ] {
         let source = format!(
             r#"@page(custom, width: 150mm, height: 50mm, margin: 10mm)
-@columns(2, widths: "40%,60%") {{
+@columns(2, widths: [40%,60%]) {{
 @paragraph(space_after: 52pt) {{ Filler. }}
 {pair}
 }}"#

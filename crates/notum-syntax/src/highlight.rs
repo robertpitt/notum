@@ -242,7 +242,17 @@ pub fn collect(out: &mut Vec<Run>, source: &str, tree: &Tree, base: usize, examp
             String | CodeSpan => Ink::String,
             FencedCode if examples => {
                 let body = shortcuts::fence(text).content;
-                let language = text[..body.start].trim_start_matches(['`', '~']).trim();
+                let language = match owner().filter(|c| &source[c.name.clone()] == "code") {
+                    Some(cmd) => cmd
+                        .args
+                        .iter()
+                        .find_map(|arg| {
+                            (&source[arg.name.clone()?] == "language")
+                                .then(|| &source[arg.value.clone()])
+                        })
+                        .unwrap_or(""),
+                    None => text[..body.start].trim_start_matches(['`', '~']).trim(),
+                };
                 out.push((start..start + body.start, Ink::Fence));
                 if !body.is_empty() {
                     if language.eq_ignore_ascii_case("notum") {
@@ -267,7 +277,10 @@ pub fn collect(out: &mut Vec<Run>, source: &str, tree: &Tree, base: usize, examp
             OpenBrace => {
                 out.push((start..end, Ink::Bracket));
                 if let Some(c) = owner()
-                    && matches!(&source[c.name.clone()], "theme" | "style")
+                    && matches!(
+                        &source[c.name.clone()],
+                        "theme" | "style" | "template" | "master"
+                    )
                     && let Some(body) = &c.body
                     && body.start == t.span.end
                 {

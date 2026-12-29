@@ -51,3 +51,23 @@ fn shortcuts_are_marked_but_code_and_mathematics_are_left_alone() {
     assert_eq!(stars.count(), 2);
     assert!(!marks.iter().any(|m| m.0.starts_with("1998")));
 }
+
+#[test]
+fn explicit_code_language_highlights_the_fenced_body_only_for_notum() {
+    for language in ["notum", "rust"] {
+        let src = format!("@code(language: {language})\n```\n@paragraph {{\n```");
+        let at = src.find("paragraph").unwrap();
+        let found = runs(&src);
+        assert!(found.iter().any(|(range, ink)| range.contains(&at)
+            && *ink
+                == if language == "notum" {
+                    Ink::Command
+                } else {
+                    Ink::String
+                }));
+        assert_eq!(
+            found.iter().filter(|(_, ink)| *ink == Ink::Fence).count(),
+            2
+        );
+    }
+}

@@ -39,22 +39,22 @@ impl Theme {
         if self == Self::ArticleV1 {
             return article_v1::style(kind);
         }
-        let (font, sz, leading) = match kind {
-            "title" => (0, 17.28, 22.),
-            "byline" => (0, 12., 15.),
-            "abstract" | "caption" | "entry" => (0, 9., 11.),
-            "chapter" | "appendix" | "index" => (1, 17.28, 22.),
-            "section" | "bibliography" => (1, 14.4, 18.),
-            "subsection" => (1, 12., 15.),
-            "subsubsection" => (1, 10., 12.),
-            "table-head" => (1, 8.5, 11.),
-            "cell" => (0, 8.5, 11.),
-            "margin" | "note" | "footnote" => (0, 8., 10.),
-            _ => (0, 10., 12.),
+        let (font, leading) = match kind {
+            "title" => (0, 22.),
+            "byline" => (0, 15.),
+            "abstract" | "caption" | "entry" => (0, 11.),
+            "chapter" | "appendix" | "index" => (1, 22.),
+            "section" | "bibliography" => (1, 18.),
+            "subsection" => (1, 15.),
+            "subsubsection" => (1, 12.),
+            "table-head" => (1, 11.),
+            "cell" => (0, 11.),
+            "margin" | "note" | "footnote" => (0, 10.),
+            _ => (0, 12.),
         };
         TextStyle {
             font,
-            sz,
+            sz: notum_parser::text_size_pt(kind, true),
             leading,
             color: BLACK,
         }

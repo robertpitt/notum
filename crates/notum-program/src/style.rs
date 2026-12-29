@@ -1,15 +1,41 @@
 //! Lexical style declarations. Validate defaults against the same option
 //! vocabulary as direct calls. Local options always take precedence.
 use crate::{Error, Result, theme::Theme};
+use notum_expr::Unit;
 use notum_schema::{CommandSpec, visual_field};
-use std::{collections::BTreeMap, ops::Range, rc::Rc};
+use std::{borrow::Cow, collections::BTreeMap, ops::Range, rc::Rc};
 
 pub(super) type Fields = BTreeMap<String, String>;
+type Defaults<'a> = BTreeMap<&'a str, Cow<'a, str>>;
+
+// Only size is relative to its inherited value. Other em lengths are relative
+// to the final font size, which the parser knows after applying role defaults.
+fn scale_size(base: &str, value: &str) -> Option<String> {
+    let (factor, Unit::Em) = Unit::split(value)? else {
+        return None;
+    };
+    let (size, unit) = Unit::split(base)?;
+    let size = size.parse::<f64>().ok()? * factor.parse::<f64>().ok()?;
+    Some(format!("{size}{}", unit.suffix()))
+}
+
+fn set_field(fields: &mut Fields, key: &str, value: &str) {
+    if key == "size"
+        && let Some(base) = fields.get_mut(key)
+        && let Some(size) = scale_size(base, value)
+    {
+        *base = size;
+    } else {
+        fields.insert(key.into(), value.into());
+    }
+}
 
 // A preset replaces the whole custom sheet. Keep orientation and margins,
 // and let the parser reject dimensions written alongside the preset itself.
-fn replace_custom_sheet(defaults: &mut BTreeMap<&str, &str>, paper: Option<&str>) {
-    if paper.is_some_and(|name| name != "custom") && defaults.get("paper") == Some(&"custom") {
+fn replace_custom_sheet(defaults: &mut Defaults<'_>, paper: Option<&str>) {
+    if paper.is_some_and(|name| name != "custom")
+        && defaults.get("paper").is_some_and(|v| v == "custom")
+    {
         defaults.remove("width");
         defaults.remove("height");
     }
@@ -30,7 +56,7 @@ pub(crate) struct Styles {
     default_paragraph: Option<Rc<Rule>>,
     theme: Option<Rc<Theme>>,
     pub(super) layer: Rc<Fields>,
-    // Legacy targeted styles in @with remain local to their command kind.
+    // Targeted styles in @with remain local to their command kind.
     targeted: Rc<BTreeMap<String, Fields>>,
     implicit: bool,
 }
@@ -52,6 +78,69 @@ pub(super) fn declaration_name(header: &str) -> &str {
 
 pub(super) fn parts(text: &str, body: bool) -> impl Iterator<Item = &str> {
     notum_syntax::program::fields(text, body).map(str::trim)
+}
+
+/// Declaration arguments name rules and commands, never value bindings.
+struct Declaration<'a> {
+    name: &'a str,
+    target: Option<&'a str>,
+    parent: Option<&'a str>,
+}
+
+impl<'a> Declaration<'a> {
+    fn parse(kind: &str, header: &'a str) -> std::result::Result<Self, String> {
+        let (mut name, mut target, mut parent) = (None, None, None);
+        for (i, part) in parts(header, false).enumerate() {
+            let (key, value) = match part.split_once(':') {
+                Some((k, v)) => (k.trim(), v.trim()),
+                None if i == 0 => ("name", part),
+                None => return Err(format!("expected a named argument in @{kind}")),
+            };
+            let slot = match key {
+                "name" => &mut name,
+                "for" if kind == "style" => &mut target,
+                "extends" => &mut parent,
+                _ => return Err(format!("unknown @{kind} argument {key}")),
+            };
+            if !identifier(value) {
+                return Err(format!("expected an identifier for @{kind} {key}"));
+            }
+            if slot.replace(value).is_some() {
+                return Err(format!("duplicate @{kind} argument {key}"));
+            }
+        }
+        let name = name
+            .filter(|s| !matches!(*s, "article" | "article-v1"))
+            .ok_or_else(|| format!("expected a new @{kind} name"))?;
+        Ok(Self {
+            name,
+            target,
+            parent,
+        })
+    }
+}
+
+impl Rule {
+    /// A reusable rule becomes concrete when selected or when a child
+    /// restricts its target. Both paths must check the same properties.
+    fn check_visuals(&self, spec: &CommandSpec, at: &Range<usize>) -> Result<()> {
+        for (key, value) in &self.fields {
+            let name = spec.name;
+            let field = spec
+                .option(key)
+                .filter(|a| a.position.is_none())
+                .ok_or_else(|| {
+                    Error::new(
+                        at.clone(),
+                        format!("style property {key} does not apply to @{name}"),
+                    )
+                })?;
+            field
+                .validate(value)
+                .map_err(|e| Error::new(at.clone(), format!("@{name}.{key} {e}")))?;
+        }
+        Ok(())
+    }
 }
 
 impl Styles {
@@ -82,7 +171,7 @@ impl Styles {
         kind: &str,
         header: &str,
         body: &str,
-        env: &notum_expr::Env,
+        env: &mut crate::arguments::Arguments<'_>,
         span: Range<usize>,
     ) -> Result<()> {
         let fail = |message: String| Error::new(span.clone(), message);
@@ -91,84 +180,37 @@ impl Styles {
                 "at most 256 visible styles, templates or masters, 16 KiB per rule".into(),
             ));
         }
-        if kind == "style" && header.starts_with('(') {
-            let name = header
-                .strip_prefix('(')
-                .and_then(|s| s.strip_suffix(')'))
-                .map(declaration_name)
-                .filter(|s| identifier(s) && !matches!(*s, "article" | "article-v1"))
-                .ok_or_else(|| fail("expected @style(name)".into()))?;
-            let fields = self.visuals(body, true, env, &span)?.0;
-            let rule = Rule {
-                target: "*".into(),
-                fields,
-                paragraph: None,
-                implicit: true,
-                themed_paragraph: Default::default(),
-            };
-            return self.insert(kind, name, rule, span);
-        }
+        let Declaration {
+            name,
+            target,
+            parent,
+        } = Declaration::parse(kind, header).map_err(&fail)?;
         let template = kind == "template";
-        let mut legacy = false;
         let master = kind == "master";
-        let mut words = header.split_whitespace();
-        let name = words.next().unwrap_or("");
-        if !identifier(name) || matches!(name, "article" | "article-v1") {
-            return Err(fail(format!("expected a new @{kind} name")));
-        }
-        let mut next = words.next();
-        let target = if kind == "style" && next == Some("for") {
-            let t = words
-                .next()
-                .ok_or_else(|| fail("expected a target command after for".into()))?;
-            next = words.next();
-            Some(t.trim_start_matches('@'))
-        } else {
-            None
+        let legacy = (template || target == Some("page"))
+            && matches!(parent, Some("article" | "article-v1"));
+        let parent = parent
+            .filter(|_| !legacy)
+            .map(|id| {
+                self.get(id)
+                    .ok_or_else(|| fail(format!("unknown parent {kind} {id}")))
+            })
+            .transpose()?;
+        let target = match kind {
+            "template" => "page",
+            "master" => "master",
+            _ => target
+                .or_else(|| parent.map(|p| p.target.as_str()))
+                .unwrap_or("*"),
         };
-        let parent = match next {
-            Some("extends") => {
-                let parent = words
-                    .next()
-                    .ok_or_else(|| fail("expected a name after extends".into()))?;
-                if (template || target == Some("page"))
-                    && matches!(parent, "article" | "article-v1")
-                {
-                    legacy = true;
-                    None
-                } else {
-                    Some(
-                        self.get(parent)
-                            .ok_or_else(|| fail(format!("unknown parent {kind} {parent}")))?,
-                    )
-                }
-            }
-            None => None,
-            _ => return Err(fail(format!("invalid @{kind} declaration"))),
-        };
-        if words.next().is_some() {
-            return Err(fail(format!("unexpected words in @{kind} declaration")));
-        }
-        let target = target
-            .or_else(|| parent.map(|p| p.target.as_str()))
-            .unwrap_or(match kind {
-                "template" => "page",
-                "master" => "master",
-                _ => "paragraph",
-            });
         let template = template || kind == "style" && target == "page";
-        if (target == "page") != template
-            || (target == "master") != master
-            || parent.is_some_and(|p| p.target != target)
+        if (target == "master") != master
+            || parent.is_some_and(|p| p.target != target && !(kind == "style" && p.target == "*"))
         {
             return Err(fail(
                 "inherited rules must have the same target command".into(),
             ));
         }
-        let spec = notum_schema::command(if master { "pagebreak" } else { target })
-            .filter(|s| s.option("style").is_some() || template || master)
-            .filter(|s| !matches!(s.name, "bibliography" | "with"))
-            .ok_or_else(|| fail(format!("styles are not supported on @{target}")))?;
         let mut rule = Rule {
             target: target.into(),
             implicit: kind == "style",
@@ -179,6 +221,21 @@ impl Styles {
             paragraph: parent.and_then(|p| p.paragraph.clone()),
             themed_paragraph: Default::default(),
         };
+        if target == "*" {
+            if !body.trim().is_empty() || parent.is_none() {
+                for (key, value) in self.visuals(body, true, env, &span)?.0 {
+                    set_field(&mut rule.fields, &key, &value);
+                }
+            }
+            return self.insert(kind, name, rule, span);
+        }
+        let spec = notum_schema::command(if master { "pagebreak" } else { target })
+            .filter(|s| s.option("style").is_some() || template || master)
+            .filter(|s| !matches!(s.name, "bibliography" | "with"))
+            .ok_or_else(|| fail(format!("styles are not supported on @{target}")))?;
+        if let Some(base) = parent.filter(|p| p.target == "*") {
+            base.check_visuals(spec, &span)?;
+        }
         if legacy {
             rule.fields.insert("template".into(), "article-v1".into());
         }
@@ -190,9 +247,13 @@ impl Styles {
             let (k, v) = (k.trim(), v.trim());
             let geometry =
                 template && matches!(k, "widths" | "regions" | "columns" | "gap" | "balance");
-            let normalized =
-                crate::options::property(if geometry { "master" } else { target }, k, v, env)
-                    .map_err(fail)?;
+            let normalized = crate::options::property(
+                if geometry { "master" } else { target },
+                k,
+                v,
+                env,
+                &span,
+            )?;
             let v = normalized.as_ref();
             if !seen.insert(k) {
                 return Err(fail(format!("duplicate property {k} in {name}")));
@@ -200,8 +261,11 @@ impl Styles {
             if template && k == "paragraph" {
                 let base = self
                     .get(v)
-                    .filter(|p| p.target == "paragraph")
+                    .filter(|p| matches!(p.target.as_str(), "paragraph" | "*"))
                     .ok_or_else(|| fail(format!("unknown paragraph style {v}")))?;
+                if base.target == "*" {
+                    base.check_visuals(notum_schema::command("paragraph").unwrap(), &span)?;
+                }
                 rule.paragraph = Some(base.clone());
                 continue;
             }
@@ -240,13 +304,10 @@ impl Styles {
                     }
                 }
             }
-            rule.fields.insert(k.into(), v.into());
+            set_field(&mut rule.fields, k, v);
         }
         if master && let Some(base) = parent {
             crate::master::inherit(&mut rule.fields, &base.fields);
-        }
-        if rule.fields.values().map(String::len).sum::<usize>() > 16384 {
-            return Err(fail("inherited properties exceed 16 KiB".into()));
         }
         if master || template {
             crate::grid::validate_master(&rule.fields, span.clone())?;
@@ -255,6 +316,9 @@ impl Styles {
     }
 
     fn insert(&mut self, kind: &str, name: &str, rule: Rule, span: Range<usize>) -> Result<()> {
+        if rule.fields.values().map(String::len).sum::<usize>() > 16384 {
+            return Err(Error::new(span, "inherited properties exceed 16 KiB"));
+        }
         if self.scopes.is_empty() {
             self.push();
         }
@@ -269,7 +333,7 @@ impl Styles {
     pub(crate) fn theme(
         &mut self,
         body: &str,
-        env: &notum_expr::Env,
+        env: &mut crate::arguments::Arguments<'_>,
         origin: impl Fn(&str) -> Range<usize>,
     ) -> Result<()> {
         if self.theme.is_some() {
@@ -332,7 +396,7 @@ impl Styles {
         &self,
         source: &str,
         body: bool,
-        env: &notum_expr::Env,
+        env: &mut crate::arguments::Arguments<'_>,
         at: &Range<usize>,
     ) -> Result<(Fields, Vec<Rc<Rule>>)> {
         let fail = |e: String| Error::new(at.clone(), e);
@@ -370,15 +434,33 @@ impl Styles {
 
     fn apply_visuals(&mut self, fields: &Fields) {
         for old in Rc::make_mut(&mut self.targeted).values_mut() {
-            old.retain(|key, _| !fields.contains_key(key));
+            old.retain(|key, base| {
+                let Some(value) = fields.get(key) else {
+                    return true;
+                };
+                // A relative target will already see the new multiplier via
+                // the common layer. An absolute target bypasses that layer.
+                if key == "size" && value.ends_with("em") {
+                    if !base.ends_with("em")
+                        && let Some(size) = scale_size(base, value)
+                    {
+                        *base = size;
+                    }
+                    return true;
+                }
+                false
+            });
         }
-        Rc::make_mut(&mut self.layer).extend(fields.clone());
+        let layer = Rc::make_mut(&mut self.layer);
+        for (key, value) in fields {
+            set_field(layer, key, value);
+        }
     }
 
     pub(crate) fn with(
         &mut self,
         args: &str,
-        env: &notum_expr::Env,
+        env: &mut crate::arguments::Arguments<'_>,
         at: Range<usize>,
     ) -> Result<()> {
         let (fields, selected) = self.visuals(args, false, env, &at)?;
@@ -392,10 +474,12 @@ impl Styles {
             if rule.target == "*" {
                 self.apply_visuals(&rule.fields);
             } else {
-                Rc::make_mut(&mut self.targeted)
+                let target = Rc::make_mut(&mut self.targeted)
                     .entry(rule.target.clone())
-                    .or_default()
-                    .extend(rule.fields.clone());
+                    .or_default();
+                for (key, value) in &rule.fields {
+                    set_field(target, key, value);
+                }
             }
         }
         self.apply_visuals(&fields);
@@ -499,6 +583,7 @@ impl Styles {
             return Ok(None);
         }
         let mut selection = None;
+        let mut local_size = None;
         let mut rest = vec![];
         let mut explicit = std::collections::BTreeSet::new();
         let mut role = name;
@@ -528,6 +613,9 @@ impl Styles {
                         && matches!(v, "solid" | "dashed" | "dotted");
                     continue;
                 }
+                if k == "size" {
+                    local_size = Some((rest.len(), v));
+                }
                 explicit.insert(k);
             } else if let Some(first) = spec.positional(0) {
                 explicit.insert(first.name);
@@ -547,12 +635,12 @@ impl Styles {
                 inherit_visual(&mut defaults, base, spec, |k| wrapper_property(outer, k));
             }
             if let Some(nested) = theme(&format!("{outer}.{name}")) {
-                defaults.extend(borrow_fields(nested));
+                inherit(&mut defaults, nested);
             }
         } else if let Some(base) = theme(role) {
             if page {
                 // The page role can also supply the positional paper size.
-                defaults.extend(borrow_fields(base));
+                inherit(&mut defaults, base);
             } else {
                 // Wrapper paint settings belong to their children.
                 inherit_visual(&mut defaults, base, spec, |k| !wrapper_property(name, k));
@@ -562,7 +650,7 @@ impl Styles {
             && (selection.is_none() || self.implicit)
             && let Some(rule) = &paragraph_rule
         {
-            defaults.extend(borrow_fields(&rule.fields));
+            inherit(&mut defaults, &rule.fields);
         }
         // Scoped prose settings leave literal source alone, so samples keep one
         // look wherever they appear. The theme and named styles set theirs.
@@ -572,7 +660,7 @@ impl Styles {
             });
         }
         if let Some(targeted) = self.targeted.get(role) {
-            defaults.extend(borrow_fields(targeted));
+            inherit(&mut defaults, targeted);
         }
         if let Some(value) = selection {
             if legacy_dash {
@@ -583,28 +671,15 @@ impl Styles {
                 if defaults.is_empty() {
                     return Ok(None);
                 }
-                defaults.insert("dash", value);
+                defaults.insert("dash", Cow::Borrowed(value));
             } else if page && matches!(value, "article" | "article-v1") {
                 self.default_paragraph = None;
-                defaults.insert("template", value);
+                defaults.insert("template", Cow::Borrowed(value));
             } else {
                 selected = self.selected(value, &at)?;
                 for rule in &selected {
                     if rule.target == "*" {
-                        for (k, v) in &rule.fields {
-                            let field = spec
-                                .option(k)
-                                .filter(|a| a.position.is_none())
-                                .ok_or_else(|| {
-                                    Error::new(
-                                        at.clone(),
-                                        format!("style property {k} does not apply to @{name}"),
-                                    )
-                                })?;
-                            field
-                                .validate(v)
-                                .map_err(|e| Error::new(at.clone(), format!("@{name}.{k} {e}")))?;
-                        }
+                        rule.check_visuals(spec, &at)?;
                     } else if rule.target != name && rule.target != role {
                         return Err(Error::new(
                             at,
@@ -621,7 +696,7 @@ impl Styles {
                         self.implicit = rule.implicit;
                         self.default_paragraph = rule.paragraph.clone();
                     }
-                    defaults.extend(borrow_fields(&rule.fields));
+                    inherit(&mut defaults, &rule.fields);
                 }
             }
         }
@@ -631,6 +706,14 @@ impl Styles {
         if explicit.contains("paper") {
             // Normalisation puts a named paper argument in the first position.
             replace_custom_sheet(&mut defaults, rest.first().copied());
+        }
+        let scaled;
+        if let Some((index, value)) = local_size
+            && let Some(base) = defaults.get("size")
+            && let Some(size) = scale_size(base, value)
+        {
+            scaled = format!("size: {size}");
+            rest[index] = &scaled;
         }
         let mut result = rest.join(", ");
         for (k, v) in defaults {
@@ -648,7 +731,7 @@ impl Styles {
             }
             result.push_str(k);
             result.push_str(": ");
-            result.push_str(v);
+            result.push_str(&v);
         }
         if plain_paragraph && let Some(slot) = self.paragraph_header(args) {
             let _ = slot.set(result.clone());
@@ -662,25 +745,38 @@ pub(super) fn single_style(args: &str) -> Option<&str> {
     (key.trim() == "style" && identifier(value.trim())).then_some(value.trim())
 }
 
-fn borrow_fields(fields: &Fields) -> impl Iterator<Item = (&str, &str)> {
-    fields.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+fn inherit<'a>(
+    fields: &mut Defaults<'a>,
+    base: impl IntoIterator<Item = (&'a String, &'a String)>,
+) {
+    for (k, v) in base {
+        if k == "size"
+            && let Some(current) = fields.get_mut("size")
+            && let Some(size) = scale_size(current, v)
+        {
+            *current = Cow::Owned(size);
+        } else {
+            fields.insert(k, Cow::Borrowed(v));
+        }
+    }
 }
 
 fn inherit_visual<'a>(
-    fields: &mut BTreeMap<&'a str, &'a str>,
+    fields: &mut Defaults<'a>,
     base: &'a Fields,
     spec: &CommandSpec,
     allow: impl Fn(&str) -> bool,
 ) {
-    for (k, v) in base {
-        if allow(k)
-            && spec
-                .option(k)
-                .is_some_and(|arg| arg.position.is_none() && arg.validate(v).is_ok())
-        {
-            fields.insert(k, v);
-        }
-    }
+    let applicable = base.iter().filter(|(k, v)| {
+        allow(k)
+            && spec.option(k).is_some_and(|arg| {
+                // Each size declaration was checked on entry. Keep a composed
+                // size even outside the bounds for a single declaration so
+                // the parser can validate the final size after local scaling.
+                arg.position.is_none() && (*k == "size" || arg.validate(v).is_ok())
+            })
+    });
+    inherit(fields, applicable);
 }
 
 /// Wrapper settings are forwarded to compatible marks. A coordinate label or
@@ -702,19 +798,24 @@ mod tests {
     #[test]
     fn inheritance_overrides_and_scope() {
         let mut styles = Styles::default();
-        let env = notum_expr::Env::default();
+        let mut env = crate::arguments::Arguments {
+            source: "",
+            env: &notum_expr::Env::default(),
+            work: &mut (128 << 20),
+            steps: &mut 65536,
+        };
         styles
-            .declare("style", "note", "face: italic\nsize: 12pt", &env, 0..1)
+            .declare("style", "note", "face: italic\nsize: 12pt", &mut env, 0..1)
             .unwrap();
         styles
-            .declare("style", "lead extends note", "face: bold", &env, 0..1)
+            .declare("style", "lead, extends: note", "face: bold", &mut env, 0..1)
             .unwrap();
         styles
             .declare(
                 "template",
-                "report extends article-v1",
+                "report, extends: article-v1",
                 r#"header: "A, B: C", paragraph: note, margin: 15mm"#,
-                &env,
+                &mut env,
                 0..1,
             )
             .unwrap();
@@ -732,7 +833,7 @@ mod tests {
         );
         styles.push();
         styles
-            .declare("style", "lead", "size: 20pt", &env, 0..1)
+            .declare("style", "lead", "size: 20pt", &mut env, 0..1)
             .unwrap();
         assert_eq!(
             styles
@@ -764,15 +865,21 @@ mod tests {
     }
     #[test]
     fn invalid_defaults_fail_before_use() {
+        let mut env = crate::arguments::Arguments {
+            source: "",
+            env: &notum_expr::Env::default(),
+            work: &mut (128 << 20),
+            steps: &mut 65536,
+        };
         for (header, body) in [
-            ("bad", "size: 15mm"),
-            ("missing extends nope", "size: 12pt"),
+            ("bad", "size: 30mm"),
+            ("missing, extends: nope", "size: 12pt"),
             ("bad", "size: 13pt, size: 22pt"),
             ("bad", "id: hidden"),
         ] {
             assert!(
                 Styles::default()
-                    .declare("style", header, body, &notum_expr::Env::default(), 2..9)
+                    .declare("style", header, body, &mut env, 2..9)
                     .is_err()
             );
         }

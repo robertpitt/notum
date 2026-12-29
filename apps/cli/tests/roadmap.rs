@@ -306,7 +306,7 @@ fn book_reflows_after_moving_renaming_and_shortening_a_chapter() -> Result<()> {
     let chapter = dir.read("square.notum")?;
     let cut = chapter
         .replace("Seven squares", "Quarter turns")
-        .replace("@plates(28,12)", "@plates(28,11)");
+        .replace("@plates(28, count: 12)", "@plates(28, count: 11)");
     dir.write("square.notum", &cut)?;
     let moved = source.replace("@include(\"square.notum\")\n", "").replace(
         "@include(\"pairs.notum\")",
@@ -385,7 +385,7 @@ fn check_lesson(
         .find(|n| n.attribute("data-role") == Some("plot-data"))
         .unwrap();
     let metadata: serde_json::Value = serde_json::from_str(plot.text().unwrap())?;
-    assert_eq!(metadata["range"], "-4..4");
+    assert_eq!(metadata["range"], "-4..=4");
     assert!(
         metadata["source"]
             .as_str()

@@ -88,7 +88,7 @@ fn notes_math_tables_and_untrusted_text() {
 @columns(2) {
 Look at @ref("times"). Use **care** with $x_i$ and *tests*.
 @footnote { A <b>note</b>. }
-@table(id: "times", caption: "A & B", align: "left,right") {
+@table(id: "times", caption: "A & B", align: [left,right]) {
   <A> | Count
   Coffee | 4
 }

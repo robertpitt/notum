@@ -6,6 +6,24 @@ pub use notum_math_expand::Authored as MathSource;
 use serde::Deserialize;
 use std::ops::Range;
 
+/// Font size inherited by a text block before theme or local size overrides.
+/// The parser uses this for em lengths and layout for unstyled text.
+pub fn text_size_pt(kind: &str, default_theme: bool) -> f64 {
+    match (kind, default_theme) {
+        ("title" | "chapter" | "appendix" | "index", true) => 17.28,
+        ("title", false) => 22.,
+        ("chapter" | "appendix" | "index", false) => 17.,
+        ("section" | "bibliography", true) => 14.4,
+        ("section" | "bibliography", false) | ("byline" | "subsection", true) => 12.,
+        ("byline" | "subsection", false) | ("equation", _) => 11.,
+        ("abstract" | "entry", true) | ("caption" | "code", _) => 9.,
+        ("entry", false) => 8.6,
+        ("table-head" | "cell", _) => 8.5,
+        ("margin" | "note" | "footnote", _) => 8.,
+        _ => 10.,
+    }
+}
+
 /// Unique within a parse. Zero is reserved for legacy deserialized blocks.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NodeId(pub usize);

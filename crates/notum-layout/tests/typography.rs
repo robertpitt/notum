@@ -73,7 +73,7 @@ fn alternate_faces_and_ligature_setting_reach_visible_glyphs() {
     let mut counts = Vec::new();
     for ligatures in [0, 1] {
         let source = format!(
-            r#"@page(A4, face: bold, byline_face: italic, features: "liga={ligatures}")
+            r#"@page(A4, face: bold, byline_face: italic, features: {{liga: {ligatures}}})
 @author {{ Ada }}
 office"#
         );

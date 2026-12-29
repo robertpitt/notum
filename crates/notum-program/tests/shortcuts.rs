@@ -72,3 +72,12 @@ fn test_revision_expansion_maps_across_generated_boundaries()
     );
     Ok(())
 }
+
+#[test]
+fn explicit_code_fences_limit_raw_bytes_and_keep_header_diagnostics() {
+    let source = "@let n = 14\n@code(size: n)\n```\n{\n```";
+    let err = expand(source).unwrap_err();
+    assert_eq!(&source[err.span], "n");
+    let source = format!("@code(frame: on)\n~~~\n{}\n~~~", "{".repeat(256 * 1024 + 1));
+    assert!(expand(&source).unwrap_err().message.contains("256 KiB"));
+}

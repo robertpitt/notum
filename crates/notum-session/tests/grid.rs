@@ -4,7 +4,7 @@ use std::path::Path;
 
 #[test]
 fn spanned_boxes_share_gutters_and_reuse_matches_clean_geometry() -> Result<()> {
-    let src = r#"@master menu { widths: "20%,50%,30%", gap: 4mm, regions: "title title number / price dish notes", header: "Menu", footer: off }
+    let src = r#"@master(menu) { widths: [20%,50%,30%], gap: 4mm, regions: [[title,title,number],[price,dish,notes]], header: "Menu", footer: off }
 @page(A4, master: menu, margin: 20mm)
 @grid(master: menu) {
     @region(dish) { Café }
@@ -52,8 +52,8 @@ fn spanned_boxes_share_gutters_and_reuse_matches_clean_geometry() -> Result<()> 
 
 #[test]
 fn repeated_grid_pages_and_master_changes_reflow_cleanly() -> Result<()> {
-    let source = r#"@master newspaper { widths: "35%,65%", gap: 5mm, header: "First", footer: "{page} of {pages}" }
-@master reverse extends newspaper { widths: "65%,35%", header: "Second" }
+    let source = r#"@master(newspaper) { widths: [35%,65%], gap: 5mm, header: "First", footer: "{page} of {pages}" }
+@master(reverse, extends: newspaper) { widths: [65%,35%], header: "Second" }
 @page(A4, margin: 20mm, master: newspaper)
 @columns(master: newspaper) {
     First article.

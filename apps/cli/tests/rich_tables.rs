@@ -7,7 +7,7 @@ use std::{collections::HashSet, path::Path};
 
 #[test]
 fn grids_keep_math_styles_and_associations_in_both_pdf_adapters() {
-    let src = r#"@table(caption: "Tests", rich: on, align: "left,center,right") {
+    let src = r#"@table(caption: "Tests", rich: on, align: [left,center,right]) {
 Name | @span(2) { Measurements }
 @rows(2) { *Batch A* } | $|x|^2$ | **42**
 $\frac{a}{b}$ | 23
@@ -120,7 +120,7 @@ fn literal_cells_are_opt_in_and_invalid_spans_are_diagnosed() {
 #[test]
 fn ruled_decimal_tables_keep_styling_and_layout_in_both_print_paths() {
     let src = r#"@theme(article-v1)
-@table(caption: "Results", widths: "40%,auto,24mm", rules: grid, padding: 4pt, stripe: on, header: shaded, align: "left,decimal,right", rich: on) {
+@table(caption: "Results", widths: [40%,auto,24mm], rules: grid, padding: 4pt, stripe: on, header: shaded, align: [left,decimal,right], rich: on) {
 Name | Value | Count
 @rows(2) { Batch A } | 0.125 | **8**
 123 | 12
@@ -240,10 +240,10 @@ fn wide_automatic_table_repeats_headings_and_keeps_cell_order_in_both_print_path
 #[test]
 fn invalid_table_options_and_oversized_locked_columns_are_errors() {
     for option in [
-        r#"widths: "30%""#,
-        r#"widths: "45%,65%""#,
-        r#"widths: "380pt,auto""#,
-        r#"widths: "600pt,auto""#,
+        r#"widths: [30%]"#,
+        r#"widths: [45%,65%]"#,
+        r#"widths: [380pt,auto]"#,
+        r#"widths: [600pt,auto]"#,
         "rules: thick",
         "padding: -1pt",
         "stripe: maybe",

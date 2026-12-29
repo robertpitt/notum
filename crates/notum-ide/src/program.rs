@@ -68,11 +68,6 @@ impl<'a> Query<'a> {
                 let active = c.span.end > self.offset
                     || c.body.as_ref().is_some_and(|r| covers(r, self.offset))
                     || c.arguments.as_ref().is_some_and(|r| covers(r, self.offset));
-                if kind == "style"
-                    && let Some(arg) = c.args.first()
-                {
-                    return Some(("visual", &self.source[arg.value.clone()], active, c));
-                }
                 Some((kind, header, active, c))
             })
     }
@@ -101,50 +96,108 @@ impl<'a> Query<'a> {
         items
     }
 
+    fn component_definition(&self, name: &str) -> Option<(&'a str, &'a Command)> {
+        self.headers()
+            .filter(|(kind, header, active, _)| {
+                *kind == "define" && !active && identifier(header) == name
+            })
+            .map(|(_, header, _, cmd)| (header, cmd))
+            .last()
+    }
+
+    fn component_arguments(&self, cmd: &Command, header: &str) -> Vec<Completion> {
+        let word = self.word(|c| c.is_ascii_alphanumeric() || c == '_');
+        let mut positional = 0;
+        let mut existing = false;
+        let mut named = false;
+        let mut used = Vec::new();
+        for arg in &cmd.args {
+            if let Some(key) = &arg.name {
+                if covers(key, self.offset) {
+                    existing = true;
+                } else if key.end < self.offset && self.offset <= arg.value.end {
+                    return self.bindings();
+                } else {
+                    named |= key.end < self.offset;
+                    used.push(&self.source[key.clone()]);
+                }
+            } else if arg.value.end < self.offset {
+                positional += 1;
+            } else if arg.value != word {
+                // Inside an expression or before another positional argument.
+                return self.bindings();
+            }
+        }
+        let prefix = &self.source[word.start..self.offset];
+        let mut items: Vec<_> = params(header)
+            .skip(positional)
+            .filter(|name| name.starts_with(prefix) && !used.contains(name))
+            .map(|name| {
+                Completion::option(name, "Component parameter", word.clone(), existing, None)
+            })
+            .collect();
+        // A partial key can also be a positional expression until the first named argument.
+        if !existing && !named {
+            items.extend(self.bindings());
+        }
+        items
+    }
+
     fn style_targets(
         &self,
         masters: bool,
         spec: Option<&CommandSpec>,
     ) -> BTreeMap<&'a str, &'a str> {
         let mut rules = BTreeMap::from([("article", "page"), ("article-v1", "page")]);
-        for (kind, header, active, cmd) in self.headers() {
+        for (kind, _, active, cmd) in self.headers() {
             if active
-                || !matches!(kind, "style" | "template" | "master" | "visual")
+                || !matches!(kind, "style" | "template" | "master")
                 || (kind == "master") != masters
             {
                 continue;
             }
-            let mut words = header.split_whitespace();
-            let Some(name) = words.next() else { continue };
-            let owner = match (kind, words.next(), words.next()) {
-                ("visual", _, _) => {
-                    // A style must fit the *contextual* command. A line can be a
-                    // chart series or a drawing path. Values may still be bound
-                    // or incomplete, so only check the authored property names.
-                    if let Some(spec) = spec
-                        && spec.name != "with"
-                        && let Some(body) = &cmd.body
-                        && fields(&self.source[body.clone()], true).any(|part| {
-                            part.split_once(':').is_some_and(|(key, _)| {
-                                spec.option(key.trim())
-                                    .is_none_or(|field| field.position.is_some())
-                            })
-                        })
-                    {
-                        rules.remove(name);
-                        continue;
-                    }
-                    "*"
-                }
-                ("master", _, _) => "master",
-                ("template", _, _) => "page",
-                (_, Some("for"), Some(c)) => c.trim_start_matches('@'),
-                (_, Some("extends"), Some(id)) => match rules.get(id) {
-                    Some(owner) => *owner,
-                    None => continue,
-                },
-                _ => "paragraph",
+            let Some(name) = self.option(cmd, "name").or_else(|| {
+                let first = cmd.args.first()?;
+                first
+                    .name
+                    .is_none()
+                    .then(|| &self.source[first.value.clone()])
+            }) else {
+                continue;
             };
+            let owner = match kind {
+                "master" => "master",
+                "template" => "page",
+                _ => {
+                    let inherited = match self.option(cmd, "extends") {
+                        Some(base) => match rules.get(base) {
+                            Some(&target) => target,
+                            None => {
+                                rules.remove(name);
+                                continue;
+                            }
+                        },
+                        None => "*",
+                    };
+                    self.option(cmd, "for").unwrap_or(inherited)
+                }
+            };
+            // Check reusable fields against this command, including inherited
+            // fields. A chart line and a drawing line accept different paint.
+            if owner == "*"
+                && let Some(spec) = spec
+                && spec.name != "with"
+                && let Some(body) = &cmd.body
+                && fields(&self.source[body.clone()], true).any(|part| {
+                    part.split_once(':').is_some_and(|(key, _)| {
+                        spec.option(key.trim())
+                            .is_none_or(|field| field.position.is_some())
+                    })
+                })
+            {
+                rules.remove(name);
+                continue;
+            }
             rules.insert(name, owner);
         }
         rules
@@ -166,7 +219,7 @@ impl<'a> Query<'a> {
             .filter(|(name, owner)| {
                 name.starts_with(prefix)
                     && target.map_or(!matches!(*name, "article" | "article-v1"), |t| {
-                        *owner == t || *owner == "*" && t != "master"
+                        *owner == t || *owner == "*" && spec.is_some()
                     })
             })
             .map(|(name, owner)| {
@@ -186,8 +239,9 @@ impl<'a> Query<'a> {
             .collect()
     }
 
-    // Only offer direct names whose declared type or literal matches the field.
-    // This keeps completion independent of expansion, even in a broken draft.
+    // Never run the evaluator while editing. Scalar expressions can start
+    // with a call or an access into a collection. Complete only the word
+    // under the caret, including inside a coordinate pair.
     pub(super) fn option_bindings(
         &self,
         field: &notum_schema::ArgumentSpec,
@@ -197,7 +251,21 @@ impl<'a> Query<'a> {
         let expected = match field.kind {
             TrackWidths | TableWidths | RegionList | AlignmentList => "list",
             FeatureMap => "record",
-            Color | Ink => "color",
+            Point
+                if self.source[range.start..self.offset]
+                    .trim_start()
+                    .starts_with('(') =>
+            {
+                return self.bindings();
+            }
+            String | StringOrOff | AssetPath | MathLabel | DatasetColumn | Length(..)
+            | Points(..) | Millimetres(..) | Number | Integer(..) | Coordinate | Percentage
+            | Opacity | BoxWidth | Stroke | Thickness
+                if !self.source[range.start..self.offset].starts_with(['"', '$']) =>
+            {
+                return self.bindings();
+            }
+            Color | Ink | HexColor => "color",
             _ if field.choices().contains(&"true") => "bool",
             _ => return vec![],
         };
@@ -301,20 +369,20 @@ impl<'a> Query<'a> {
     }
 
     fn properties(&self, cmd: &Command, field: &str) -> Option<Vec<Completion>> {
-        let header = &self.source[cmd.arguments.clone()?];
         let target = match self.name(cmd) {
             "template" => "page",
             "master" => "pagebreak",
-            _ => header
-                .split_once(" for ")
-                .and_then(|(_, part)| part.split_whitespace().next())
+            _ => self
+                .option(cmd, "for")
                 .or_else(|| {
-                    let (_, base) = header.split_once(" extends ")?;
-                    self.style_targets(false, None).get(base.trim()).copied()
+                    let base = self.option(cmd, "extends")?;
+                    self.style_targets(false, None).get(base).copied()
                 })
-                .unwrap_or("paragraph")
-                .trim_start_matches('@'),
+                .unwrap_or("*"),
         };
+        if target == "*" {
+            return Some(self.visual_properties(cmd, "", field, true));
+        }
         let spec = notum_schema::command(target)?;
         let page = target == "page";
         let master = self.name(cmd) == "master";
@@ -330,7 +398,9 @@ impl<'a> Query<'a> {
         if let Some((key, raw)) = field.split_once(':') {
             let key = key.trim();
             if key == "paragraph" && page {
-                return Some(self.styles(Some("paragraph")));
+                return Some(
+                    self.matching_styles(Some("paragraph"), notum_schema::command("paragraph")),
+                );
             }
             let arg = fields.iter().find(|a| a.name == key)?;
             let start = self.offset - raw.trim_start().len();
@@ -418,9 +488,6 @@ impl<'a> Query<'a> {
             {
                 return Some(self.page_placeholders());
             }
-            if name == "style" && !cmd.args.is_empty() {
-                return Some(self.visual_properties(cmd, "", field, true));
-            }
             return self.properties(cmd, field);
         }
         let range = cmd.arguments.as_ref()?;
@@ -432,48 +499,9 @@ impl<'a> Query<'a> {
             "if" => Some(self.bindings()),
             "fn" | "let" if before.contains('=') => Some(self.bindings()),
             "for" if before.split_whitespace().nth(1) == Some("in") => Some(self.bindings()),
-            "style" if before.contains(" for ") && !before.contains(" extends ") => {
-                let word = self.word(|c| c.is_ascii_alphabetic());
-                Some(
-                    notum_schema::commands(notum_schema::Context::Document)
-                        .filter(|c| {
-                            c.option("style").is_some()
-                                && !matches!(c.name, "bibliography" | "with")
-                                && c.name.starts_with(&self.source[word.start..self.offset])
-                        })
-                        .map(|c| {
-                            Completion::new(
-                                CompletionKind::Value,
-                                c.name,
-                                "Style target",
-                                word.clone(),
-                            )
-                        })
-                        .collect(),
-                )
-            }
-            "style" | "template" | "master"
-                if before.split_whitespace().any(|s| s == "extends") =>
-            {
-                let target = if name == "master" {
-                    Some("master")
-                } else if name == "template" {
-                    Some("page")
-                } else {
-                    before
-                        .split_once(" for ")
-                        .and_then(|(_, t)| t.split_whitespace().next())
-                        .map(|t| t.trim_start_matches('@'))
-                };
-                Some(self.styles(target))
-            }
-            _ if notum_schema::command(name).is_none()
-                && self.headers().any(|(kind, header, active, _)| {
-                    kind == "define" && !active && identifier(header) == name
-                }) =>
-            {
-                Some(self.bindings())
-            }
+            _ if notum_schema::command(name).is_none() => self
+                .component_definition(name)
+                .map(|(header, _)| self.component_arguments(cmd, header)),
             _ => None,
         }
     }
@@ -509,13 +537,7 @@ pub fn command_help(
         tree,
     };
     let name = query.name(cmd);
-    let definition = query
-        .headers()
-        .filter(|(kind, header, active, _)| {
-            *kind == "define" && !active && identifier(header) == name
-        })
-        .last();
-    if let Some((_, header, _, def)) = definition {
+    if let Some((header, def)) = query.component_definition(name) {
         let excerpt = |s: &str| {
             let mut chars = s.chars();
             let prefix = chars.by_ref().take(120).collect::<String>();

@@ -71,7 +71,10 @@ fn rejected_inputs_and_offsets() {
         "sqrt(-1)",
         "unknown()",
         "1.2.3",
-        "2px",
+        "2fr",
+        "2pc",
+        "1emx",
+        "1e+",
         "true + false",
         "1 + true",
         "1 % 0",
@@ -112,6 +115,23 @@ fn repeated_calls_share_a_program_budget() {
 }
 
 #[test]
+fn builtins_remain_available_in_every_scope() {
+    let mut env = Env::default();
+    for name in [
+        "pi", "e", "true", "false", "min", "max", "len", "str", "upper", "lower", "abs", "round",
+        "ceil", "floor", "sqrt", "sin", "cos", "tan", "mm", "pt", "cm", "inch", "px", "em",
+    ] {
+        assert!(env.bind(name, Value::Number(1.)).is_err(), "{name}");
+        env.push_scope();
+        assert!(env.define(name, &[], "2").is_err(), "{name}");
+        assert!(env.define("test", &[name], "3").is_err(), "{name}");
+        env.pop_scope();
+    }
+    assert_eq!(env.eval("cos(pi)").unwrap(), Value::Number(-1.));
+    assert_eq!(rendered("{pi: 1, len: 2}.len + len([e])"), "3");
+}
+
+#[test]
 fn names_shadow_without_retroactive_capture() {
     let mut env = Env::default();
     env.define("n", &["x: int"], "x * 2").unwrap();
@@ -138,4 +158,72 @@ fn rejected_data_and_string_escapes() {
     assert_eq!(rendered("mm(72pt)"), "25.4mm");
     assert_eq!(rendered("13 % 5"), "3");
     assert_eq!(rendered("-2^2"), "-4");
+}
+
+#[test]
+fn length_literals_preserve_units_and_scientific_notation() {
+    for (source, expected) in [
+        ("2.5cm", "2.5cm"),
+        ("1in", "1in"),
+        ("-4px", "-4px"),
+        (".75em", "0.75em"),
+        ("1e2em", "100em"),
+        ("1E-2in", "0.01in"),
+        ("1e-3", "0.001"),
+        ("0em", "0em"),
+        ("cm(2)", "2cm"),
+        ("inch(3)", "3in"),
+        ("px(12)", "12px"),
+        ("em(1.25)", "1.25em"),
+    ] {
+        assert_eq!(rendered(source), expected, "{source}");
+    }
+}
+
+#[test]
+fn physical_lengths_convert_for_arithmetic_and_comparison() {
+    for (source, expected) in [
+        ("1cm + 10mm", "2cm"),
+        ("1in + 72pt", "2in"),
+        ("96px - 0.5in", "48px"),
+        ("px(72pt)", "96px"),
+        ("pt(96px)", "72pt"),
+        ("inch(96px)", "1in"),
+        ("cm(1in)", "2.54cm"),
+        ("mm(1in)", "25.4mm"),
+        ("144pt / 96px", "2"),
+        ("96px == 1in", "true"),
+        ("1cm < 1in", "true"),
+        ("min(2in, 96px)", "96px"),
+    ] {
+        assert_eq!(rendered(source), expected, "{source}");
+    }
+}
+
+#[test]
+fn em_remains_relative_until_layout() {
+    for (source, expected) in [
+        ("1em + .25em", "1.25em"),
+        ("50% * 3em", "1.5em"),
+        ("2em / 0.5em", "4"),
+        ("em(2em) > 1em", "true"),
+    ] {
+        assert_eq!(rendered(source), expected, "{source}");
+    }
+    let env = Env::default();
+    for source in [
+        "1em + 12pt",
+        "1cm - 2em",
+        "2em / 1in",
+        "1em == 16px",
+        "em(2pt)",
+        "px(1em)",
+    ] {
+        let err = env.eval(source).expect_err(source);
+        assert!(err.message.contains("em"), "{source}: {err}");
+        assert!(source.is_char_boundary(err.offset));
+    }
+    for source in ["1em * 2em", "inch(3%)", "in(1)", "1fr", "1e308in + 1e308in"] {
+        assert!(env.eval(source).is_err(), "{source}");
+    }
 }

@@ -13,7 +13,7 @@
 }
 
 // The type specimen on the cover has a half-inch margin.
-@master handbook { paper: B5, margin_x: 12mm, margin_y: 9mm }
+@master(handbook) { paper: B5, margin_x: 12mm, margin_y: 9mm }
 @page(master: handbook, margin_x: 12.7mm, margin_y: 9mm, font: pagella, math_font: pagella, language: en,
       running_size: 8.5pt, running_face: regular, link_color: "#164CC0",
       header: off, footer_center: off)
@@ -27,35 +27,35 @@
 // for a wide diagram. Other lessons use four equal rows.
 @let pageRow = 125
 @let paperRow = 116
-@master pageGrid { widths: "3%,43%,29%,25%", gap: 3mm }
+@master(pageGrid) { widths: [3%, 43%, 29%, 25%], gap: 3mm }
 
 // Running text, navigation and lesson styles
-@style masthead { size: 15pt, leading: 20pt, space_after: 12pt, color: "#101D35" }
-@style folio { size: 8pt, leading: 16pt, color: "#2449C5", text_align: right }
-@style columnLabel for code { size: 8pt, leading: 12pt, color: "#2449C5", highlight: off, space_after: 12pt }
-@style contentsLink { size: 8.5pt, leading: 14pt, space_after: 0pt }
-@style step { size: 8pt, leading: 14pt, color: "#2449C5" }
-@style exampleName { size: 12pt, leading: 16pt, color: "#101D35", space_after: 4pt }
-@style nextPage { size: 9pt, leading: 14pt, text_align: right, space_after: 0pt }
-@style pageTitle for section { size: 24pt, leading: 32pt, face: regular, color: "#101D35", space_after: 5pt }
-@style pagePart for subsection { size: 22pt, leading: 32pt, face: regular, color: "#101D35", space_after: 5pt }
-@style pageIntro { size: 10pt, leading: 13pt, color: "#334762", space_after: 13pt }
-@style explanation { size: 9pt, leading: 11pt, color: "#334762", space_after: 5pt }
-@style option for code { size: 8pt, leading: 11pt, color: "#2449C5", highlight: off, space_after: 1pt }
-@style values { size: 8.5pt, leading: 11pt, color: "#334762", space_after: 6pt }
-@style referenceTopic for subsection { size: 20pt, leading: 28pt, face: regular, color: "#101D35", space_after: 5pt, text_align: left }
-@style commandTable for table {
+@style(masthead, for: paragraph) { size: 15pt, leading: 20pt, space_after: 12pt, color: "#101D35" }
+@style(folio, for: paragraph) { size: 8pt, leading: 16pt, color: "#2449C5", text_align: right }
+@style(columnLabel, for: code) { size: 8pt, leading: 12pt, color: "#2449C5", highlight: off, space_after: 12pt }
+@style(contentsLink, for: paragraph) { size: 8.5pt, leading: 14pt, space_after: 0pt }
+@style(step, for: paragraph) { size: 8pt, leading: 14pt, color: "#2449C5" }
+@style(exampleName, for: paragraph) { size: 12pt, leading: 16pt, color: "#101D35", space_after: 4pt }
+@style(nextPage, for: paragraph) { size: 9pt, leading: 14pt, text_align: right, space_after: 0pt }
+@style(pageTitle, for: section) { size: 24pt, leading: 32pt, face: regular, color: "#101D35", space_after: 5pt }
+@style(pagePart, for: subsection) { size: 22pt, leading: 32pt, face: regular, color: "#101D35", space_after: 5pt }
+@style(pageIntro, for: paragraph) { size: 10pt, leading: 13pt, color: "#334762", space_after: 13pt }
+@style(explanation, for: paragraph) { size: 9pt, leading: 11pt, color: "#334762", space_after: 5pt }
+@style(option, for: code) { size: 8pt, leading: 11pt, color: "#2449C5", highlight: off, space_after: 1pt }
+@style(values, for: paragraph) { size: 8.5pt, leading: 11pt, color: "#334762", space_after: 6pt }
+@style(referenceTopic, for: subsection) { size: 20pt, leading: 28pt, face: regular, color: "#101D35", space_after: 5pt, text_align: left }
+@style(commandTable, for: table) {
     widths: [78pt, 98pt, 104pt, auto], padding: 2pt, rules: rows,
     header_fill: "#E3EBF8", header_color: "#2449C5", cell_color: "#1C3045"
 }
 
 // Use paragraphs for specimens so sample headings stay out of the outline.
-@style firstTopic for subsection { size: 12pt, leading: 14pt, face: bold, color: "#101D35", space_after: 2pt }
-@style sampleSection { size: 13pt, leading: 16pt, face: bold, color: "#10294A", space_after: 2pt }
-@style sampleSubsection { size: 10pt, leading: 13pt, face: bold, color: "#10294A", space_after: 2pt }
-@style sampleDetail { size: 9pt, leading: 11pt, face: bold, color: "#10294A", space_after: 2pt }
-@style specimenLabel { size: 12pt, leading: 16pt, face: italic, color: "#2449C5", space_after: 0pt }
-@style typeSample { size: 17pt, leading: 22pt, color: "#101D35", space_after: 3pt }
+@style(firstTopic, for: subsection) { size: 12pt, leading: 14pt, face: bold, color: "#101D35", space_after: 2pt }
+@style(sampleSection, for: paragraph) { size: 13pt, leading: 16pt, face: bold, color: "#10294A", space_after: 2pt }
+@style(sampleSubsection, for: paragraph) { size: 10pt, leading: 13pt, face: bold, color: "#10294A", space_after: 2pt }
+@style(sampleDetail, for: paragraph) { size: 9pt, leading: 11pt, face: bold, color: "#10294A", space_after: 2pt }
+@style(specimenLabel, for: paragraph) { size: 12pt, leading: 16pt, face: italic, color: "#2449C5", space_after: 0pt }
+@style(typeSample, for: paragraph) { size: 17pt, leading: 22pt, color: "#101D35", space_after: 3pt }
 
 @define bookHead() {
     @row(gap: 0mm) {
@@ -74,27 +74,27 @@
 // Place any extra guides for a lesson inside its pageHead block.
 // Keep the annotations and guides on a single canvas for each illustrated page.
 @define illustratedPage(part,rows,band,description) {
-    @draw(bleed: page, alt: "${description}") {
+    @draw(bleed: page, alt: description) {
         @canvas(width: 499,height: 709)
-        @line((34,48),(465,48),stroke: 0.8,color: "#101D35")
+        @line((34,48),(465,48),stroke: 0.8pt,color: "#101D35")
         @let top = 146
         @let end = top+rows*band
-        @with(stroke: 0.45,color: "#A1A7AB") {
+        @with(stroke: 0.45pt,color: "#A1A7AB") {
             @for i in 0..rows {
                 @let y = top+i*band
-                @line((34,${y}),(465,${y}))
+                @line((34,y),(465,y))
             }
-            @for x in [232,359] { @line((${x},${top}),(${x},${end})) }
-            @if end < 646 { @line((34,${end}),(465,${end})) }
+            @for x in [232,359] { @line((x,top),(x,end)) }
+            @if end < 646 { @line((34,end),(465,end)) }
         }
-        @line((34,646),(465,646),stroke: 0.8,color: "#101D35")
+        @line((34,646),(465,646),stroke: 0.8pt,color: "#101D35")
         @content
     }
     @bookHead() { ${part} }
 }
 
 @define pageHead(part,rows,band) {
-    @illustratedPage(part,rows,band,"Read each row from source to result to available options.") {
+    @illustratedPage(part, rows: rows, band: band, description: "Read each row from source to result to available options.") {
         @content
     }
 }
@@ -116,7 +116,7 @@
 
 // The number cell reserves the row height, including its 14 pt line.
 @define source(n: string,heading: string,band: number) {
-    @cell { @paragraph(style: step, space_after: ${band-14}pt) { ${n} } }
+    @cell { @paragraph(style: step, space_after: pt(band - 14)) { ${n} } }
     @cell {
         @paragraph(style: exampleName) { ${heading} }
         @content
@@ -126,7 +126,7 @@
 @define resultCell(inset: number) {
     // Reserve space above the live result without drawing text into the page artwork.
     @cell {
-        @paragraph(size: 6pt, leading: ${inset}pt, space_after: 0pt) { $\quad$ }
+        @paragraph(size: 6pt, leading: pt(inset), space_after: 0pt) { $\quad$ }
         @content
     }
 }
@@ -147,34 +147,34 @@
 
 // Type specimen. Five capitals and a setting key share a 192 × 176 pt grid.
 // The curved letters extend four points beyond the baseline.
-@style coverCopy { size: 8pt, leading: 10pt, space_after: 0pt, color: "#101D35", text_align: left }
-@style proofLabel for code { size: 8pt, leading: 12pt, color: "#B43821", highlight: off, space_after: 4pt }
+@style(coverCopy, for: paragraph) { size: 8pt, leading: 10pt, space_after: 0pt, color: "#101D35", text_align: left }
+@style(proofLabel, for: code) { size: 8pt, leading: 12pt, color: "#B43821", highlight: off, space_after: 4pt }
 
 @define coverSpace(h) {
     @let steps = ceil(h/72)
     @for i in 0..steps {
-        @paragraph(leading: ${h/steps}pt, space_after: 0pt) { $\quad$ }
+        @paragraph(leading: pt(h / steps), space_after: 0pt) { $\quad$ }
     }
 }
 
 @draw(bleed: page, alt: "A dimensioned type specimen spells NOTUM. A passage on footnotes follows the diagonal of the N. The O shows its curve handles. Text fills the stem of the T and the bowl of the U. The symmetric opening beneath the M is 112 pt wide and 109 pt high. Its inner slopes meet a horizontal edge 26 pt wide, 31 pt above the base.") {
     @canvas(width: 499,height: 709)
     // Master lines and the vertical scale.
-    @with(color: "#9BAEC2",stroke: 0.4) {
-        @for x in [36,228,271,463] { @line((${x},76),(${x},681)) }
-        @for y in [92,268,292,468,492,668] { @line((23,${y}),(476,${y})) }
+    @with(color: "#9BAEC2",stroke: 0.4pt) {
+        @for x in [36,228,271,463] { @line((x,76),(x,681)) }
+        @for y in [92,268,292,468,492,668] { @line((23,y),(476,y)) }
         @for i in 0..=72 {
             @let y = 92+8*i
-            @line((28,${y}),(32,${y}))
-            @if i % 5 == 0 { @line((23,${y}),(32,${y}),color: "#101D35") }
+            @line((28,y),(32,y))
+            @if i % 5 == 0 { @line((23,y),(32,y),color: "#101D35") }
         }
     }
 
     // N, O, T, U, M. All dimensions are in points.
-    @with(fill: "#101D35",color: "#101D35",stroke: 0.25) {
+    @with(fill: "#101D35",color: "#101D35",stroke: 0.25pt) {
         @polygon((36,268),(36,92),(82,92),(186,202),(186,92),(228,92),(228,268),(182,268),(78,158),(78,268))
         @circle((367,180),92)
-        @circle((367,180),55,fill: "${naturalPaper}")
+        @circle((367,180),55,fill: naturalPaper)
         @path("M 36 292 L 228 292 L 228 330 L 163 330 L 163 347 L 101 347 L 101 330 L 36 330 Z")
         @rect((101,460),(163,468))
         @path("M 271 292 L 313 292 L 313 387 C 313 421 335 435 367 435 C 399 435 421 421 421 387 L 421 292 L 463 292 L 463 390 C 463 444 425 472 367 472 C 309 472 271 444 271 390 Z")
@@ -182,20 +182,20 @@
     }
 
     // Registration crosses, anchor points and tangent handles.
-    @with(color: "#EB4522",stroke: 0.6) {
+    @with(color: "#EB4522",stroke: 0.6pt) {
         @for x in [36,249.5,463] {
             @for y in [80,280,480,680] {
-                @line((${x-4},${y}),(${x+4},${y}))
-                @line((${x},${y-4}),(${x},${y+4}))
+                @line((x - 4,y),(x + 4,y))
+                @line((x,y - 4),(x,y + 4))
             }
         }
         @line((316.2,88),(417.8,88))
         @line((459,129.2),(459,230.8))
         @for p in [[316.2,88],[417.8,88],[459,129.2],[459,230.8]] {
-            @circle((${p[0]},${p[1]}),1.6,fill: "#EB4522")
+            @circle((p[0],p[1]),1.6,fill: "#EB4522")
         }
         @for p in [[367,88],[459,180],[367,272],[275,180]] {
-            @rect((${p[0]-2.2},${p[1]-2.2}),(${p[0]+2.2},${p[1]+2.2}),fill: "${naturalPaper}")
+            @rect((p[0] - 2.2,p[1] - 2.2),(p[0] + 2.2,p[1] + 2.2),fill: naturalPaper)
         }
         @line((36,268),(228,268))
         @line((36,468),(228,468))
@@ -207,58 +207,58 @@
         @dimension((101,347),(101,460),offset: 18,label: "113 pt")
     }
     // Dimension only the boundary of the opening beneath the M.
-    @with(color: "#EB4522",stroke: 0.65) {
+    @with(color: "#EB4522",stroke: 0.65pt) {
         @polygon((76,559),(119,637),(145,637),(188,559),(188,668),(76,668),fill: none)
-        @for x in [76,188] { @line((${x},668),(${x},683)) }
+        @for x in [76,188] { @line((x,668),(x,683)) }
         @arrow((111,680),(76,680))
         @arrow((153,680),(188,680))
         @label((132,680),"112 pt",size: 9pt,color: "#101D35")
         @for p in [[76,559],[119,637],[145,637],[188,559],[76,668],[188,668]] {
-            @circle((${p[0]},${p[1]}),1.8,fill: "#EB4522")
+            @circle((p[0],p[1]),1.8,fill: "#EB4522")
         }
     }
-    @with(color: "#FAF8F3",stroke: 0.55) {
-        @for y in [559,668] { @line((60,${y}),(73,${y})) }
+    @with(color: "#FAF8F3",stroke: 0.55pt) {
+        @for y in [559,668] { @line((60,y),(73,y)) }
         @arrow((63,597),(63,559))
         @arrow((63,630),(63,668))
-        @label((63,613.5),"109 pt",size: 9pt,rotate: -90,color: "${naturalPaper}")
-        @for y in [637,668] { @line((191,${y}),(205,${y})) }
+        @label((63,613.5),"109 pt",size: 9pt,rotate: -90,color: naturalPaper)
+        @for y in [637,668] { @line((191,y),(205,y)) }
         @line((202,643),(202,662))
         @arrow((202,648),(202,637))
         @arrow((202,657),(202,668))
-        @label((213,652.5),"31 pt",size: 9pt,rotate: -90,color: "${naturalPaper}")
-        @for x in [119,145] { @line((${x},624),(${x},634)) }
+        @label((213,652.5),"31 pt",size: 9pt,rotate: -90,color: naturalPaper)
+        @for x in [119,145] { @line((x,624),(x,634)) }
         @arrow((132,627),(119,627))
         @arrow((132,627),(145,627))
-        @label((132,618),"26 pt",size: 9pt,color: "${naturalPaper}")
+        @label((132,618),"26 pt",size: 9pt,color: naturalPaper)
     }
 
     // Interior page at 0.26 pt per mm. The inset follows the handbook master.
-    @with(color: "#9BAEC2",stroke: 0.4) {
-        @for x in [101,163] { @line((${x},347),(${x},460)) }
-        @for y in [516,605,626,647] { @line((271,${y}),(463,${y})) }
+    @with(color: "#9BAEC2",stroke: 0.4pt) {
+        @for x in [101,163] { @line((x,347),(x,460)) }
+        @for y in [516,605,626,647] { @line((271,y),(463,y)) }
         @line((353,516),(353,668))
     }
-    @rect((300,533),(345.76,598),stroke: 0.7,color: "#101D35")
-    @rect((303.12,535.34),(342.64,595.66),stroke: 0.4,color: "#9BAEC2",fill: "#E1EBF3")
+    @rect((300,533),(345.76,598),stroke: 0.7pt,color: "#101D35")
+    @rect((303.12,535.34),(342.64,595.66),stroke: 0.4pt,color: "#9BAEC2",fill: "#E1EBF3")
     @label((322.88,565.5),"B5",size: 15pt,color: "#101D35")
-    @with(color: "#EB4522",stroke: 0.55) {
-        @for x in [300,345.76] { @line((${x},524),(${x},531)) }
+    @with(color: "#EB4522",stroke: 0.55pt) {
+        @for x in [300,345.76] { @line((x,524),(x,531)) }
         @arrow((307,525),(300,525))
         @arrow((338.76,525),(345.76,525))
-        @for y in [533,598] { @line((285,${y}),(298,${y})) }
+        @for y in [533,598] { @line((285,y),(298,y)) }
         @arrow((287,548),(287,533))
         @arrow((287,583),(287,598))
     }
     @label((322.88,525),"176 mm",size: 8pt,color: "#101D35")
     @label((287,565.5),"250 mm",size: 8pt,rotate: -90,color: "#101D35")
     @for setting in [[531,"Type area","152 × 232 mm"],[557,"Side margins","12 mm"],[583,"Top and bottom","9 mm"]] {
-        @label((410,${setting[0]}),"${setting[1]}",size: 8pt,color: "#334762")
-        @label((410,${setting[0]+11}),"${setting[2]}",size: 10pt,color: "#101D35")
+        @label((410,setting[0]),setting[1],size: 8pt,color: "#334762")
+        @label((410,setting[0] + 11),setting[2],size: 10pt,color: "#101D35")
     }
     @label((424,52),"176 × 250 mm",size: 10pt,color: "#101D35")
     @for i in 0..5 {
-        @rect((${386+16*i},29),(${399+16*i},39),fill: "${["#101D35","#2449C5","#B7D0EB","#F6A16A","#EB4522"][i]}",color: none)
+        @rect((386 + 16 * i,29),(399 + 16 * i,39),fill: ["#101D35", "#2449C5", "#B7D0EB", "#F6A16A", "#EB4522"][i],color: none)
     }
 }
 @title { Notum Documentation }
@@ -330,7 +330,7 @@ BODY TYPE                  9 pt on 12 pt
 }
 
 // 1  Using this handbook
-@pagebreak(master: handbook, footer_left: "NOTUM     /     The author’s handbook", footer_right: "{page}     /     {pages}")
+@pagebreak(master: handbook, footer_left: "NOTUM     /     The author’s handbook", footer_right: "${page}     /     ${pages}")
 @section(id: contents) { Using this handbook }
 @paragraph(style: lead) { Follow the lessons to build a type specimen or jump to the [command reference](#command-reference). }
 @columns(2, gap: 7mm) {
@@ -342,11 +342,11 @@ BODY TYPE                  9 pt on 12 pt
 // Label each card below its bottom edge.
 @define sizeCard(x,y,w,h,name) {
     @if name == "A4" {
-        @rect((${x-w/2},${y-h}),(${x+w/2},${y}),color: "#2449C5",stroke: 0.8,fill: "#DCE7FF")
+        @rect((x - w / 2,y - h),(x + w / 2,y),color: "#2449C5",stroke: 0.8pt,fill: "#DCE7FF")
     } @else {
-        @rect((${x-w/2},${y-h}),(${x+w/2},${y}),color: "#334762",stroke: 0.55,fill: "#FFFFFF")
+        @rect((x - w / 2,y - h),(x + w / 2,y),color: "#334762",stroke: 0.55pt,fill: "#FFFFFF")
     }
-    @label((${x},${y+5.5}),"${name}",size: 7.2pt,color: "#101D35")
+    @label((x,y + 5.5),name,size: 7.2pt,color: "#101D35")
 }
 
 // Draw each sheet at the same scale within a sequence. The highlighted
@@ -355,71 +355,71 @@ BODY TYPE                  9 pt on 12 pt
     @let left = cx-w/2
     @let top = 49-h/2
     @if active {
-        @rect((${left},${top}),(${left+w},${top+h}),fill: "#FFFFFF",color: "#2449C5",stroke: 0.9)
+        @rect((left,top),(left + w,top + h),fill: "#FFFFFF",color: "#2449C5",stroke: 0.9pt)
     } @else {
-        @rect((${left},${top}),(${left+w},${top+h}),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.65)
+        @rect((left,top),(left + w,top + h),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.65pt)
     }
     @let x = left+margin
     @let y = top+margin
     @let measure = w-2*margin
-    @rect((${x},${y}),(${x+measure},${top+h-margin}),fill: "#EEF2FA",color: none)
-    @line((${x},${y+1}),(${x+measure*0.6},${y+1}),color: "#2449C5",stroke: 1.6)
+    @rect((x,y),(x + measure,top + h - margin),fill: "#EEF2FA",color: none)
+    @line((x,y + 1),(x + measure * 0.6,y + 1),color: "#2449C5",stroke: 1.6pt)
     @for i in 0..4 {
-        @line((${x},${y+6+i*3}),(${x+measure},${y+6+i*3}),color: "#8695AB",stroke: 0.65)
+        @line((x,y + 6 + i * 3),(x + measure,y + 6 + i * 3),color: "#8695AB",stroke: 0.65pt)
     }
-    @line((${x},${y+18}),(${x+measure*0.4},${y+18}),color: "#8695AB",stroke: 0.65)
+    @line((x,y + 18),(x + measure * 0.4,y + 18),color: "#8695AB",stroke: 0.65pt)
 }
 
 @pagebreak(footer_left: off, footer_right: off)
-@illustratedPage("REFERENCE / 03",3,paperRow,
-    "A4 turns from 210 by 297 mm to 297 by 210 mm. A 150 by 95 mm card with an 8 mm margin on all four sides. On landscape A4 the writing area measures 247 by 180 mm.") {
+@illustratedPage("REFERENCE / 03", rows: 3, band: paperRow,
+    description: "A4 turns from 210 by 297 mm to 297 by 210 mm. A 150 by 95 mm card with an 8 mm margin on all four sides. On landscape A4 the writing area measures 247 by 180 mm.") {
     // Three sheets lifted from the same stack. The top one shows its margins.
     @for i in 0..3 {
         @let y = 91-10*i
-        @polygon((344,${y+13}),(414,${y-10}),(459,${y+4}),(389,${y+27}),
-            fill: "${["#101D35","#2449C5","#F0F5FF"][i]}",color: "#101D35",stroke: 0.7)
+        @polygon((344,y + 13),(414,y - 10),(459,y + 4),(389,y + 27),
+            fill: ["#101D35", "#2449C5", "#F0F5FF"][i],color: "#101D35",stroke: 0.7pt)
     }
-    @polygon((358,84),(414,65.6),(445,75),(389,93.4),color: "#EB4522",stroke: 0.65)
+    @polygon((358,84),(414,65.6),(445,75),(389,93.4),color: "#EB4522",stroke: 0.65pt)
     @for j in 0..5 {
         @let x = 367+4*j
         @let y = 84+1.2*j
-        @line((${x},${y}),(${x+46},${y-15.1}),color: "#2449C5",stroke: 0.7)
+        @line((x,y),(x + 46,y - 15.1),color: "#2449C5",stroke: 0.7pt)
     }
     @for p in [[344,84],[389,98],[459,75]] {
-        @line((${p[0]},${p[1]}),(${p[0]},${p[1]+24}),color: "#EB4522",stroke: 0.55,dash: dotted)
+        @line((p[0],p[1]),(p[0],p[1] + 24),color: "#EB4522",stroke: 0.55pt,dash: dotted)
     }
     @rect((52,95.5),(82,108),radius: 2,fill: "#E3EBF8",color: none)
     // 01  A4 turns from 210 by 297 mm to 297 by 210 mm.
-    @rect((241,173),(274.6,220.52),fill: "#FFFFFF",color: "#334762",stroke: 0.7)
-    @arrow((281,197),(295,197),color: "#DF4C32",stroke: 0.75)
-    @rect((302,180),(349.52,213.6),fill: "#E3EBF8",color: "#2449C5",stroke: 0.8)
+    @rect((241,173),(274.6,220.52),fill: "#FFFFFF",color: "#334762",stroke: 0.7pt)
+    @arrow((281,197),(295,197),color: "#DF4C32",stroke: 0.75pt)
+    @rect((302,180),(349.52,213.6),fill: "#E3EBF8",color: "#2449C5",stroke: 0.8pt)
     @label((258,232),"Portrait",size: 8pt,color: "#334762")
     @label((326,232),"Landscape",size: 8pt,color: "#2449C5")
 
     // 02  A 150 by 95 mm card with an 8 mm margin on all four sides.
-    @rect((245,291),(320,338.5),fill: "#E3EBF8",color: "#101D35",stroke: 0.7)
-    @rect((249,295),(316,334.5),color: "#2449C5",stroke: 0.45,dash: dashed)
+    @rect((245,291),(320,338.5),fill: "#E3EBF8",color: "#101D35",stroke: 0.7pt)
+    @rect((249,295),(316,334.5),color: "#2449C5",stroke: 0.45pt,dash: dashed)
     @label((282.5,314),"Type sample",size: 8.5pt,color: "#101D35")
-    @with(color: "#DF4C32",stroke: 0.55) {
+    @with(color: "#DF4C32",stroke: 0.55pt) {
         @line((245,348),(263,348))
         @line((302,348),(320,348))
-        @for x in [8,83] { @line((${237+x},345),(${237+x},351)) }
+        @for x in [8,83] { @line((237 + x,345),(237 + x,351)) }
         @line((328,291),(328,307))
         @line((328,322),(328,338.5))
-        @for y in [17,64.5] { @line((325,${274+y}),(331,${274+y})) }
+        @for y in [17,64.5] { @line((325,274 + y),(331,274 + y)) }
     }
     @label((282.5,348),"150 mm",size: 8pt,color: "#B43821")
     @label((336,314.5),"95 mm",size: 8pt,color: "#B43821")
 
     // 03  On landscape A4 the writing area measures 247 by 180 mm.
-    @rect((248,407),(343.04,474.2),fill: "#FFFFFF",color: "#101D35",stroke: 0.7)
-    @rect((256,411.8),(335.04,469.4),fill: "#E3EBF8",color: "#2449C5",stroke: 0.5)
+    @rect((248,407),(343.04,474.2),fill: "#FFFFFF",color: "#101D35",stroke: 0.7pt)
+    @rect((256,411.8),(335.04,469.4),fill: "#E3EBF8",color: "#2449C5",stroke: 0.5pt)
     @label((295.5,437),"247 × 180 mm",size: 9pt,color: "#2449C5")
-    @with(color: "#DF4C32",stroke: 0.65) {
+    @with(color: "#DF4C32",stroke: 0.65pt) {
         @line((295,402),(295,411.8))
-        @for y in [17,21.8] { @line((292,${390+y}),(298,${390+y})) }
+        @for y in [17,21.8] { @line((292,390 + y),(298,390 + y)) }
         @line((248,454),(265,454))
-        @for x in [11,19] { @line((${237+x},451),(${237+x},457)) }
+        @for x in [11,19] { @line((237 + x,451),(237 + x,457)) }
     }
     @label((295,396),"15 mm",size: 8pt,color: "#B43821")
     @label((280,454),"25 mm",size: 8pt,color: "#B43821")
@@ -430,7 +430,7 @@ BODY TYPE                  9 pt on 12 pt
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Choose the orientation",paperRow) {
+    @source("01", "Choose the orientation", band: paperRow) {
         @paragraph(style: explanation) { A4 starts upright. Turn the long edge across the top for a wide proof. }
 ~~~notum
 @page(A4, orientation: landscape)
@@ -445,8 +445,8 @@ Wide proof.
         @paragraph(style: values) { portrait or landscape. Omit to keep the listed dimensions. }
     }
 
-    @source("02","Make a custom sheet",paperRow) {
-        @paragraph(style: explanation) { Give both dimensions in millimetres. The blue extends through the margins. }
+    @source("02", "Make a custom sheet", band: paperRow) {
+        @paragraph(style: explanation) { Give both dimensions as lengths. The blue extends through the margins. }
 ~~~notum
 @page(custom, width: 150mm,
       height: 95mm, margin: 8mm,
@@ -464,7 +464,7 @@ Type sample
         @paragraph(style: values) { Use a palette name or a quoted hex colour. }
     }
 
-    @source("03","Set the margins",paperRow) {
+    @source("03", "Set the margins", band: paperRow) {
         @paragraph(style: explanation) { Leave 25 mm at the sides and 15 mm above and below the text. }
 ~~~notum
 @page(A4, orientation: landscape,
@@ -487,22 +487,22 @@ Proof
         @paragraph(style: exampleName) { Paper sizes }
         @draw(alt: "Paper names by series, A0 to A10, B0 to B10, C0 to C10 and JIS-B0 to JIS-B10. Other formats are Letter, Legal, Tabloid, Ledger, Executive, Statement and DL. Custom takes a width and height.") {
             @canvas(width: 409,height: 110)
-            @line((317,0),(317,109),color: "#A1A7AB",stroke: 0.45)
+            @line((317,0),(317,109),color: "#A1A7AB",stroke: 0.45pt)
             @for series in 0..4 {
                 @let prefix = ["A","B","C","JIS-B"][series]
                 @let base = 16+27*series
                 @for i in 0..11 {
                     @let h = 15-i
-                    @sizeCard(14+28.8*i,base,h/sqrt(2),h,prefix+str(i))
+                    @sizeCard(14+28.8*i, base, w: h/sqrt(2), h: h, name: prefix+str(i))
                 }
             }
             @let formats = [["Letter",215.9,279.4],["Legal",215.9,355.6],["Tabloid",279.4,431.8],["Ledger",431.8,279.4],["Executive",184.15,266.7],["Statement",139.7,215.9],["DL",110,220]]
             @for i in 0..len(formats) {
                 @let item = formats[i]
                 @let scale = 15/max(item[1],item[2])
-                @sizeCard(340+46*(i % 2),16+27*floor(i/2),item[1]*scale,item[2]*scale,item[0])
+                @sizeCard(340+46*(i % 2), 16+27*floor(i/2), w: item[1]*scale, h: item[2]*scale, name: item[0])
             }
-            @rect((379,86),(393,97),color: "#2449C5",stroke: 0.6,dash: dashed)
+            @rect((379,86),(393,97),color: "#2449C5",stroke: 0.6pt,dash: dashed)
             @label((386,102.5),"custom",size: 7.2pt,color: "#2449C5")
         }
     }
@@ -510,16 +510,16 @@ Proof
 @lessonFoot() { [Page breaks and orientation  →](#breaks) }
 
 @pagebreak
-@pageHead("PAGES / 04",4,pageRow) {
+@pageHead("PAGES / 04", rows: 4, band: pageRow) {
     @rect((52,95.5),(109,108),radius: 2,fill: "#E3EBF8",color: none)
 }
 @subsection(id: breaks, style: pagePart) { Page breaks and orientation }
-@paragraph(style: pageIntro) { Use `@pagebreak` between two blocks of text. A plain break keeps the current layout. Any settings you change apply to the new page and the pages that follow. }
+@paragraph(style: pageIntro) { Paper size, orientation and margins set with `@pagebreak` stay in effect until you change them. Both a plain `@pagebreak` and text flowing onto a new page keep those settings. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Start a fresh page",pageRow) {
+    @source("01", "Start a fresh page", band: pageRow) {
         @paragraph(style: explanation) { Put the break on its own line. The next paragraph starts on a new sheet. }
 ~~~notum
 First proof.
@@ -530,9 +530,9 @@ Second proof.
     @cell {
         @draw(alt: "Two identical portrait pages. The second proof starts on page two.") {
             @canvas(width: 117,height: 98)
-            @proofSheet(27,42,59.4,5,false)
-            @proofSheet(90,42,59.4,5,true)
-            @arrow((51,49),(66,49),color: "#DF4C32",stroke: 0.7)
+            @proofSheet(cx: 27, w: 42, h: 59.4, margin: 5, active: false)
+            @proofSheet(cx: 90, w: 42, h: 59.4, margin: 5, active: true)
+            @arrow((51,49),(66,49),color: "#DF4C32",stroke: 0.7pt)
             @label((27,90),"First proof",size: 8pt,color: "#334762")
             @label((90,90),"Second proof",size: 8pt,color: "#2449C5")
         }
@@ -544,7 +544,7 @@ Second proof.
         @paragraph(style: values) { Set it alone to turn the current sheet. }
     }
 
-    @source("02","Change size and margins",pageRow) {
+    @source("02", "Change size and margins", band: pageRow) {
         @paragraph(style: explanation) { Make the next proof smaller and bring the text closer to its edges. }
 ~~~notum
 @page(A4, margin: 30mm)
@@ -556,9 +556,9 @@ Pocket proof.
     @cell {
         @draw(alt: "A4 with 30 mm margins changes to A5 with 10 mm margins.") {
             @canvas(width: 117,height: 98)
-            @proofSheet(28,50.4,71.28,7.2,false)
-            @proofSheet(92,35.52,50.4,2.4,true)
-            @arrow((57,49),(70,49),color: "#DF4C32",stroke: 0.7)
+            @proofSheet(cx: 28, w: 50.4, h: 71.28, margin: 7.2, active: false)
+            @proofSheet(cx: 92, w: 35.52, h: 50.4, margin: 2.4, active: true)
+            @arrow((57,49),(70,49),color: "#DF4C32",stroke: 0.7pt)
             @label((28,94),"A4 · 30 mm",size: 8pt,color: "#334762")
             @label((92,94),"A5 · 10 mm",size: 8pt,color: "#2449C5")
         }
@@ -570,8 +570,8 @@ Pocket proof.
         @paragraph(style: values) { Explicit margins carry over when the paper size changes. }
     }
 
-    @source("03","One landscape page",pageRow) {
-        @paragraph(style: explanation) { Turn the sheet, then turn it back. }
+    @source("03", "One landscape page", band: pageRow) {
+        @paragraph(style: explanation) { Set portrait again after the wide proof. }
 ~~~notum
 Opening notes.
 @pagebreak(orientation: landscape)
@@ -583,13 +583,13 @@ Closing notes.
     @cell {
         @draw(id: landscape, alt: "Three A4 sheets, portrait, landscape and portrait. Only the middle sheet turns.") {
             @canvas(width: 117,height: 98)
-            @proofSheet(17,29.4,41.58,3,false)
-            @proofSheet(58.5,41.58,29.4,3,true)
-            @proofSheet(100,29.4,41.58,3,false)
+            @proofSheet(cx: 17, w: 29.4, h: 41.58, margin: 3, active: false)
+            @proofSheet(cx: 58.5, w: 41.58, h: 29.4, margin: 3, active: true)
+            @proofSheet(cx: 100, w: 29.4, h: 41.58, margin: 3, active: false)
             @for i in 0..3 {
-                @label((${17+41.5*i},81),"${i+1}",size: 8.5pt,color: "#334762")
+                @label((17 + 41.5 * i,81),str(i + 1),size: 8.5pt,color: "#334762")
             }
-            @line((51,88),(66,88),stroke: 1,color: "#DF4C32")
+            @line((51,88),(66,88),stroke: 1pt,color: "#DF4C32")
         }
     }
     @cell {
@@ -599,7 +599,7 @@ Closing notes.
         @paragraph(style: values) { Long edge vertical. A plain break would leave page three wide. }
     }
 
-    @source("04","Switch to columns",pageRow) {
+    @source("04", "Switch to columns", band: pageRow) {
         @paragraph(style: explanation) { Start two columns on the next page. }
 ~~~notum
 Opening.
@@ -612,16 +612,16 @@ Right column.
     @cell {
         @draw(alt: "A single column becomes two columns with a 6 mm gap.") {
             @canvas(width: 117,height: 98)
-            @proofSheet(27,42,59.4,5,false)
-            @arrow((51,49),(66,49),color: "#DF4C32",stroke: 0.7)
-            @rect((69,19.3),(111,78.7),fill: "#FFFFFF",color: "#2449C5",stroke: 0.9)
+            @proofSheet(cx: 27, w: 42, h: 59.4, margin: 5, active: false)
+            @arrow((51,49),(66,49),color: "#DF4C32",stroke: 0.7pt)
+            @rect((69,19.3),(111,78.7),fill: "#FFFFFF",color: "#2449C5",stroke: 0.9pt)
             @for x in [74,91] {
-                @rect((${x},24),(${x+15},74),fill: "#E3EBF8",color: none)
+                @rect((x,24),(x + 15,74),fill: "#E3EBF8",color: none)
                 @for i in 0..6 {
-                    @line((${x},${26+3*i}),(${x+15},${26+3*i}),color: "#8695AB",stroke: 0.65)
+                    @line((x,26 + 3 * i),(x + 15,26 + 3 * i),color: "#8695AB",stroke: 0.65pt)
                 }
             }
-            @line((90,73),(90,84),color: "#DF4C32",stroke: 0.6)
+            @line((90,73),(90,84),color: "#DF4C32",stroke: 0.6pt)
             @label((90,91),"6 mm",size: 8pt,color: "#B43821")
         }
     }
@@ -635,10 +635,10 @@ Right column.
 @lessonFoot() { [Headers and footers  →](#running) }
 
 @pagebreak
-@illustratedPage("PAGES / 05",4,pageRow,
-    "Specimens at top left and First edition centred at the foot of the sheet. The right footers read 1 / 2 and 2 / 2. An unnumbered cover followed by an introduction numbered 2. A centred header with 18 points between its baseline and the text area.") {
+@illustratedPage("PAGES / 05", rows: 4, band: pageRow,
+    description: "Specimens at top left and First edition centred at the foot of the sheet. The right footers read 1 / 2 and 2 / 2. An unnumbered cover followed by an introduction numbered 2. A centred header with 18 points between its baseline and the text area.") {
     // 01  Specimens at top left and First edition centred at the foot of the sheet.
-    @rect((248,163),(343,251),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6)
+    @rect((248,163),(343,251),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6pt)
     @label((275,173),"Specimens",size: 8pt,color: "#2449C5")
     @rect((256,183),(335,230),fill: "#EEF2FA",color: none)
     @label((271,191),"Roman",size: 8pt,color: "#334762")
@@ -647,28 +647,28 @@ Right column.
     // 02  The right footers read 1 / 2 and 2 / 2.
     @for i in 0..2 {
         @let x = 4+58*i
-        @rect((${237+x},295),(${237+x+51},367),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6)
-        @rect((${237+x+5},302),(${237+x+46},349),fill: "#EEF2FA",color: none)
-        @label((${237+x+25.5},311),"${["Roman","Italic"][i]}",size: 8pt,color: "#334762")
-        @label((${237+x+36},358),"${i+1} / 2",size: 8pt,color: "#2449C5")
-        @line((${237+x+26},363),(${237+x+46},363),color: "#DF4C32",stroke: 0.65)
+        @rect((237 + x,295),(237 + x + 51,367),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6pt)
+        @rect((237 + x + 5,302),(237 + x + 46,349),fill: "#EEF2FA",color: none)
+        @label((237 + x + 25.5,311),["Roman", "Italic"][i],size: 8pt,color: "#334762")
+        @label((237 + x + 36,358),"${i+1} / 2",size: 8pt,color: "#2449C5")
+        @line((237 + x + 26,363),(237 + x + 46,363),color: "#DF4C32",stroke: 0.65pt)
     }
 
     // 03  An unnumbered cover followed by an introduction numbered 2.
     @rect((241,420),(292,492),fill: "#10294A",color: none)
     @label((266.5,438),"Cover",size: 10pt,color: "#FFFFFF")
     @circle((266.5,461),10,fill: "#EB4522",color: none)
-    @rect((299,420),(350,492),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6)
+    @rect((299,420),(350,492),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6pt)
     @label((324.5,434),"Introduction",size: 7.5pt,color: "#334762")
     @label((324.5,483),"2",size: 9pt,color: "#2449C5")
-    @line((319,488),(330,488),color: "#DF4C32",stroke: 0.65)
+    @line((319,488),(330,488),color: "#DF4C32",stroke: 0.65pt)
 
     // 04  A centred header with 18 points between its baseline and the text area.
-    @rect((242,545),(349,618),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6)
+    @rect((242,545),(349,618),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6pt)
     @label((295.5,560),"Proof",size: 10pt,color: "#2449C5")
     @rect((251,582),(340,611),fill: "#EEF2FA",color: none)
     @label((266,590),"Roman",size: 8pt,color: "#334762")
-    @with(color: "#DF4C32",stroke: 0.6) {
+    @with(color: "#DF4C32",stroke: 0.6pt) {
         @line((279,564),(318,564))
         @line((314,564),(314,582))
         @line((310,582),(318,582))
@@ -681,7 +681,7 @@ Right column.
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Place running text",pageRow) {
+    @source("01", "Place running text", band: pageRow) {
         @paragraph(style: explanation) { Put the book title at the top left and the edition at the bottom centre. }
 ~~~notum
 @page(A4, header: "Specimens",
@@ -697,11 +697,11 @@ Roman
         @paragraph(style: values) { Add one suffix to either name. Set each position only once. }
     }
 
-    @source("02","Number the pages",pageRow) {
+    @source("02", "Number the pages", band: pageRow) {
         @paragraph(style: explanation) { Move the number to the right and include the total page count. }
 ~~~notum
 @page(A4, footer_center: off,
-      footer_right: "{page} / {pages}")
+    footer_right: "${page} / ${pages}")
 Roman
 @pagebreak
 Italic
@@ -709,13 +709,13 @@ Italic
     }
     @illustratedResult()
     @cell {
-        @code(style: option) {{page}}
+        @code(style: option) {${page}}
         @paragraph(style: values) { Current page number. }
-        @code(style: option) {{pages}}
-        @paragraph(style: values) { Total page count. Use either placeholder in a header or footer. }
+        @code(style: option) {${pages}}
+        @paragraph(style: values) { Total page count. Notum fills in both values after pagination. }
     }
 
-    @source("03","Skip the cover",pageRow) {
+    @source("03", "Skip the cover", band: pageRow) {
         @paragraph(style: explanation) { Hide the cover number. Restore automatic numbering at the break. }
 ~~~notum
 @page(A4, footer_center: off)
@@ -732,7 +732,7 @@ Introduction
         @paragraph(style: values) { Restore the default. Clear other positions individually with `off`. }
     }
 
-    @source("04","Style the running text",pageRow) {
+    @source("04", "Style the running text", band: pageRow) {
         @paragraph(style: explanation) { Measure the gap from the body edge to the baseline of the running text. }
 ~~~notum
 @page(A4, header_center: "Proof",
@@ -755,10 +755,10 @@ Roman
 @lessonFoot() { [Navigation and layouts  →](#page-layouts) }
 
 @pagebreak
-@illustratedPage("PAGES / 06",4,pageRow,
-    "Proof appears in the left margin. A P tab sits just below halfway down the right edge. The upper right header reads Axis – Bowl, taken from the first and last bold entries. An A5 master with a repeated Proof header and 15 mm margins.") {
+@illustratedPage("PAGES / 06", rows: 4, band: pageRow,
+    description: "Proof appears in the left margin. A P tab sits just below halfway down the right edge. The upper right header reads Axis – Bowl, taken from the first and last bold entries. An A5 master with a repeated Proof header and 15 mm margins.") {
     // 01  Proof appears in the left margin. A P tab sits just below halfway down the right edge.
-    @rect((241,163),(350,251),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6)
+    @rect((241,163),(350,251),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6pt)
     @label((253.5,180),"Proof",size: 7.5pt,color: "#334762")
     @rect((266,175),(330,239),fill: "#EEF2FA",color: none)
     @label((283,182),"Pagella",size: 8pt,color: "#334762")
@@ -766,19 +766,19 @@ Roman
     @label((343,212),"P",size: 8pt,color: "#FFFFFF")
 
     // 02  The upper right header reads Axis – Bowl, taken from the first and last bold entries.
-    @rect((241,289),(350,375),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6)
+    @rect((241,289),(350,375),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.6pt)
     @label((318,300),"Axis – Bowl",size: 8.5pt,color: "#2449C5")
-    @line((250,309),(341,309),color: "#DF4C32",stroke: 0.55)
+    @line((250,309),(341,309),color: "#DF4C32",stroke: 0.55pt)
     @label((259,321),"Axis",size: 8pt,color: "#101D35")
     @label((260,346),"Bowl",size: 8pt,color: "#101D35")
     @for y in [45,70] {
-        @line((251,${283+y}),(336,${283+y}),color: "#A1A7AB",stroke: 0.65)
-        @line((251,${283+y+4}),(306,${283+y+4}),color: "#A1A7AB",stroke: 0.65)
+        @line((251,283 + y),(336,283 + y),color: "#A1A7AB",stroke: 0.65pt)
+        @line((251,283 + y + 4),(306,283 + y + 4),color: "#A1A7AB",stroke: 0.65pt)
     }
 
     // 04  An A5 master with a repeated Proof header and 15 mm margins.
-    @rect((272,538),(328,617),fill: "#E3EBF8",color: "#A1A7AB",stroke: 0.55)
-    @rect((266,543),(322,622),fill: "#FFFFFF",color: "#2449C5",stroke: 0.8)
+    @rect((272,538),(328,617),fill: "#E3EBF8",color: "#A1A7AB",stroke: 0.55pt)
+    @rect((266,543),(322,622),fill: "#FFFFFF",color: "#2449C5",stroke: 0.8pt)
     @label((282,551),"Proof",size: 7.5pt,color: "#2449C5")
     @rect((272,558),(316,612),fill: "#EEF2FA",color: none)
     @label((294,566),"Specimen",size: 7.5pt,color: "#334762")
@@ -789,7 +789,7 @@ Roman
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Mark the margins",pageRow) {
+    @source("01", "Mark the margins", band: pageRow) {
         @paragraph(style: explanation) { Put a short note on the left and a letter tab on the right edge. }
 ~~~notum
 @page(A4, margin_x: 25mm,
@@ -805,8 +805,8 @@ Pagella
         @paragraph(style: values) { One capital letter. A sits at the top and Z at the bottom. }
     }
 
-    @source("02","Show guide words",pageRow) {
-        @paragraph(style: explanation) { Start each entry with a bold term. The first and last terms form the header. }
+    @source("02", "Show guide words", band: pageRow) {
+        @paragraph(style: explanation) { The first and last bold terms that start paragraphs on each page form its header. }
 ~~~notum
 @page(A4, headwords: auto)
 **Axis** Direction of stress.
@@ -817,15 +817,15 @@ Pagella
     @illustratedResult()
     @cell {
         @code(style: option) {headwords}
-        @paragraph(style: values) { `auto` or `off`. A single term appears once. }
+        @paragraph(style: values) { Off by default. With `auto`, changing Axis to italics leaves only Bowl in the header. }
         @code(style: option) {header_right}
-        @paragraph(style: values) { Leave this position free for the guide words. }
+        @paragraph(style: values) { Leave this slot free. }
     }
 
-    @source("03","Save a page style",pageRow) {
+    @source("03", "Save a page style", band: pageRow) {
         @paragraph(style: explanation) { Give a sheet and its margins a name. Override one value for this edition. }
 ~~~notum
-@style pocket for page {
+@style(pocket, for: page) {
     paper: A5, margin: 12mm
 }
 @page(style: pocket, margin: 18mm)
@@ -835,9 +835,9 @@ Pocket proof.
     @cell {
         @draw(alt: "The same A5 sheet with the saved 12 mm margin and the local 18 mm margin.") {
             @canvas(width: 117,height: 98)
-            @proofSheet(27,44.4,63,3.6,false)
-            @proofSheet(90,44.4,63,5.4,true)
-            @arrow((52,49),(65,49),color: "#DF4C32",stroke: 0.7)
+            @proofSheet(cx: 27, w: 44.4, h: 63, margin: 3.6, active: false)
+            @proofSheet(cx: 90, w: 44.4, h: 63, margin: 5.4, active: true)
+            @arrow((52,49),(65,49),color: "#DF4C32",stroke: 0.7pt)
             @label((27,90),"12 mm",size: 8pt,color: "#334762")
             @label((90,90),"18 mm",size: 8pt,color: "#2449C5")
         }
@@ -849,10 +849,10 @@ Pocket proof.
         @paragraph(style: values) { `article` and `article-v1` select the article layout. }
     }
 
-    @source("04","Reuse a layout",pageRow) {
+    @source("04", "Reuse a layout", band: pageRow) {
         @paragraph(style: explanation) { Apply a saved layout to the page. }
 ~~~notum
-@master proof {
+@master(proof) {
     paper: A5, margin: 15mm,
     header: "Proof"
 }
@@ -883,14 +883,14 @@ Specimen
 }
 
 @pagebreak
-@illustratedPage("REFERENCE / 07",4,pageRow,"The letters A, x and g share a baseline. The loop of the g drops below it.") {
+@illustratedPage("REFERENCE / 07", rows: 4, band: pageRow, description: "The letters A, x and g share a baseline. The loop of the g drops below it.") {
     // A capital, an x-height and a descender on one baseline.
     @label((370,86),"A",size: 60pt,color: "#101D35")
     @label((408,86),"x",size: 60pt,color: "#2449C5")
     @label((438,86),"g",size: 60pt,color: "#EB4522")
     @for y in [63.5,77,105,121.5] {
-        @line((340,${y}),(463,${y}),color: "#EB4522",stroke: 0.45)
-        @circle((340,${y}),1.3,fill: "#EB4522",color: none)
+        @line((340,y),(463,y),color: "#EB4522",stroke: 0.45pt)
+        @circle((340,y),1.3,fill: "#EB4522",color: none)
     }
 }
 @section(id: first, style: pageTitle) { Typography }
@@ -900,7 +900,7 @@ Specimen
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Heading shorthand",pageRow) {
+    @source("01", "Heading shorthand", band: pageRow) {
         @paragraph(style: explanation) { Add a space after the hash marks. }
 ~~~notum
 # Serif faces
@@ -921,7 +921,7 @@ Specimen
         @paragraph(style: values) { Subsubsection. Start with the parent level. }
     }
 
-    @source("02","Heading commands",pageRow) {
+    @source("02", "Heading commands", band: pageRow) {
         @paragraph(style: explanation) { Put the heading text in braces. }
 ~~~notum
 @section { Serif faces }
@@ -940,7 +940,7 @@ Specimen
         @paragraph(style: values) { Change one heading or apply a named `style`. }
     }
 
-    @source("03","Name a heading",pageRow) {
+    @source("03", "Name a heading", band: pageRow) {
         @paragraph(style: explanation) { Give the heading a label. Use it in a link even if the heading text changes. }
 ~~~notum
 # Pages {#paper}
@@ -959,7 +959,7 @@ See [the paper sizes](#paper).
         @paragraph(style: values) { Put the link text in brackets and the target in parentheses. }
     }
 
-    @source("04","Refer to it by name",pageRow) {
+    @source("04", "Refer to it by name", band: pageRow) {
         @paragraph(style: explanation) { Use the same label in the heading and the reference. Choose the link text. }
 ~~~notum
 @section(id: paper) { Pages }
@@ -981,7 +981,7 @@ See @ref(paper, text: "paper sizes").
 @lessonFoot() { [Paragraphs  →](#text) }
 
 @pagebreak
-@pageHead("TYPOGRAPHY / 08",4,pageRow) {
+@pageHead("TYPOGRAPHY / 08", rows: 4, band: pageRow) {
     @rect((52,95.5),(108.5,108),radius: 2,fill: "#E3EBF8",color: none)
 }
 @subsection(id: text, style: pagePart) { Paragraphs }
@@ -990,7 +990,7 @@ See @ref(paper, text: "paper sizes").
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Paragraph shorthand",pageRow) {
+    @source("01", "Paragraph shorthand", band: pageRow) {
         @paragraph(style: explanation) { A single line break becomes a space. A blank line starts a fresh paragraph. }
 ~~~notum
 Set the type.
@@ -1011,7 +1011,7 @@ Pull a proof.
         @paragraph(style: values) { Close the paragraph and start the next one. }
     }
 
-    @source("02","Paragraph commands",pageRow) {
+    @source("02", "Paragraph commands", band: pageRow) {
         @paragraph(style: explanation) { Each pair of braces marks one block. The two forms can share a page. }
 ~~~notum
 @paragraph {
@@ -1031,7 +1031,7 @@ Pull a proof.
         @paragraph(style: values) { Settings go before the braces. Omit the parentheses if there are no settings. }
     }
 
-    @source("03","Align the text",pageRow) {
+    @source("03", "Align the text", band: pageRow) {
         @paragraph(style: explanation) { The same word moves across the available width of the paragraph. }
 ~~~notum
 @paragraph(text_align: left) { Ink }
@@ -1050,7 +1050,7 @@ Pull a proof.
         @paragraph(style: values) { In a column or cell, alignment uses the width of that column or cell. }
     }
 
-    @source("04","Space two paragraphs",pageRow) {
+    @source("04", "Space two paragraphs", band: pageRow) {
         @paragraph(style: explanation) { Leave a larger gap after the first line. The second block keeps its own spacing. }
 ~~~notum
 @paragraph(space_after: 16pt) {
@@ -1073,14 +1073,14 @@ Pull a proof.
 @lessonFoot() { [Emphasis and literal text  →](#words) }
 
 @pagebreak
-@pageHead("TYPOGRAPHY / 09",4,pageRow) {}
+@pageHead("TYPOGRAPHY / 09", rows: 4, band: pageRow) {}
 @subsection(id: words, style: pagePart) { Emphasis and literal text }
 @paragraph(style: pageIntro) { Place asterisks next to the letters you want to emphasise. Use the face setting for a whole paragraph. The first two proofs enlarge the same three words. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Emphasis shorthand",pageRow) {
+    @source("01", "Emphasis shorthand", band: pageRow) {
         @paragraph(style: explanation) { Wrap a word in one or two pairs of asterisks. Leave regular text bare. }
 ~~~notum
 Roman
@@ -1102,7 +1102,7 @@ Roman
         @paragraph(style: values) { Two on each side. Keep spaces outside the marks. }
     }
 
-    @source("02","Set the face",pageRow) {
+    @source("02", "Set the face", band: pageRow) {
         @paragraph(style: explanation) { These settings apply from the opening brace to the closing brace. }
 ~~~notum
 @paragraph(face: regular) { Roman }
@@ -1122,7 +1122,7 @@ Roman
         @paragraph(style: values) { Set the default face for author names in the page settings. }
     }
 
-    @source("03","Combine two faces",pageRow) {
+    @source("03", "Combine two faces", band: pageRow) {
         @paragraph(style: explanation) { Nest the marks and close the inner pair first. Three stars apply both faces. }
 ~~~notum
 **Proof *one***
@@ -1140,7 +1140,7 @@ Roman
         @paragraph(style: values) { The outer pair makes both words bold. Only *one* is italic. }
     }
 
-    @source("04","Print the marks",pageRow) {
+    @source("04", "Print the marks", band: pageRow) {
         @paragraph(style: explanation) { Use backticks or a literal span for text that should appear exactly as typed. }
 ~~~notum
 `*Italic*`
@@ -1165,25 +1165,25 @@ Roman
 @lessonFoot() { [Titles and contents  →](#titles) }
 
 @pagebreak
-@illustratedPage("TYPOGRAPHY / 10",4,pageRow,
-    "The abstract starts and ends 12 points inside the text edges. Contents list with dotted leaders. Proofs and Blue ink both start on page 2.") {
+@illustratedPage("TYPOGRAPHY / 10", rows: 4, band: pageRow,
+    description: "The abstract starts and ends 12 points inside the text edges. Contents list with dotted leaders. Proofs and Blue ink both start on page 2.") {
     @rect((52,95.5),(78.5,108),radius: 2,fill: "#E3EBF8",color: none)
     // 03  The abstract starts and ends 12 points inside the text edges.
     @label((295.5,428),"Ink on paper",size: 15pt,color: "#101D35")
     @for x in [13,104] {
-        @line((${237+x},445),(${237+x},484),color: "#DF4C32",stroke: 0.5,dash: dashed)
+        @line((237 + x,445),(237 + x,484),color: "#DF4C32",stroke: 0.5pt,dash: dashed)
     }
     @label((295.5,455),"Two inks on",size: 10pt,color: "#334762")
     @label((295.5,468),"one sheet.",size: 10pt,color: "#334762")
-    @line((238,477),(250,477),color: "#DF4C32",stroke: 0.7)
-    @line((341,477),(353,477),color: "#DF4C32",stroke: 0.7)
+    @line((238,477),(250,477),color: "#DF4C32",stroke: 0.7pt)
+    @line((341,477),(353,477),color: "#DF4C32",stroke: 0.7pt)
 
     // 04  Contents list with dotted leaders. Proofs and Blue ink both start on page 2.
     @label((261,569),"1 Proofs",size: 10pt,color: "#2449C5")
     @label((272,588),"1.1 Blue ink",size: 9pt,color: "#2449C5")
-    @line((285,571),(336,571),color: "#8695AB",stroke: 0.6,dash: dotted)
-    @line((303,590),(336,590),color: "#8695AB",stroke: 0.6,dash: dotted)
-    @for y in [36,55] { @label((345,${533+y}),"2",size: 9pt,color: "#101D35") }
+    @line((285,571),(336,571),color: "#8695AB",stroke: 0.6pt,dash: dotted)
+    @line((303,590),(336,590),color: "#8695AB",stroke: 0.6pt,dash: dotted)
+    @for y in [36,55] { @label((345,533 + y),"2",size: 9pt,color: "#101D35") }
 }
 @subsection(id: titles, style: pagePart) { Titles and contents }
 @paragraph(style: pageIntro) { Use `@title` once to name the whole document. Add a byline and a short abstract, then build a linked contents list from the headings that follow. }
@@ -1191,7 +1191,7 @@ Roman
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Name the document",pageRow) {
+    @source("01", "Name the document", band: pageRow) {
         @paragraph(style: explanation) { A title names the document and has no section number. }
 ~~~notum
 @title { Ink on paper }
@@ -1210,7 +1210,7 @@ Roman
         @paragraph(style: values) { Separate terms with commas. The title also accepts `doi` and `isbn`. }
     }
 
-    @source("02","Add a byline",pageRow) {
+    @source("02", "Add a byline", band: pageRow) {
         @paragraph(style: explanation) { Give each author a separate block. Put the name inside the braces. }
 ~~~notum
 @title { Ink on paper }
@@ -1230,7 +1230,7 @@ Roman
         @paragraph(style: values) { Set `corresponding: on` for a contact author. }
     }
 
-    @source("03","Summarise the work",pageRow) {
+    @source("03", "Summarise the work", band: pageRow) {
         @paragraph(style: explanation) { Give the abstract a narrower measure by bringing both edges in. }
 ~~~notum
 @title { Ink on paper }
@@ -1247,7 +1247,7 @@ Roman
         @paragraph(style: values) { Align the text within the remaining width. }
     }
 
-    @source("04","Generate the contents",pageRow) {
+    @source("04", "Generate the contents", band: pageRow) {
         @paragraph(style: explanation) { Show two heading levels. Both entries link to the second page. }
 ~~~notum
 @outline(sections, pages: on,
@@ -1268,40 +1268,40 @@ Roman
 @lessonFoot() { [Type size and leading  →](#type) }
 
 @pagebreak
-@illustratedPage("TYPOGRAPHY / 11",4,pageRow,
-    "A narrow setting of three lines with 18 points between successive baselines. Two columns on a common 14-point baseline grid. A large P spans the first two lines of the paragraph.") {
+@illustratedPage("TYPOGRAPHY / 11", rows: 4, band: pageRow,
+    description: "A narrow setting of three lines with 18 points between successive baselines. Two columns on a common 14-point baseline grid. A large P spans the first two lines of the paragraph.") {
     // Three sizes of the cover letter share one baseline.
     @for proof in [[354,18],[380,32],[418,60]] {
-        @label((${proof[0]},${105-0.313*proof[1]}),"g",size: ${proof[1]}pt,color: "#101D35")
-        @line((${proof[0]-0.3*proof[1]},${105-0.47*proof[1]}),(${proof[0]+0.3*proof[1]},${105-0.47*proof[1]}),stroke: 0.65,color: "#EB4522")
+        @label((proof[0],105 - 0.313 * proof[1]),"g",size: pt(proof[1]),color: "#101D35")
+        @line((proof[0] - 0.3 * proof[1],105 - 0.47 * proof[1]),(proof[0] + 0.3 * proof[1],105 - 0.47 * proof[1]),stroke: 0.65pt,color: "#EB4522")
     }
-    @line((341,105),(462,105),stroke: 0.65,color: "#EB4522")
-    @line((452,77),(452,105),color: "#EB4522",stroke: 0.6)
-    @line((444,77),(462,77),color: "#EB4522",stroke: 0.6)
-    @line((239,227),(353,227),stroke: 0.45,color: "#DF4C32")
-    @line((239,217.6),(353,217.6),stroke: 0.45,color: "#DF4C32")
+    @line((341,105),(462,105),stroke: 0.65pt,color: "#EB4522")
+    @line((452,77),(452,105),color: "#EB4522",stroke: 0.6pt)
+    @line((444,77),(462,77),color: "#EB4522",stroke: 0.6pt)
+    @line((239,227),(353,227),stroke: 0.45pt,color: "#DF4C32")
+    @line((239,217.6),(353,217.6),stroke: 0.45pt,color: "#DF4C32")
     @label((334,211),"x-height",size: 7pt,color: "#B43821")
     @label((334,234),"baseline",size: 7pt,color: "#B43821")
     // 02  A narrow setting of three lines with 18 points between successive baselines.
     @for i in 0..3 {
         @let y = 31+18*i
-        @line((242,${283+y}),(331,${283+y}),stroke: 0.45,color: "#DF4C32")
+        @line((242,283 + y),(331,283 + y),stroke: 0.45pt,color: "#DF4C32")
     }
     @label((270,310),"Ink settles",size: 12pt,color: "#101D35")
     @label((276,328),"on the page.",size: 12pt,color: "#101D35")
     @label((284,346),"The proof dries.",size: 12pt,color: "#101D35")
-    @line((332,314),(332,332),color: "#DF4C32",stroke: 0.6)
+    @line((332,314),(332,332),color: "#DF4C32",stroke: 0.6pt)
     @label((342,323),"18",size: 8pt,color: "#B43821")
 
     // 03  Two columns on a common 14-point baseline grid.
     @for i in 0..5 {
         @let y = 23+14*i
-        @line((240,${408+y}),(351,${408+y}),color: "#DC7964",stroke: 0.45)
+        @line((240,408 + y),(351,408 + y),color: "#DC7964",stroke: 0.45pt)
     }
     @label((264,428),"Ink on paper.",size: 8pt,color: "#101D35")
     @label((325,428),"Type on film.",size: 8pt,color: "#101D35")
-    @line((295,420),(295,490),color: "#A1A7AB",stroke: 0.5,dash: dashed)
-    @line((248,459),(248,473),color: "#DF4C32",stroke: 0.7)
+    @line((295,420),(295,490),color: "#A1A7AB",stroke: 0.5pt,dash: dashed)
+    @line((248,459),(248,473),color: "#DF4C32",stroke: 0.7pt)
     @label((267,466),"14 pt",size: 8pt,color: "#B43821")
 
     // 04  A large P spans the first two lines of the paragraph.
@@ -1309,7 +1309,7 @@ Roman
     @label((301,561),"aper takes the ink",size: 9.5pt,color: "#101D35")
     @label((304,574),"from the type. The",size: 9.5pt,color: "#101D35")
     @label((294,587),"proof reveals every mark.",size: 9.5pt,color: "#101D35")
-    @line((240,578),(348,578),color: "#DF4C32",stroke: 0.45)
+    @line((240,578),(348,578),color: "#DF4C32",stroke: 0.45pt)
 }
 @subsection(id: type, style: pagePart) { Type size and leading }
 @artIntro() { Size controls the scale of the letters. Leading sets the distance from one baseline to the next. Follow the red guides. }
@@ -1317,7 +1317,7 @@ Roman
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Compare type sizes",pageRow) {
+    @source("01", "Compare type sizes", band: pageRow) {
         @paragraph(style: explanation) { Set the same letters at two sizes. Look at the height of the lowercase x. }
 ~~~notum
 @paragraph(size: 10pt) { Hex }
@@ -1334,7 +1334,7 @@ Roman
         @paragraph(style: values) { The baseline supports the letters. The x-height marks the top of the lowercase x. }
     }
 
-    @source("02","Set the leading",pageRow) {
+    @source("02", "Set the leading", band: pageRow) {
         @paragraph(style: explanation) { Give 12-point type an 18-point line interval. Watch the space between lines. }
 ~~~notum
 @paragraph(size: 12pt,
@@ -1352,7 +1352,7 @@ Roman
         @paragraph(style: values) { Use this for the gap after a paragraph. }
     }
 
-    @source("03","Align the baselines",pageRow) {
+    @source("03", "Align the baselines", band: pageRow) {
         @paragraph(style: explanation) { Snap both columns to one grid. }
 ~~~notum
 @page(A4, grid: 14pt)
@@ -1370,7 +1370,7 @@ Roman
         @paragraph(style: values) { A line can occupy more than one grid step. }
     }
 
-    @source("04","Drop the first letter",pageRow) {
+    @source("04", "Drop the first letter", band: pageRow) {
         @paragraph(style: explanation) { Enlarge the initial of the first body paragraph across two lines. }
 ~~~notum
 @page(A4, dropcap: 2)
@@ -1388,14 +1388,14 @@ The proof reveals every mark.
 @lessonFoot() { [Fonts and colour  →](#fonts) }
 
 @pagebreak
-@pageHead("TYPOGRAPHY / 12",4,pageRow) {}
+@pageHead("TYPOGRAPHY / 12", rows: 4, band: pageRow) {}
 @subsection(id: fonts, style: pagePart) { Fonts and colour }
 @paragraph(style: pageIntro) { Choose text and maths fonts independently. Set a colour for an individual paragraph or collect several settings in a style that you can reuse throughout the document. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Choose a family",pageRow) {
+    @source("01", "Choose a family", band: pageRow) {
         @paragraph(style: explanation) { Use Pagella for the words and the formula. Each font has its own setting. }
 ~~~notum
 @page(A4, font: pagella,
@@ -1412,7 +1412,7 @@ The area is $\pi r^2$.
         @paragraph(style: values) { Choose a registered family by its name. A maths font needs an OpenType MATH table. }
     }
 
-    @source("02","Use a project font",pageRow) {
+    @source("02", "Use a project font", band: pageRow) {
         @paragraph(style: explanation) { To use this sample, supply the Atlas family in the folder shown here. }
 @code(language: notum) {
 @page(A4, font: project-atlas)
@@ -1436,7 +1436,7 @@ A specimen in Atlas.
         @paragraph(style: values) { Record transfer and embedding permissions and SHA-256 hashes of the faces and licence. }
     }
 
-    @source("03","Colour type and links",pageRow) {
+    @source("03", "Colour type and links", band: pageRow) {
         @paragraph(style: explanation) { Set the paragraph in vermilion and the link in blue. Follow it to the heading. }
 ~~~notum
 @page(A4, link_color: "#164CC0")
@@ -1457,10 +1457,10 @@ A specimen in Atlas.
         @paragraph(style: values) { Sets the colour of internal and external links. }
     }
 
-    @source("04","Reuse a style",pageRow) {
+    @source("04", "Reuse a style", band: pageRow) {
         @paragraph(style: explanation) { Name a set of properties and apply it to each specimen label. }
 ~~~notum
-@style label {
+@style(label, for: paragraph) {
   size: 12pt, face: italic,
   color: "#2449C5"
 }
@@ -1479,8 +1479,8 @@ A specimen in Atlas.
 @lessonFoot() { [Fine typography  →](#fine-type) }
 
 @pagebreak
-@illustratedPage("TYPOGRAPHY / 13",4,pageRow,
-    "An enlarged AV pair. The second pair has less space between the diagonals. The opening quote projects left of the red text edge, aligning the R with the line below.") {
+@illustratedPage("TYPOGRAPHY / 13", rows: 4, band: pageRow,
+    description: "An enlarged AV pair. The second pair has less space between the diagonals. The opening quote projects left of the red text edge, aligning the R with the line below.") {
     // 01  An enlarged AV pair. The second pair has less space between the diagonals.
     @label((256,185),"A",size: 23pt,color: "#101D35")
     @label((277,185),"V",size: 23pt,color: "#101D35")
@@ -1488,15 +1488,15 @@ A specimen in Atlas.
     @label((271,226),"V",size: 23pt,color: "#101D35")
     @label((324,185),"kern 0",size: 8.5pt,color: "#334762")
     @label((324,226),"kern 1",size: 8.5pt,color: "#2449C5")
-    @line((266,168),(266,239),stroke: 0.5,dash: dashed,color: "#DF4C32")
+    @line((266,168),(266,239),stroke: 0.5pt,dash: dashed,color: "#DF4C32")
 
     // 03  The opening quote projects left of the red text edge, aligning the R with the line below.
-    @line((250,423),(250,486),stroke: 0.55,color: "#DF4C32")
+    @line((250,423),(250,486),stroke: 0.55pt,color: "#DF4C32")
     @label((246,440),"“",size: 14pt,color: "#2449C5")
     @label((292,440),"Read the proof,”",size: 11pt,color: "#101D35")
     @label((290,455),"said the printer.",size: 11pt,color: "#101D35")
     @label((281,480),"text edge",size: 8pt,color: "#B43821")
-    @line((250,480),(260,480),stroke: 0.55,color: "#DF4C32")
+    @line((250,480),(260,480),stroke: 0.55pt,color: "#DF4C32")
 }
 @subsection(id: fine-type, style: pagePart) { Fine typography }
 @paragraph(style: pageIntro) { Look closely at pairs of letters, the edges of a line and the points where words break. These details depend on the font, language and width of the text. }
@@ -1504,7 +1504,7 @@ A specimen in Atlas.
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Kern a letter pair",pageRow) {
+    @source("01", "Kern a letter pair", band: pageRow) {
         @paragraph(style: explanation) { Kerning adjusts the space between particular letters. Compare the A and V. }
 ~~~notum
 @page(A4, features: {kern: 1})
@@ -1519,11 +1519,11 @@ AV
         @paragraph(style: values) { 1 enables kerning and 0 disables it. The font supplies the pair adjustments. }
     }
 
-    @source("02","Join letters",pageRow) {
+    @source("02", "Join letters", band: pageRow) {
         @paragraph(style: explanation) { A ligature lets a font draw a group of letters as a single glyph. }
 ~~~notum
 @page(A4, font: pagella,
-      features: "liga=1,kern=1")
+      features: {liga: 1, kern: 1})
 office
 ~~~
     }
@@ -1537,7 +1537,7 @@ office
         @paragraph(style: values) { A font may join only some combinations. The spelling stays the same. }
     }
 
-    @source("03","Align punctuation",pageRow) {
+    @source("03", "Align punctuation", band: pageRow) {
         @paragraph(style: explanation) { Let the opening quotation mark hang slightly into the margin of a body line. }
 ~~~notum
 @page(A4, optical: on)
@@ -1551,7 +1551,7 @@ office
         @paragraph(style: values) { Selected punctuation can extend past the left or right edge of justified body lines. }
     }
 
-    @source("04","Break long words",pageRow) {
+    @source("04", "Break long words", band: pageRow) {
         @paragraph(style: explanation) { Allow US English breaks in a narrow measure. Set French for the next line. }
 ~~~notum
 @page(A4, language: "en-US",
@@ -1576,43 +1576,43 @@ hyphenation
 @lessonFoot() { [Paragraph flow  →](#flow) }
 
 @pagebreak
-@illustratedPage("TYPOGRAPHY / 14",4,pageRow,
-    "The label moves to the next page so the first line of the description follows it. At least two lines of the paragraph remain together before the break. At least two closing lines stay together at the start of the next page. Proofs spans the full measure. Roman and Italic begin separate columns beneath it.") {
+@illustratedPage("TYPOGRAPHY / 14", rows: 4, band: pageRow,
+    description: "The label moves to the next page so the first line of the description follows it. At least two lines of the paragraph remain together before the break. At least two closing lines stay together at the start of the next page. Proofs spans the full measure. Roman and Italic begin separate columns beneath it.") {
     // 01  The label moves to the next page so the first line of the description follows it.
     @for x in [3,64] {
-        @rect((${237+x},169),(${237+x+50},242),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.55)
+        @rect((237 + x,169),(237 + x + 50,242),fill: "#FFFFFF",color: "#A1A7AB",stroke: 0.55pt)
     }
     @for i in 0..8 {
-        @line((246,${158+20+6*i}),(284,${158+20+6*i}),color: "#A1A7AB",stroke: 1)
+        @line((246,158 + 20 + 6 * i),(284,158 + 20 + 6 * i),color: "#A1A7AB",stroke: 1pt)
     }
-    @arrow((262,232),(297,232),color: "#DF4C32",stroke: 0.7)
+    @arrow((262,232),(297,232),color: "#DF4C32",stroke: 0.7pt)
     @label((326,180),"Proof no. 1",size: 7.5pt,color: "#2449C5")
-    @line((307,188),(345,188),color: "#2449C5",stroke: 1.4)
-    @line((307,194),(333,194),color: "#A1A7AB",stroke: 1)
+    @line((307,188),(345,188),color: "#2449C5",stroke: 1.4pt)
+    @line((307,194),(333,194),color: "#A1A7AB",stroke: 1pt)
 
     // 02  At least two lines of the paragraph remain together before the break.
-    @rect((250,292),(341,361),color: "#A1A7AB",fill: "#FFFFFF",stroke: 0.6)
+    @rect((250,292),(341,361),color: "#A1A7AB",fill: "#FFFFFF",stroke: 0.6pt)
     @for i in 0..5 {
-        @line((259,${283+17+6*i}),(329,${283+17+6*i}),stroke: 1,color: "#A1A7AB")
+        @line((259,283 + 17 + 6 * i),(329,283 + 17 + 6 * i),stroke: 1pt,color: "#A1A7AB")
     }
-    @for y in [59,67] { @line((259,${283+y}),(329,${283+y}),stroke: 1.6,color: "#2449C5") }
-    @polyline((333,340),(336,340),(336,352),(333,352),color: "#DF4C32",stroke: 0.75)
+    @for y in [59,67] { @line((259,283 + y),(329,283 + y),stroke: 1.6pt,color: "#2449C5") }
+    @polyline((333,340),(336,340),(336,352),(333,352),color: "#DF4C32",stroke: 0.75pt)
     @label((295,372),"Before the break",size: 8pt,color: "#334762")
 
     // 03  At least two closing lines stay together at the start of the next page.
-    @rect((250,417),(341,486),color: "#A1A7AB",fill: "#FFFFFF",stroke: 0.6)
-    @line((259,428),(329,428),stroke: 1.6,color: "#2449C5")
-    @line((259,436),(305,436),stroke: 1.6,color: "#2449C5")
-    @polyline((333,426),(336,426),(336,438),(333,438),color: "#DF4C32",stroke: 0.75)
+    @rect((250,417),(341,486),color: "#A1A7AB",fill: "#FFFFFF",stroke: 0.6pt)
+    @line((259,428),(329,428),stroke: 1.6pt,color: "#2449C5")
+    @line((259,436),(305,436),stroke: 1.6pt,color: "#2449C5")
+    @polyline((333,426),(336,426),(336,438),(333,438),color: "#DF4C32",stroke: 0.75pt)
     @for i in 0..5 {
-        @line((259,${408+44+6*i}),(329,${408+44+6*i}),stroke: 1,color: "#A1A7AB")
+        @line((259,408 + 44 + 6 * i),(329,408 + 44 + 6 * i),stroke: 1pt,color: "#A1A7AB")
     }
     @label((295,497),"After the break",size: 8pt,color: "#334762")
 
     // 04  Proofs spans the full measure. Roman and Italic begin separate columns beneath it.
     @rect((242,544),(349,567),fill: "#E3EBF8",color: none)
     @label((295.5,555),"Proofs",size: 12pt,color: "#2449C5")
-    @line((295.5,574),(295.5,620),color: "#A1A7AB",stroke: 0.5)
+    @line((295.5,574),(295.5,620),color: "#A1A7AB",stroke: 0.5pt)
     @label((267,583),"Roman",size: 9pt,color: "#101D35")
     @label((324,583),"Italic",size: 9pt,color: "#101D35")
 }
@@ -1622,7 +1622,7 @@ hyphenation
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Keep a label with its text",pageRow) {
+    @source("01", "Keep a label with its text", band: pageRow) {
         @paragraph(style: explanation) { Keep the label on the same page as the start of the description. }
 ~~~notum
 @paragraph(keep_next: on) {
@@ -1638,7 +1638,7 @@ The ink has dried.
         @paragraph(style: values) { An explicit page or column break takes priority. }
     }
 
-    @source("02","Protect the opening lines",pageRow) {
+    @source("02", "Protect the opening lines", band: pageRow) {
         @paragraph(style: explanation) { An orphan is an opening line left alone at the foot of a column or page. }
 ~~~notum
 @paragraph(orphans: 2) {
@@ -1654,7 +1654,7 @@ The ink has dried.
         @paragraph(style: values) { Set the limit to 2 to keep at least two opening lines on the first sheet. }
     }
 
-    @source("03","Protect the closing lines",pageRow) {
+    @source("03", "Protect the closing lines", band: pageRow) {
         @paragraph(style: explanation) { A widow is a closing line that moves to the next page or column on its own. }
 ~~~notum
 @paragraph(widows: 2, orphans: 2) {
@@ -1670,7 +1670,7 @@ The ink has dried.
         @paragraph(style: values) { If you set just one of the two limits, the other defaults to 2. }
     }
 
-    @source("04","Span the columns",pageRow) {
+    @source("04", "Span the columns", band: pageRow) {
         @paragraph(style: explanation) { Span the page with one heading. }
 ~~~notum
 @columns(2) {
@@ -1694,11 +1694,11 @@ The ink has dried.
 // The leaders sit directly below the selectable source lines. The final
 // diagram spans the three content tracks to show the complete expression.
 @pagebreak
-@illustratedPage("REFERENCE / 15",3,pageRow,"An at sign between two braces.") {
+@illustratedPage("REFERENCE / 15", rows: 3, band: pageRow, description: "An at sign between two braces.") {
     // The sign that opens a command, held between a pair of drawn braces.
     @label((402,88),"@",size: 59pt,color: "#101D35")
-    @path("M 371 62 C 348 62 367 90 345 91 C 367 92 348 120 371 120",color: "#EB4522",stroke: 3)
-    @path("M 433 62 C 456 62 437 90 459 91 C 437 92 456 120 433 120",color: "#2449C5",stroke: 3)
+    @path("M 371 62 C 348 62 367 90 345 91 C 367 92 348 120 371 120",color: "#EB4522",stroke: 3pt)
+    @path("M 433 62 C 456 62 437 90 459 91 C 437 92 456 120 433 120",color: "#2449C5",stroke: 3pt)
 }
 @section(id: commands, style: pageTitle) { Anatomy of a command }
 @artIntro() { The name tells Notum what to do. Arguments supply settings. The content block holds the material to typeset. }
@@ -1706,14 +1706,14 @@ The ink has dried.
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Name and content",pageRow) {
+    @source("01", "Name and content", band: pageRow) {
         @paragraph(style: explanation) { Start with an at sign and a command name. Put the words inside braces. }
 ~~~notum
 @paragraph { Type specimen }
 ~~~
         @draw(alt: "The at sign starts the command. Paragraph is its name. The braces enclose the content block.") {
             @canvas(width: 174,height: 40)
-            @with(color: "#DF4C32",stroke: 0.6) {
+            @with(color: "#DF4C32",stroke: 0.6pt) {
                 @polyline((2.2,1),(2.2,19),(12,19),(12,24))
                 @line((5,1),(44,1))
                 @polyline((25,1),(25,8),(54,8),(54,15))
@@ -1735,14 +1735,14 @@ The ink has dried.
         @paragraph(style: values) { Braces mark the start and end of the block. They disappear in print. }
     }
 
-    @source("02","Unnamed argument",pageRow) {
+    @source("02", "Unnamed argument", band: pageRow) {
         @paragraph(style: explanation) { The first argument sets the kind of list. Its position gives it meaning. }
 ~~~notum
 @list(ordered) { Roman }
 ~~~
         @draw(alt: "Parentheses enclose the argument list. Ordered is the unnamed, or positional, argument.") {
             @canvas(width: 174,height: 41)
-            @with(color: "#DF4C32",stroke: 0.6) {
+            @with(color: "#DF4C32",stroke: 0.6pt) {
                 @line((27,1),(58,1))
                 @polyline((42,1),(42,10),(102,10),(102,16))
                 @polyline((24.5,1),(24.5,21),(60.3,21),(60.3,14))
@@ -1765,14 +1765,14 @@ The ink has dried.
         @paragraph(style: values) { This spells out the same setting. Supply it only once. }
     }
 
-    @source("03","Named argument",pageRow) {
+    @source("03", "Named argument", band: pageRow) {
         @paragraph(style: explanation) { Write the name, a colon and the value. Here the value includes a unit. }
 ~~~notum
 @paragraph(size: 18pt) { Ink }
 ~~~
         @draw(alt: "Size names the setting. The colon separates it from the value, 18 points.") {
             @canvas(width: 174,height: 41)
-            @with(color: "#DF4C32",stroke: 0.6) {
+            @with(color: "#DF4C32",stroke: 0.6pt) {
                 @line((49,1),(67,1))
                 @polyline((58,1),(58,9),(26,9),(26,16))
                 @line((69.2,1),(69.2,25))
@@ -1807,7 +1807,7 @@ The ink has dried.
             @label((162,41),"8mm",size: 15pt,color: "#B43821")
             @label((184,41),")",size: 15pt,color: "#101D35")
             @label((289,41),"{ A proof in two columns. }",size: 15pt,color: "#101D35")
-            @with(color: "#DF4C32",stroke: 0.65) {
+            @with(color: "#DF4C32",stroke: 0.65pt) {
                 @line((18,30),(18,17))
                 @polyline((26,51),(26,55),(81,55),(81,51))
                 @line((54,55),(54,65))
@@ -1836,7 +1836,7 @@ The ink has dried.
 // 5  Lists and code
 // Bullets and numbers
 @pagebreak
-@pageHead("LISTS AND CODE / 16",4,pageRow) {}
+@pageHead("LISTS AND CODE / 16", rows: 4, band: pageRow) {}
 @section(id: lists, style: pageTitle) { Lists and code }
 @subsection(id: list-basics, style: firstTopic) { Bullets and numbers }
 @paragraph(style: pageIntro, space_after: 10pt) { Use bullets for a set of materials and numbers for steps to follow in order. }
@@ -1844,7 +1844,7 @@ The ink has dried.
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Bullet shorthand",pageRow) {
+    @source("01", "Bullet shorthand", band: pageRow) {
         @paragraph(style: explanation) { Start each line with a dash and a space. }
 ~~~notum
 - Paper
@@ -1864,7 +1864,7 @@ The ink has dried.
         @paragraph(style: values) { Ends the list. }
     }
 
-    @source("02","The list command",pageRow) {
+    @source("02", "The list command", band: pageRow) {
         @paragraph(style: explanation) { Write one item per line. }
 ~~~notum
 @list(unordered) {
@@ -1888,7 +1888,7 @@ The ink has dried.
         @paragraph(style: values) { Omit the parentheses to use the default. }
     }
 
-    @source("03","Numbered shorthand",pageRow) {
+    @source("03", "Numbered shorthand", band: pageRow) {
         @paragraph(style: explanation) { Add a full stop, then a space. }
 ~~~notum
 1. Set the type.
@@ -1906,7 +1906,7 @@ The ink has dried.
         @paragraph(style: values) { The first number sets the starting point. Notum counts up from there. }
     }
 
-    @source("04","The ordered list command",pageRow) {
+    @source("04", "The ordered list command", band: pageRow) {
         @paragraph(style: explanation) { Move a line to reorder the steps. }
 ~~~notum
 @list(ordered) {
@@ -1934,14 +1934,14 @@ The ink has dried.
 
 // Nested lists
 @pagebreak
-@pageHead("LISTS AND CODE / 17",4,pageRow) {}
+@pageHead("LISTS AND CODE / 17", rows: 4, band: pageRow) {}
 @subsection(id: list-nesting, style: pagePart) { Nested lists }
 @paragraph(style: pageIntro) { Indent an item to put it under the one above. Return to the earlier indentation to resume the parent list. A child list can use a different kind of marker. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Mix numbers and bullets",pageRow) {
+    @source("01", "Mix numbers and bullets", band: pageRow) {
         @paragraph(style: explanation) { Use numbers for the steps and bullets for the details to check. }
 ~~~notum
 1. Check the type.
@@ -1963,7 +1963,7 @@ The ink has dried.
         @paragraph(style: values) { Counts as four spaces. }
     }
 
-    @source("02","Keep the markers",pageRow) {
+    @source("02", "Keep the markers", band: pageRow) {
         @paragraph(style: explanation) { Give each item its own marker. }
 ~~~notum
 @list(markers: on) {
@@ -1989,7 +1989,7 @@ The ink has dried.
         @paragraph(style: values) { Use the list kind for all items instead. }
     }
 
-    @source("03","Start at another number",pageRow) {
+    @source("03", "Start at another number", band: pageRow) {
         @paragraph(style: explanation) { Continue a sequence from an earlier page. Only the first number sets the count. }
 ~~~notum
 4. Fold the sheet.
@@ -2009,7 +2009,7 @@ The ink has dried.
         @paragraph(style: values) { A repeated 1 still gives the next number. }
     }
 
-    @source("04","Continue an item",pageRow) {
+    @source("04", "Continue an item", band: pageRow) {
         @paragraph(style: explanation) { Indent the next line without adding a marker. It joins the previous line. }
 ~~~notum
 - Check the spacing
@@ -2033,14 +2033,14 @@ The ink has dried.
 
 // Code blocks
 @pagebreak
-@pageHead("LISTS AND CODE / 18",4,pageRow) {}
+@pageHead("LISTS AND CODE / 18", rows: 4, band: pageRow) {}
 @subsection(id: code-blocks, style: pagePart) { Code blocks }
-@paragraph(style: pageIntro) { Use a code block to print source exactly as written. The first two examples show the same lines of Notum. The last two change how those lines appear. }
+@paragraph(style: pageIntro) { Use a code block to print source exactly as written. A fence can hold an unfinished example, even when you add line numbers or a frame. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Fenced shorthand",pageRow) {
+    @source("01", "Fenced shorthand", band: pageRow) {
         @paragraph(style: explanation) { Put a fence on its own line above and below the source. }
 ~~~notum
 ```notum
@@ -2062,7 +2062,7 @@ The ink has dried.
         @paragraph(style: values) { Name the language after the opening fence. }
     }
 
-    @source("02","The code command",pageRow) {
+    @source("02", "The code command", band: pageRow) {
         @paragraph(style: explanation) { Enclose the same lines in a content block. Commands inside it print as text. }
 ~~~notum
 @code(language: notum) {
@@ -2081,27 +2081,27 @@ The ink has dried.
         @code(style: option) {language}
         @paragraph(style: values) { Use a name such as notum. }
         @code(style: option) {Braces}
-        @paragraph(style: values) { Balance all braces inside the block. Use a fence for an unfinished example. }
+        @paragraph(style: values) { Braces inside this form must balance. A fence also accepts a lone brace. }
     }
 
-    @source("03","Number the lines",pageRow) {
-        @paragraph(style: explanation) { Add a frame and line numbers. }
+    @source("03", "Show an unfinished block", band: pageRow) {
+        @paragraph(style: explanation) { Put a bare fence on the next line. }
 ~~~notum
-@code(frame: on, numbers: on,
-      highlight: on,
-      monospace: on) {
-@let size = 12
-@title { Proof }
-}
+@code(language: notum, frame: on,
+      numbers: on, highlight: on)
+```
+@paragraph {
+  Hello
+```
 ~~~
     }
     @resultCell(26) {
-@code(frame: on, numbers: on,
-      highlight: on,
-      monospace: on) {
-@let size = 12
-@title { Proof }
-}
+@code(language: notum, frame: on,
+      numbers: on, highlight: on)
+```
+@paragraph {
+  Hello
+```
     }
     @cell {
         @code(style: option) {frame · numbers}
@@ -2110,7 +2110,7 @@ The ink has dried.
         @paragraph(style: values) { Colour the syntax and use fixed-width letters. }
     }
 
-    @source("04","Style the listing",pageRow) {
+    @source("04", "Style the listing", band: pageRow) {
         @paragraph(style: explanation) { Use one ink on a pale ground. }
 ~~~notum
 @code(frame: on, color: ink,
@@ -2142,13 +2142,13 @@ The ink has dried.
 
 // 6  Links and notes
 @pagebreak
-@illustratedPage("LINKS AND NOTES / 19",4,pageRow,"A blue link interlocks with a vermilion one.") {
+@illustratedPage("LINKS AND NOTES / 19", rows: 4, band: pageRow, description: "A blue link interlocks with a vermilion one.") {
     // Two links. Redraw the near arc so each passes over and under the other.
-    @path("M 347 103 C 344 93 357 80 376 74 C 396 68 414 71 417 81 C 420 91 407 104 388 110 C 368 116 350 113 347 103 Z",color: "#2449C5",stroke: 7)
-    @ellipse((422,92),37,19,rotate: -18,stroke: 11,color: white)
-    @ellipse((422,92),37,19,rotate: -18,stroke: 7,color: "#EB4522")
-    @for pen in [[11,"#FFFFFF"],[7,"#2449C5"]] {
-        @bezier((376,74),(396,68),(414,71),(417,81),stroke: ${pen[0]},color: "${pen[1]}")
+    @path("M 347 103 C 344 93 357 80 376 74 C 396 68 414 71 417 81 C 420 91 407 104 388 110 C 368 116 350 113 347 103 Z",color: "#2449C5",stroke: 7pt)
+    @ellipse((422,92),37,19,rotate: -18,stroke: 11pt,color: white)
+    @ellipse((422,92),37,19,rotate: -18,stroke: 7pt,color: "#EB4522")
+    @for pen in [[11pt,"#FFFFFF"],[7pt,"#2449C5"]] {
+        @bezier((376,74),(396,68),(414,71),(417,81),stroke: pen[0],color: pen[1])
     }
 }
 @section(id: links, style: pageTitle) { Links and notes }
@@ -2157,7 +2157,7 @@ The ink has dried.
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Link to a heading",pageRow) {
+    @source("01", "Link to a heading", band: pageRow) {
         @paragraph(style: explanation) { Put the words to print in brackets and the destination in parentheses. }
 ~~~notum
 See [paper sizes](#paper).
@@ -2173,7 +2173,7 @@ See [paper sizes](#paper).
         @paragraph(style: values) { Omit the link text to print the section number. }
     }
 
-    @source("02","Refer to a label",pageRow) {
+    @source("02", "Refer to a label", band: pageRow) {
         @paragraph(style: explanation) { Give the reference a name or let Notum supply the number. }
 ~~~notum
 See @ref(paper,
@@ -2194,7 +2194,7 @@ See @ref(paper).
         @paragraph(style: values) { Optional quoted text replaces the whole reference. }
     }
 
-    @source("03","Link to a website",pageRow) {
+    @source("03", "Link to a website", band: pageRow) {
         @paragraph(style: explanation) { Follow the words in brackets with the full web address. }
 ~~~notum
 [W3C](https://w3.org)
@@ -2210,7 +2210,7 @@ See @ref(paper).
         @paragraph(style: values) { Choose a short name that identifies the site. }
     }
 
-    @source("04","The link command",pageRow) {
+    @source("04", "The link command", band: pageRow) {
         @paragraph(style: explanation) { Move the URL into the argument list and the words into the content block. }
 ~~~notum
 @link("https://w3.org") { W3C }
@@ -2229,28 +2229,28 @@ See @ref(paper).
 @lessonFoot() { [Footnotes and margin notes  →](#notes) }
 
 @pagebreak
-@illustratedPage("LINKS AND NOTES / 20",4,pageRow,
-    "A note marker after proof and one after the full stop both lead to a note at the bottom. Too pale sits beside Check the ink.") {
+@illustratedPage("LINKS AND NOTES / 20", rows: 4, band: pageRow,
+    description: "A note marker after proof and one after the full stop both lead to a note at the bottom. Too pale sits beside Check the ink.") {
     // The first two proofs differ only in the position of the note marker.
     @for y in [159,284] {
-        @rect((246,${y}),(345,${y+96}),fill: white,color: "#A1A7AB",stroke: 0.5)
-        @label((293,${y+16}),"A proof shows errors.",size: 8pt,color: "#101D35")
+        @rect((246,y),(345,y + 96),fill: white,color: "#A1A7AB",stroke: 0.5pt)
+        @label((293,y + 16),"A proof shows errors.",size: 8pt,color: "#101D35")
         @for i in 0..4 {
-            @line((255,${y+27+6*i}),(335,${y+27+6*i}),color: "#C3CBD3",stroke: 0.8)
+            @line((255,y + 27 + 6 * i),(335,y + 27 + 6 * i),color: "#C3CBD3",stroke: 0.8pt)
         }
-        @line((255,${y+51}),(309,${y+51}),color: "#C3CBD3",stroke: 0.8)
-        @line((255,${y+72}),(286,${y+72}),color: "#DF4C32",stroke: 0.6)
-        @label((281,${y+81}),"1. A trial print.",size: 8pt,color: "#101D35")
+        @line((255,y + 51),(309,y + 51),color: "#C3CBD3",stroke: 0.8pt)
+        @line((255,y + 72),(286,y + 72),color: "#DF4C32",stroke: 0.6pt)
+        @label((281,y + 81),"1. A trial print.",size: 8pt,color: "#101D35")
     }
     @label((283,170),"1",size: 6pt,color: "#B43821")
     @label((332,295),"1",size: 6pt,color: "#B43821")
     // A margin note follows the paragraph horizontally.
-    @rect((241,423),(350,494),fill: white,color: "#A1A7AB",stroke: 0.5)
-    @line((310,431),(310,485),color: "#DF4C32",stroke: 0.5,dash: dotted)
+    @rect((241,423),(350,494),fill: white,color: "#A1A7AB",stroke: 0.5pt)
+    @line((310,431),(310,485),color: "#DF4C32",stroke: 0.5pt,dash: dotted)
     @label((277,439),"Check the ink.",size: 8pt,color: "#101D35")
     @label((330,439),"Too pale",size: 7.5pt,color: "#B43821")
     @for i in 0..5 {
-        @line((250,${450+i*6}),(304,${450+i*6}),color: "#C3CBD3",stroke: 0.8)
+        @line((250,450 + i * 6),(304,450 + i * 6),color: "#C3CBD3",stroke: 0.8pt)
     }
 }
 @subsection(id: notes, style: pagePart) { Footnotes and margin notes }
@@ -2259,7 +2259,7 @@ See @ref(paper).
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Mark a word",pageRow) {
+    @source("01", "Mark a word", band: pageRow) {
         @paragraph(style: explanation) { Put the note immediately after the word it explains. }
 ~~~notum
 A proof@footnote{A trial print.}
@@ -2274,7 +2274,7 @@ shows errors.
         @paragraph(style: values) { Put the explanation inside the braces. Notum adds the number. }
     }
 
-    @source("02","Note a whole paragraph",pageRow) {
+    @source("02", "Note a whole paragraph", band: pageRow) {
         @paragraph(style: explanation) { Start the note on its own line just after the paragraph. }
 ~~~notum
 A proof shows errors.
@@ -2289,7 +2289,7 @@ A proof shows errors.
         @paragraph(style: values) { Use one separate note per paragraph. }
     }
 
-    @source("03","Write in the margin",pageRow) {
+    @source("03", "Write in the margin", band: pageRow) {
         @paragraph(style: explanation) { Keep a short editorial comment beside the line it concerns. }
 ~~~notum
 Check the ink.
@@ -2304,7 +2304,7 @@ Check the ink.
         @paragraph(style: values) { Leave a generous margin for the note. }
     }
 
-    @source("04","Give the reader a choice",pageRow) {
+    @source("04", "Give the reader a choice", band: pageRow) {
         @paragraph(style: explanation) { Use a link when the explanation already has a place in the book. }
 ~~~notum
 Check the [type size](#type)
@@ -2323,14 +2323,14 @@ and [line breaks](#flow).
 
 // 7  Citations and bibliography
 @pagebreak
-@pageHead("CITATIONS / 21",4,pageRow) {}
+@pageHead("CITATIONS / 21", rows: 4, band: pageRow) {}
 @section(id: citations, style: pageTitle) { Citations and bibliography }
 @paragraph(style: pageIntro) { Give each work a key, cite it in the text and finish with a bibliography. These examples use two sample books by Ada Bell and May Reed. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Register a book",pageRow) {
+    @source("01", "Register a book", band: pageRow) {
         @paragraph(style: explanation) { Place the record before the text. }
 ~~~notum
 @sources {
@@ -2352,7 +2352,7 @@ and [line breaks](#flow).
         @paragraph(style: values) { Use a quoted path in place of the block. }
     }
 
-    @source("02","Cite a page",pageRow) {
+    @source("02", "Cite a page", band: pageRow) {
         @paragraph(style: explanation) { Put the key in brackets with an at sign. Add a page to locate a passage. }
 ~~~notum
 See [@bell, p. 12].
@@ -2368,7 +2368,7 @@ See [@bell, p. 12].
         @paragraph(style: values) { Use one key with a page. }
     }
 
-    @source("03","Compare two books",pageRow) {
+    @source("03", "Compare two books", band: pageRow) {
         @paragraph(style: explanation) { Add a second record with the key reed. Cite both in one set of brackets. }
 ~~~notum
 Compare [@bell; @reed].
@@ -2384,7 +2384,7 @@ Compare [@bell; @reed].
         @paragraph(style: values) { A citation uses a source key. A link uses a label. }
     }
 
-    @source("04","Print the references",pageRow) {
+    @source("04", "Print the references", band: pageRow) {
         @paragraph(style: explanation) { Put the bibliography last. Here the same citation uses author and year. }
 ~~~notum
 See [@bell, p. 12].
@@ -2408,14 +2408,14 @@ See [@bell, p. 12].
 
 // 8  Themes and styles
 @pagebreak
-@illustratedPage("THEMES AND STYLES / 22",4,pageRow,"Two halftone discs share a dot pattern in different inks.") {
+@illustratedPage("THEMES AND STYLES / 22", rows: 4, band: pageRow, description: "Two halftone discs share a dot pattern in different inks.") {
     // Halftone screens. Vary the radius of each dot with its distance from the centre.
     @for plate in [[378,"#2449C5"],[424,"#EB4522"]] {
         @for i in -6..=6 {
             @for j in -6..=6 {
                 @let r = 2.5-0.06*(i*i+j*j)
                 @if r > 0.15 {
-                    @circle((${plate[0]+i*5},${92+j*5}),${r},fill: "${plate[1]}",color: none)
+                    @circle((plate[0] + i * 5,92 + j * 5),r,fill: plate[1],color: none)
                 }
             }
         }
@@ -2427,7 +2427,7 @@ See [@bell, p. 12].
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Set a default",pageRow) {
+    @source("01", "Set a default", band: pageRow) {
         @paragraph(style: explanation) { Put the theme before the page. }
 ~~~notum
 @theme(default) {
@@ -2447,10 +2447,10 @@ First proof
         @paragraph(style: values) { Set the paper colour and the body text separately. }
     }
 
-    @source("02","Name a style",pageRow) {
+    @source("02", "Name a style", band: pageRow) {
         @paragraph(style: explanation) { Define a rule before using it. }
 ~~~notum
-@style ink {
+@style(ink) {
   face: italic, color: blue
 }
 @paragraph(style: ink) { Proof }
@@ -2461,15 +2461,15 @@ First proof
     }
     @cell {
         @code(style: option) {style}
-        @paragraph(style: values) { A bare style name targets paragraphs. }
+        @paragraph(style: values) { Use ink on any command that accepts both fields. }
         @code(style: option) {for}
-        @paragraph(style: values) { Give another target explicitly, as in `for code`. }
+        @paragraph(style: values) { Use `for: code` to restrict a style to code. }
     }
 
-    @source("03","Extend a style",pageRow) {
+    @source("03", "Extend a style", band: pageRow) {
         @paragraph(style: explanation) { Keep the italic face from ink. Give the new style a larger size. }
 ~~~notum
-@style large extends ink {
+@style(large, extends: ink) {
   size: 16pt
 }
 @paragraph(style: large) { Proof }
@@ -2480,12 +2480,12 @@ First proof
     }
     @cell {
         @code(style: option) {extends}
-        @paragraph(style: values) { Name an earlier, compatible style. }
+        @paragraph(style: values) { Inherit the earlier style and any target restriction. }
         @code(style: option) {style: [ink, large]}
         @paragraph(style: values) { Apply a list from left to right. Later choices win. }
     }
 
-    @source("04","Limit a change",pageRow) {
+    @source("04", "Limit a change", band: pageRow) {
         @paragraph(style: explanation) { Set both lines in blue, then override the second line locally. }
 ~~~notum
 @with(color: blue) {
@@ -2511,30 +2511,30 @@ First proof
 
 // 9  Flow and columns
 @pagebreak
-@illustratedPage("FLOW AND COLUMNS / 23",4,pageRow,
-    "Two equal columns flow from left to right. A break starts Italic at the top. Fractional columns split 1 to 2. Proofs spans both columns.") {
+@illustratedPage("FLOW AND COLUMNS / 23", rows: 4, band: pageRow,
+    description: "Two equal columns flow from left to right. A break starts Italic at the top. Fractional columns split 1 to 2. Proofs spans both columns.") {
     // A text line runs down a column before moving across the gap.
     @for y in [161,286,411,536] {
-        @rect((241,${y}),(350,${y+94}),color: "#A1A7AB",stroke: 0.5,fill: white)
+        @rect((241,y),(350,y + 94),color: "#A1A7AB",stroke: 0.5pt,fill: white)
     }
     @for x in [249,300] {
         @for i in 0..8 {
-            @line((${x},${173+i*7}),(${x+41},${173+i*7}),color: "#8396B1",stroke: 1)
+            @line((x,173 + i * 7),(x + 41,173 + i * 7),color: "#8396B1",stroke: 1pt)
         }
-        @line((${x},229),(${x+26},229),color: "#8396B1",stroke: 1)
+        @line((x,229),(x + 26,229),color: "#8396B1",stroke: 1pt)
     }
-    @arrow((258,241),(329,241),color: "#DF4C32",stroke: 0.6)
+    @arrow((258,241),(329,241),color: "#DF4C32",stroke: 0.6pt)
     @label((269,305),"Roman",size: 10pt,color: "#101D35")
     @label((320,305),"Italic",size: 10pt,color: "#101D35")
-    @line((295,296),(295,370),color: "#DF4C32",stroke: 0.55,dash: dotted)
+    @line((295,296),(295,370),color: "#DF4C32",stroke: 0.55pt,dash: dotted)
     @for y in [422,429,436,443,450,457,464,471] {
-        @line((249,${y}),(277,${y}),color: "#2449C5",stroke: 1)
-        @line((286,${y}),(342,${y}),color: "#8396B1",stroke: 1)
+        @line((249,y),(277,y),color: "#2449C5",stroke: 1pt)
+        @line((286,y),(342,y),color: "#8396B1",stroke: 1pt)
     }
     @label((263,488),"1fr",size: 8pt,color: "#2449C5")
     @label((314,488),"2fr",size: 8pt,color: "#334762")
     @label((295,552),"Proofs",size: 12pt,color: "#101D35")
-    @line((249,562),(342,562),color: "#DF4C32",stroke: 0.7)
+    @line((249,562),(342,562),color: "#DF4C32",stroke: 0.7pt)
     @label((269,575),"Roman",size: 9pt,color: "#101D35")
     @label((320,575),"Italic",size: 9pt,color: "#101D35")
 }
@@ -2544,7 +2544,7 @@ First proof
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Divide a passage",pageRow) {
+    @source("01", "Divide a passage", band: pageRow) {
         @paragraph(style: explanation) { Split the text area into two equal measures with a gap between them. }
 ~~~notum
 @columns(2, gap: 6mm) {
@@ -2560,7 +2560,7 @@ First proof
         @paragraph(style: values) { A non-negative distance in mm. The default is 6 mm. }
     }
 
-    @source("02","Break at a chosen line",pageRow) {
+    @source("02", "Break at a chosen line", band: pageRow) {
         @paragraph(style: explanation) { Start the second specimen at the top of the next column. }
 ~~~notum
 @columns(2) {
@@ -2578,7 +2578,7 @@ First proof
         @paragraph(style: values) { Use off to leave the last columns uneven. }
     }
 
-    @source("03","Vary the widths",pageRow) {
+    @source("03", "Vary the widths", band: pageRow) {
         @paragraph(style: explanation) { Give the commentary twice the space of the narrow notes column. }
 ~~~notum
 @columns(widths: [1fr, 2fr],
@@ -2595,7 +2595,7 @@ First proof
         @paragraph(style: values) { One proportional share. Unequal tracks disable balancing. }
     }
 
-    @source("04","Span both columns",pageRow) {
+    @source("04", "Span both columns", band: pageRow) {
         @paragraph(style: explanation) { Run a title across the full width. }
 ~~~notum
 @columns(2) {
@@ -2618,29 +2618,29 @@ First proof
 
 // 10  Rows and grids
 @pagebreak
-@illustratedPage("ROWS AND GRIDS / 24",4,pageRow,
-    "Roman and Italic sit side by side. The type sizes occupy a narrow first track. Both final grids place Faces across the top, Roman below left and Italic below right.") {
+@illustratedPage("ROWS AND GRIDS / 24", rows: 4, band: pageRow,
+    description: "Roman and Italic sit side by side. The type sizes occupy a narrow first track. Both final grids place Faces across the top, Roman below left and Italic below right.") {
     // A pair, two shared tracks, a spanning cell and a named region map.
-    @rect((241,183),(293,214),color: "#9BADBF",fill: "#E3EBF8",stroke: 0.5)
-    @rect((298,183),(350,214),color: "#9BADBF",fill: white,stroke: 0.5)
+    @rect((241,183),(293,214),color: "#9BADBF",fill: "#E3EBF8",stroke: 0.5pt)
+    @rect((298,183),(350,214),color: "#9BADBF",fill: white,stroke: 0.5pt)
     @label((266,198),"Roman",size: 9pt,color: "#101D35")
     @label((324,198),"Italic",size: 9pt,color: "#101D35")
     @for y in [298,336] {
-        @rect((241,${y}),(275,${y+31}),color: "#9BADBF",fill: "#E3EBF8",stroke: 0.5)
-        @rect((281,${y}),(350,${y+31}),color: "#9BADBF",fill: white,stroke: 0.5)
+        @rect((241,y),(275,y + 31),color: "#9BADBF",fill: "#E3EBF8",stroke: 0.5pt)
+        @rect((281,y),(350,y + 31),color: "#9BADBF",fill: white,stroke: 0.5pt)
     }
     @label((258,314),"10",size: 9pt,color: "#2449C5")
     @label((315,314),"Text",size: 9pt,color: "#101D35")
     @label((258,352),"16",size: 9pt,color: "#2449C5")
     @label((315,352),"Title",size: 9pt,color: "#101D35")
     @for y in [423,548] {
-        @rect((241,${y}),(350,${y+31}),color: "#9BADBF",fill: "#E3EBF8",stroke: 0.5)
-        @label((295,${y+16}),"Faces",size: 10pt,color: "#2449C5")
+        @rect((241,y),(350,y + 31),color: "#9BADBF",fill: "#E3EBF8",stroke: 0.5pt)
+        @label((295,y + 16),"Faces",size: 10pt,color: "#2449C5")
         @for x in [241,298] {
-            @rect((${x},${y+37}),(${x+52},${y+68}),color: "#9BADBF",fill: white,stroke: 0.5)
+            @rect((x,y + 37),(x + 52,y + 68),color: "#9BADBF",fill: white,stroke: 0.5pt)
         }
-        @label((267,${y+53}),"Roman",size: 9pt,color: "#101D35")
-        @label((324,${y+53}),"Italic",size: 9pt,color: "#101D35")
+        @label((267,y + 53),"Roman",size: 9pt,color: "#101D35")
+        @label((324,y + 53),"Italic",size: 9pt,color: "#101D35")
     }
 }
 @section(id: grids, style: pageTitle) { Rows and grids }
@@ -2649,7 +2649,7 @@ First proof
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Put two boxes side by side",pageRow) {
+    @source("01", "Put two boxes side by side", band: pageRow) {
         @paragraph(style: explanation) { Give each face an equal share of the width after the gap. }
 ~~~notum
 @row(gap: 2mm) {
@@ -2666,7 +2666,7 @@ First proof
         @paragraph(style: values) { Use a percentage, a share such as 2fr, auto or fill. }
     }
 
-    @source("02","Share the widths",pageRow) {
+    @source("02", "Share the widths", band: pageRow) {
         @paragraph(style: explanation) { Make the second track twice as wide. }
 ~~~notum
 @grid(widths: [1fr, 2fr], gap: 2mm) {
@@ -2683,7 +2683,7 @@ First proof
         @paragraph(style: values) { Fill the slots from left to right. Complete the row before starting another. }
     }
 
-    @source("03","Span two tracks",pageRow) {
+    @source("03", "Span two tracks", band: pageRow) {
         @paragraph(style: explanation) { Let one heading cover both cells in the row below it. }
 ~~~notum
 @grid(columns: 2, gap: 2mm) {
@@ -2701,11 +2701,11 @@ First proof
         @paragraph(style: values) { Count consecutive tracks, including the space between them. }
     }
 
-    @source("04","Name the regions",pageRow) {
+    @source("04", "Name the regions", band: pageRow) {
         @paragraph(style: explanation) { Place cells by name. }
 ~~~notum
 @grid(columns: 2, gap: 2mm,
-      regions: "h h / a b") {
+      regions: [[h, h], [a, b]]) {
   @region(h) { Faces }
   @region(b) { Italic }
   @region(a) { Roman }
@@ -2715,7 +2715,7 @@ First proof
     @illustratedResult()
     @cell {
         @code(style: option) {regions}
-        @paragraph(style: values) { A slash starts another row. Repeat a name across adjacent tracks to merge them. }
+        @paragraph(style: values) { Each inner list is one row. Repeat a name across adjacent tracks to merge them. }
         @code(style: option) {@region}
         @paragraph(style: values) { The map determines reading order, even when b comes before a. }
     }
@@ -2724,14 +2724,14 @@ First proof
 
 // 11  Tables that read well
 @pagebreak
-@pageHead("TABLES / 25",4,pageRow) {}
+@pageHead("TABLES / 25", rows: 4, band: pageRow) {}
 @section(id: tables, style: pageTitle) { Tables that read well }
 @paragraph(style: pageIntro) { Start with a heading row. Separate cells with vertical bars and keep the same number of columns on every line. The first two tables use the same data. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Table shorthand",pageRow) {
+    @source("01", "Table shorthand", band: pageRow) {
         @paragraph(style: explanation) { Use outer bars on every row. The second line sets the alignment. }
 ~~~notum
 | Face   | Pt |
@@ -2753,7 +2753,7 @@ First proof
         @paragraph(style: values) { A colon at the left or right aligns the column to that edge. }
     }
 
-    @source("02","The table command",pageRow) {
+    @source("02", "The table command", band: pageRow) {
         @paragraph(style: explanation) { Name each alignment in order. }
 ~~~notum
 @table(align: [left, right]) {
@@ -2777,7 +2777,7 @@ First proof
         @paragraph(style: values) { Use lengths or the same tracks as a grid. }
     }
 
-    @source("03","Draw a grid",pageRow) {
+    @source("03", "Draw a grid", band: pageRow) {
         @paragraph(style: explanation) { Show every cell boundary. }
 ~~~notum
 @table(rules: grid,
@@ -2803,7 +2803,7 @@ First proof
         @paragraph(style: values) { Leave room around the contents. Use a length up to 72 pt. }
     }
 
-    @source("04","Merge two rows",pageRow) {
+    @source("04", "Merge two rows", band: pageRow) {
         @paragraph(style: explanation) { Give both sizes one family name. Skip the occupied slot on the next line. }
 ~~~notum
 @table(rules: grid) {
@@ -2831,16 +2831,16 @@ First proof
 
 // 12  Data and charts
 @pagebreak
-@illustratedPage("DATA AND CHARTS / 26",4,pageRow,"Three print runs of 20, 60 and 40 sheets. Only the middle one reaches the red line at 50.") {
+@illustratedPage("DATA AND CHARTS / 26", rows: 4, band: pageRow, description: "Three print runs of 20, 60 and 40 sheets. Only the middle one reaches the red line at 50.") {
     // The three print runs below, at 0.9 points per sheet.
     @for i in 0..3 {
         @let x = 349+36*i
         @let y = 116-0.9*[20,60,40][i]
-        @polygon((${x},${y}),(${x+14},${y+6}),(${x+14},122),(${x},116),fill: "#101D35",color: none)
-        @polygon((${x+14},${y+6}),(${x+28},${y}),(${x+28},116),(${x+14},122),fill: "#2449C5",color: none)
-        @polygon((${x},${y}),(${x+14},${y-6}),(${x+28},${y}),(${x+14},${y+6}),fill: "#B7D0EB",color: none)
+        @polygon((x,y),(x + 14,y + 6),(x + 14,122),(x,116),fill: "#101D35",color: none)
+        @polygon((x + 14,y + 6),(x + 28,y),(x + 28,116),(x + 14,122),fill: "#2449C5",color: none)
+        @polygon((x,y),(x + 14,y - 6),(x + 28,y),(x + 14,y + 6),fill: "#B7D0EB",color: none)
     }
-    @line((340,71),(463,71),stroke: 1,color: "#EB4522")
+    @line((340,71),(463,71),stroke: 1pt,color: "#EB4522")
     @circle((463,71),2.3,fill: "#EB4522",color: none)
 }
 @section(id: charts, style: pageTitle) { Data and charts }
@@ -2857,7 +2857,7 @@ First proof
 @grid(widths: [3%,42%,30%,25%], gap: 3mm) {
     @pageLabels()
 
-    @source("01","Name the data",pageRow) {
+    @source("01", "Name the data", band: pageRow) {
         @paragraph(style: explanation) { Give each column a heading. }
 ~~~notum
 @data(id: press) {
@@ -2878,7 +2878,7 @@ First proof
         @paragraph(style: values) { A quoted CSV path can replace the inline rows. }
     }
 
-    @source("02","Compare the runs",pageRow) {
+    @source("02", "Compare the runs", band: pageRow) {
         @paragraph(style: explanation) { Run supplies the categories. Sheets supplies the height of each bar. }
 ~~~notum
 @chart(data: press, type: bar,
@@ -2898,7 +2898,7 @@ First proof
         @paragraph(style: values) { Try line, bar or scatter. }
     }
 
-    @source("03","Select the fields",pageRow) {
+    @source("03", "Select the fields", band: pageRow) {
         @paragraph(style: explanation) { Name the columns explicitly. }
 ~~~notum
 @chart(data: press, height: 25mm,
@@ -2924,7 +2924,7 @@ First proof
         @paragraph(style: values) { Select a numeric field. CSV needs explicit fields. }
     }
 
-    @source("04","Mark the target",pageRow) {
+    @source("04", "Mark the target", band: pageRow) {
         @paragraph(style: explanation) { Only run B clears 50 sheets. }
 ~~~notum
 @chart(data: press, height: 25mm,
@@ -2952,7 +2952,7 @@ First proof
 
 // 13  Images and captions
 @pagebreak
-@pageHead("IMAGES AND CAPTIONS / 27",4,pageRow) {}
+@pageHead("IMAGES AND CAPTIONS / 27", rows: 4, band: pageRow) {}
 @section(id: images, style: pageTitle) { Images and captions }
 @paragraph(style: pageIntro) { Put mark.svg beside the manuscript for these examples. The handbook embeds the same ornament so the proof travels with the text. }
 
@@ -2962,14 +2962,14 @@ First proof
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Image shorthand",pageRow) {
+    @source("01", "Image shorthand", band: pageRow) {
         @paragraph(style: explanation) { Put the image on its own line. The quoted title becomes its caption. }
 ~~~notum
 ![Blue leaves](mark.svg "Ornament")
 ~~~
     }
     @resultCell(9) {
-        @figure("${printersMark}", alt: "Blue leaves", caption: "Ornament")
+        @figure(printersMark, alt: "Blue leaves", caption: "Ornament")
     }
     @cell {
         @code(style: option) {[description]}
@@ -2978,7 +2978,7 @@ First proof
         @paragraph(style: values) { Use a local SVG or PNG. }
     }
 
-    @source("02","The figure command",pageRow) {
+    @source("02", "The figure command", band: pageRow) {
         @paragraph(style: explanation) { The image and caption stay the same. Set each field by name. }
 ~~~notum
 @figure("mark.svg",
@@ -2987,7 +2987,7 @@ First proof
 ~~~
     }
     @resultCell(9) {
-        @figure("${printersMark}", alt: "Blue leaves", caption: "Ornament")
+        @figure(printersMark, alt: "Blue leaves", caption: "Ornament")
     }
     @cell {
         @code(style: option) {source}
@@ -2996,7 +2996,7 @@ First proof
         @paragraph(style: values) { Supply the caption once, as a field or in braces. }
     }
 
-    @source("03","Reduce the width",pageRow) {
+    @source("03", "Reduce the width", band: pageRow) {
         @paragraph(style: explanation) { Place a smaller ornament against the right edge of the text. }
 ~~~notum
 @figure("mark.svg", width: 60%,
@@ -3007,7 +3007,7 @@ First proof
 ~~~
     }
     @resultCell(14) {
-        @figure("${printersMark}", alt: "Blue leaves", caption: "Ornament", width: 60%, align: right)
+        @figure(printersMark, alt: "Blue leaves", caption: "Ornament", width: 60%, align: right)
     }
     @cell {
         @code(style: option) {width}
@@ -3016,7 +3016,7 @@ First proof
         @paragraph(style: values) { left, center or right. Height follows the proportions of the art. }
     }
 
-    @source("04","Link to the figure",pageRow) {
+    @source("04", "Link to the figure", band: pageRow) {
         @paragraph(style: explanation) { Give the figure a stable name and refer to it from the text. }
 ~~~notum
 @figure("mark.svg", id: leaf,
@@ -3027,23 +3027,23 @@ See @ref(leaf).
 ~~~
     }
     @resultCell(12) {
-        @figure("${printersMark}", alt: "Blue leaves", caption: "Ornament", id: leaf, height: 30pt)
+        @figure(printersMark, alt: "Blue leaves", caption: "Ornament", id: leaf, height: 30pt)
         @paragraph { See @ref(leaf). }
     }
     @cell {
         @code(style: option) {id}
         @paragraph(style: values) { A unique label. The number updates when figures move. }
         @code(style: option) {height}
-        @paragraph(style: values) { Limit the height in pt or mm without stretching. }
+        @paragraph(style: values) { Set a height limit in any absolute unit. }
     }
 }
 @lessonFoot() { [Draw with coordinates  →](#drawing) }
 
 // 14  Draw with coordinates
 @pagebreak
-@illustratedPage("DRAW WITH COORDINATES / 28",4,pageRow,"A dot at (70,30), two labelled points on one line, a blue ring with a pale centre and an 80 point dimension.") {
+@illustratedPage("DRAW WITH COORDINATES / 28", rows: 4, band: pageRow, description: "A dot at (70,30), two labelled points on one line, a blue ring with a pale centre and an 80 point dimension.") {
     // Locate a point
-    @grid((246,156),(346,226), step: 10, color: "#C9D0D9", stroke: 0.4)
+    @grid((246,156),(346,226), step: 10, color: "#C9D0D9", stroke: 0.4pt)
     @polyline((246,186),(316,186),(316,156), color: "#DF4C32", dash: dashed)
     @label((281,179),"70",size: 8pt,color: "#B43821")
     @label((323,171),"30",size: 8pt,color: "#B43821")
@@ -3051,7 +3051,7 @@ See @ref(leaf).
     // Name the endpoints
     @point(A,256,331)
     @point(B,336,331)
-    @line(A,B,stroke: 2)
+    @line(A,B,stroke: 2pt)
     @with(color: "#B43821") {
         @label(A,"A",position: above,size: 9pt)
         @label(B,"B",position: above,size: 9pt)
@@ -3059,8 +3059,8 @@ See @ref(leaf).
         @line((336,327),(336,337))
     }
     // Set the pen
-    @circle((296,446),24,color: blue,fill: light-blue,stroke: 3)
-    @line((296,446),(320,446),color: "#DF4C32",stroke: 0.8)
+    @circle((296,446),24,color: blue,fill: light-blue,stroke: 3pt)
+    @line((296,446),(320,446),color: "#DF4C32",stroke: 0.8pt)
     @dot((296,446),color: none,fill: "#DF4C32")
     @label((308,439),"24",size: 8pt,color: "#B43821")
     // Measure a width
@@ -3073,7 +3073,7 @@ See @ref(leaf).
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Locate a point",pageRow) {
+    @source("01", "Locate a point", band: pageRow) {
         @paragraph(style: explanation) { Set the drawing area and place a dot 70 points right and 30 down. }
 ~~~notum
 @draw {
@@ -3089,17 +3089,17 @@ See @ref(leaf).
         @code(style: option) {@canvas}
         @paragraph(style: values) { Set a positive width and height. Bare numbers are points. }
         @code(style: option) {(x,y)}
-        @paragraph(style: values) { Add pt or mm to specify a unit explicitly. }
+        @paragraph(style: values) { Use pt, mm, cm, in or px for lengths. }
     }
 
-    @source("02","Name the endpoints",pageRow) {
+    @source("02", "Name the endpoints", band: pageRow) {
         @paragraph(style: explanation) { Reuse A and B along a baseline. }
 ~~~notum
 @draw {
   @canvas(width: 100, height: 80)
   @point(A,10,50)
   @point(B,90,50)
-  @line(A,B,stroke: 2)
+  @line(A,B,stroke: 2pt)
 }
 ~~~
     }
@@ -3113,11 +3113,11 @@ See @ref(leaf).
         @paragraph(style: values) { Use two names, two pairs or one of each. }
     }
 
-    @source("03","Set the pen",pageRow) {
+    @source("03", "Set the pen", band: pageRow) {
         @paragraph(style: explanation) { Stroke the outline of a circle and fill its interior. }
 ~~~notum
 @draw(color: blue, fill: light-blue,
-      stroke: 3) {
+      stroke: 3pt) {
   @canvas(width: 100, height: 80)
   @circle((50,40),24)
 }
@@ -3130,10 +3130,10 @@ See @ref(leaf).
         @code(style: option) {color · fill}
         @paragraph(style: values) { Choose the edge and the interior independently. Use none to hide either. }
         @code(style: option) {stroke}
-        @paragraph(style: values) { A width above 0 and up to 64 pt. }
+        @paragraph(style: values) { Include a unit. Use a positive width up to 64 pt. }
     }
 
-    @source("04","Measure a width",pageRow) {
+    @source("04", "Measure a width", band: pageRow) {
         @paragraph(style: explanation) { Offset the dimension below the bottom edge of the rectangle. }
 ~~~notum
 @draw {
@@ -3157,23 +3157,23 @@ See @ref(leaf).
 
 // 15  Paths and curves
 @pagebreak
-@illustratedPage("PATHS AND CURVES / 29",4,pageRow,"One handle forms an arch and two make an S. A closed leaf repeats in blue, red and gold.") {
+@illustratedPage("PATHS AND CURVES / 29", rows: 4, band: pageRow, description: "One handle forms an arch and two make an S. A closed leaf repeats in blue, red and gold.") {
     // A family of cubic curves shares two endpoints. Mark the handles of one curve.
     @for i in -14..=14 {
-        @bezier((341,92),(${361+i},${20+i*3}),(${442+i},${164-i*3}),(462,92),stroke: 0.52,color: "#2449C5")
+        @bezier((341,92),(361 + i,20 + i * 3),(442 + i,164 - i * 3),(462,92),stroke: 0.52pt,color: "#2449C5")
     }
-    @with(color: "#EB4522",stroke: 0.65) {
+    @with(color: "#EB4522",stroke: 0.65pt) {
         @line((341,92),(374,61))
         @line((455,123),(462,92))
-        @bezier((341,92),(374,61),(455,123),(462,92),stroke: 1.8)
+        @bezier((341,92),(374,61),(455,123),(462,92),stroke: 1.8pt)
     }
     @for p in [[341,92],[374,61],[455,123],[462,92]] {
-        @circle((${p[0]},${p[1]}),2,fill: "#EB4522",color: none)
+        @circle((p[0],p[1]),2,fill: "#EB4522",color: none)
     }
     // One control point
     @polyline((254,218),(296,160),(338,218),color: "#DF4C32",dash: dashed)
     @dot((296,160),color: none,fill: "#DF4C32")
-    @quadratic((254,218),(296,160),(338,218),color: blue,stroke: 2)
+    @quadratic((254,218),(296,160),(338,218),color: blue,stroke: 2pt)
     // Two control points
     @with(color: "#DF4C32",dash: dashed) {
         @line((254,313),(266,281))
@@ -3181,7 +3181,7 @@ See @ref(leaf).
     }
     @dot((266,281),color: none,fill: "#DF4C32")
     @dot((326,345),color: none,fill: "#DF4C32")
-    @bezier((254,313),(266,281),(326,345),(338,313),color: blue,stroke: 2)
+    @bezier((254,313),(266,281),(326,345),(338,313),color: blue,stroke: 2pt)
     // Close a path
     @path("M 254 470 Q 254 418 282 418 Z",name: leaf,fill: blue,color: none)
     // Repeat the motif
@@ -3195,10 +3195,10 @@ See @ref(leaf).
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","One control point",pageRow) {
+    @source("01", "One control point", band: pageRow) {
         @paragraph(style: explanation) { The middle pair pulls the stroke towards the top of the canvas. }
 ~~~notum
-@draw(color: blue, stroke: 2) {
+@draw(color: blue, stroke: 2pt) {
   @quadratic((8,62),(50,4),(92,62))
 }
 ~~~
@@ -3213,10 +3213,10 @@ See @ref(leaf).
         @paragraph(style: values) { The curve bends towards this point. It need not touch it. }
     }
 
-    @source("02","Two control points",pageRow) {
+    @source("02", "Two control points", band: pageRow) {
         @paragraph(style: explanation) { Pull the left end up and the right end down to make an S. }
 ~~~notum
-@draw(color: blue, stroke: 2) {
+@draw(color: blue, stroke: 2pt) {
   @point(A,8,32)
   @point(B,92,32)
   @bezier(A,(20,0),(80,64),B)
@@ -3231,12 +3231,12 @@ See @ref(leaf).
         @paragraph(style: values) { The first control sets the starting direction. The second sets the approach to the end. }
     }
 
-    @source("03","Close a path",pageRow) {
+    @source("03", "Close a path", band: pageRow) {
         @paragraph(style: explanation) { Draw a leaf with a curved edge and a straight spine. }
 ~~~notum
 @draw(fill: blue, color: none) {
   @let d = "M 8 64 Q 8 12 36 12 Z"
-  @path("${d}", name: leaf)
+  @path(d, name: leaf)
 }
 ~~~
     }
@@ -3250,7 +3250,7 @@ See @ref(leaf).
         @paragraph(style: values) { Add straight or cubic segments in points. }
     }
 
-    @source("04","Repeat the motif",pageRow) {
+    @source("04", "Repeat the motif", band: pageRow) {
         @paragraph(style: explanation) { Insert these lines after the path, inside the same drawing. }
 ~~~notum
 @usepath(leaf, dx: 28, fill: red)
@@ -3271,14 +3271,14 @@ See @ref(leaf).
 
 // 16  Map a workflow
 @pagebreak
-@pageHead("MAP A WORKFLOW / 30",4,pageRow) {}
+@pageHead("MAP A WORKFLOW / 30", rows: 4, band: pageRow) {}
 @section(id: graphs, style: pageTitle) { Map a workflow }
 @paragraph(style: pageIntro) { Map the route from type to print. Each name introduces a node. Reuse its name to connect another step or to show a choice. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Join two stages",pageRow) {
+    @source("01", "Join two stages", band: pageRow) {
         @paragraph(style: explanation) { An arrow leads from the first name to the second. }
 ~~~notum
 @graph(direction: right) {
@@ -3298,7 +3298,7 @@ See @ref(leaf).
         @paragraph(style: values) { An undirected connection. Use it when either end can come first. }
     }
 
-    @source("02","Name a node",pageRow) {
+    @source("02", "Name a node", band: pageRow) {
         @paragraph(style: explanation) { Keep the short name in the source and print a longer label. }
 ~~~notum
 @graph(height: 72pt) {
@@ -3322,7 +3322,7 @@ See @ref(leaf).
         @paragraph(style: values) { Try pill, rect or circle. Set fill for the interior. }
     }
 
-    @source("03","Show a decision",pageRow) {
+    @source("03", "Show a decision", band: pageRow) {
         @paragraph(style: explanation) { Label each outgoing arrow. }
 ~~~notum
 @graph(height: 85pt) {
@@ -3348,7 +3348,7 @@ See @ref(leaf).
         @paragraph(style: values) { down, up, right or left. }
     }
 
-    @source("04","Group related stages",pageRow) {
+    @source("04", "Group related stages", band: pageRow) {
         @paragraph(style: explanation) { Keep Print outside the group. }
 ~~~notum
 @graph(height: 96pt, spacing: 9pt) {
@@ -3378,7 +3378,7 @@ See @ref(leaf).
 
 // 17  Label a schematic
 @pagebreak
-@illustratedPage("LABEL A SCHEMATIC / 31",4,pageRow,"A named resistor, two connected branches, a capacitor with ground and a labelled logic gate output.") {
+@illustratedPage("LABEL A SCHEMATIC / 31", rows: 4, band: pageRow, description: "A named resistor, two connected branches, a capacitor with ground and a labelled logic gate output.") {
     // Name a component
     @resistor((256,196),(336,196),name: R1,label: "10 kΩ",position: above)
     @label((256,196),"a",position: below,size: 8pt,color: "#B43821")
@@ -3404,7 +3404,7 @@ See @ref(leaf).
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Name a component",pageRow) {
+    @source("01", "Name a component", band: pageRow) {
         @paragraph(style: explanation) { The name identifies the pins. The label appears on the sheet. }
 ~~~notum
 @point(A,10,40)
@@ -3422,7 +3422,7 @@ See @ref(leaf).
         @paragraph(style: values) { Use quoted text or one inline formula. }
     }
 
-    @source("02","Join crossing wires",pageRow) {
+    @source("02", "Join crossing wires", band: pageRow) {
         @paragraph(style: explanation) { Place a junction exactly where the two wires cross. }
 ~~~notum
 @wire((10,38),(90,38))
@@ -3441,7 +3441,7 @@ See @ref(leaf).
         @paragraph(style: values) { Equal names connect points in one drawing. }
     }
 
-    @source("03","Use a terminal",pageRow) {
+    @source("03", "Use a terminal", band: pageRow) {
         @paragraph(style: explanation) { Attach ground to the second pin. The label stays upright. }
 ~~~notum
 @point(A,50,10)
@@ -3460,7 +3460,7 @@ See @ref(leaf).
         @paragraph(style: values) { All grounds in a drawing share GND. }
     }
 
-    @source("04","Connect a gate",pageRow) {
+    @source("04", "Connect a gate", band: pageRow) {
         @paragraph(style: explanation) { Address the output by name. }
 ~~~notum
 @gate(G1,(46,38),type: and)
@@ -3482,39 +3482,39 @@ See @ref(leaf).
 
 // 18  Plot a function
 @pagebreak
-@pageHead("PLOT A FUNCTION / 32",4,pageRow) {}
+@pageHead("PLOT A FUNCTION / 32", rows: 4, band: pageRow) {}
 @section(id: plots, style: pageTitle) { Plot a function }
 @paragraph(style: pageIntro) { Plot a curve in mathematical coordinates. Here y increases upwards. Set both intervals to control the part of the curve that appears. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Choose the axes",pageRow) {
+    @source("01", "Choose the axes", band: pageRow) {
         @paragraph(style: explanation) { Use x for the horizontal coordinate. The curve reaches 4 at both ends. }
 ~~~notum
-@plot(domain: -2..2, range: 0..4,
+@plot(domain: -2..=2, range: 0..=4,
       height: 90pt) {
   @function(x^2, color: blue)
 }
 ~~~
     }
     @resultCell(6) {
-        @plot(domain: -2..2, range: 0..4,
+        @plot(domain: -2..=2, range: 0..=4,
               height: 90pt) {
           @function(x^2, color: blue)
         }
     }
     @cell {
         @code(style: option) {domain · range}
-        @paragraph(style: values) { Write the lower and upper bounds with two dots. }
+        @paragraph(style: values) { Use `..=` to include both ends of each axis. }
         @code(style: option) {height}
-        @paragraph(style: values) { 60–900 pt or an equivalent in mm. }
+        @paragraph(style: values) { 60–900 pt in any absolute unit. }
     }
 
-    @source("02","Mark a value",pageRow) {
+    @source("02", "Mark a value", band: pageRow) {
         @paragraph(style: explanation) { At x = 1 the curve reaches y = 1. }
 ~~~notum
-@plot(domain: -2..2, range: 0..4,
+@plot(domain: -2..=2, range: 0..=4,
       height: 90pt) {
   @function(x^2, color: blue)
   @guide(x: 1, dash: dashed)
@@ -3523,7 +3523,7 @@ See @ref(leaf).
 ~~~
     }
     @resultCell(6) {
-        @plot(domain: -2..2, range: 0..4,
+        @plot(domain: -2..=2, range: 0..=4,
               height: 90pt) {
           @function(x^2, color: blue)
           @guide(x: 1, dash: dashed)
@@ -3537,20 +3537,20 @@ See @ref(leaf).
         @paragraph(style: values) { Give both coordinates in axis units. }
     }
 
-    @source("03","Shade an interval",pageRow) {
+    @source("03", "Shade an interval", band: pageRow) {
         @paragraph(style: explanation) { Fill the space under the right half of the curve. Trace the line last. }
 ~~~notum
-@plot(domain: -2..2, range: 0..4,
+@plot(domain: -2..=2, range: 0..=4,
       height: 90pt) {
-  @area(x^2, domain: 0..2)
+  @area(x^2, domain: 0..=2)
   @function(x^2, color: blue)
 }
 ~~~
     }
     @resultCell(6) {
-        @plot(domain: -2..2, range: 0..4,
+        @plot(domain: -2..=2, range: 0..=4,
               height: 90pt) {
-          @area(x^2, domain: 0..2)
+          @area(x^2, domain: 0..=2)
           @function(x^2, color: blue)
         }
     }
@@ -3561,10 +3561,10 @@ See @ref(leaf).
         @paragraph(style: values) { The fill extends to zero unless you set another constant. }
     }
 
-    @source("04","Trace a loop",pageRow) {
+    @source("04", "Trace a loop", band: pageRow) {
         @paragraph(style: explanation) { Let t supply both coordinates. One turn traces an ellipse. }
 ~~~notum
-@plot(domain: -2..2, range: -2..2,
+@plot(domain: -2..=2, range: -2..=2,
       height: 96pt, grid: off) {
   @parametric(1.6*cos(t),sin(t),
               color: blue)
@@ -3572,7 +3572,7 @@ See @ref(leaf).
 ~~~
     }
     @resultCell(6) {
-        @plot(domain: -2..2, range: -2..2,
+        @plot(domain: -2..=2, range: -2..=2,
               height: 96pt, grid: off) {
           @parametric(1.6*cos(t),sin(t),
                       color: blue)
@@ -3589,15 +3589,15 @@ See @ref(leaf).
 
 // 19  Inline and display maths
 @pagebreak
-@illustratedPage("MATHS / 33",4,pageRow,"Sixty ellipses turn through half a revolution around a red orbit.") {
+@illustratedPage("MATHS / 33", rows: 4, band: pageRow, description: "Sixty ellipses turn through half a revolution around a red orbit.") {
     // The centres trace an ellipse while the axes turn through half a revolution.
     @for i in 0..60 {
         @let t = pi*i/30
         @let x = round(10*(404+38*cos(t)))/10
         @let y = round(10*(91+13*sin(t)))/10
-        @ellipse((${x},${y}),20,6,rotate: ${3*i},color: "#2449C5",stroke: 0.55)
+        @ellipse((x,y),20,6,rotate: 3 * i,color: "#2449C5",stroke: 0.55pt)
     }
-    @ellipse((404,91),38,13,color: "#EB4522",stroke: 1.5)
+    @ellipse((404,91),38,13,color: "#EB4522",stroke: 1.5pt)
 }
 @section(id: maths, style: pageTitle) { Inline and display maths }
 @artIntro() { Keep short expressions in the sentence. Give a formula its own line when readers need to study it or refer to it later. }
@@ -3605,7 +3605,7 @@ See @ref(leaf).
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Write in a sentence",pageRow) {
+    @source("01", "Write in a sentence", band: pageRow) {
         @paragraph(style: explanation) { Enclose the expression in dollar signs. Leave punctuation outside. }
 ~~~notum
 A square of side $s$ has
@@ -3623,7 +3623,7 @@ area $s^2$.
         @paragraph(style: values) { Set a superscript or subscript after a base. }
     }
 
-    @source("02","Group the scripts",pageRow) {
+    @source("02", "Group the scripts", band: pageRow) {
         @paragraph(style: explanation) { Braces keep several characters together as one script. }
 ~~~notum
 $A_{n+1} = 2^{n+1} A_0$
@@ -3639,7 +3639,7 @@ $A_{n+1} = 2^{n+1} A_0$
         @paragraph(style: values) { Use one subscript and one superscript per base. }
     }
 
-    @source("03","Display a fraction",pageRow) {
+    @source("03", "Display a fraction", band: pageRow) {
         @paragraph(style: explanation) { Use a display to give the numerator and denominator room. }
 ~~~notum
 @equation(size: 13pt) {
@@ -3659,7 +3659,7 @@ $A_{n+1} = 2^{n+1} A_0$
         @paragraph(style: values) { Omit the number. Leave out the id as well. }
     }
 
-    @source("04","Refer to a formula",pageRow) {
+    @source("04", "Refer to a formula", band: pageRow) {
         @paragraph(style: explanation) { Give the formula a label and a short tag. Link to the label in prose. }
 ~~~notum
 @equation(id: pageArea, tag: "A") {
@@ -3685,14 +3685,14 @@ See @ref(pageArea).
 
 // 20  Align a calculation
 @pagebreak
-@pageHead("MATHS / 34",4,pageRow) {}
+@pageHead("MATHS / 34", rows: 4, band: pageRow) {}
 @section(id: arrays, style: pageTitle) { Align a calculation }
 @paragraph(style: pageIntro) { Use an environment inside a display to arrange a calculation in rows. Its name determines how the columns line up and which delimiters appear. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Line up the equals signs",pageRow) {
+    @source("01", "Line up the equals signs", band: pageRow) {
         @paragraph(style: explanation) { Write & before each equals sign. }
 ~~~notum
 @equation {
@@ -3718,7 +3718,7 @@ See @ref(pageArea).
         @paragraph(style: values) { Start the next row. Omit this after the final row. }
     }
 
-    @source("02","Centre separate lines",pageRow) {
+    @source("02", "Centre separate lines", band: pageRow) {
         @paragraph(style: explanation) { Centre each line independently. }
 ~~~notum
 @equation {
@@ -3744,7 +3744,7 @@ See @ref(pageArea).
         @paragraph(style: values) { Insert space between the two dimensions. }
     }
 
-    @source("03","Set a matrix",pageRow) {
+    @source("03", "Set a matrix", band: pageRow) {
         @paragraph(style: explanation) { Separate cells with an ampersand. }
 ~~~notum
 @equation {
@@ -3770,7 +3770,7 @@ See @ref(pageArea).
         @paragraph(style: values) { Use square brackets or leave the matrix bare. }
     }
 
-    @source("04","Show two cases",pageRow) {
+    @source("04", "Show two cases", band: pageRow) {
         @paragraph(style: explanation) { Pair each value with its condition. }
 ~~~notum
 @equation {
@@ -3800,58 +3800,58 @@ See @ref(pageArea).
 
 // 21  Notation and statements
 @pagebreak
-@pageHead("MATHS / 35",4,pageRow) {}
+@pageHead("MATHS / 35", rows: 4, band: pageRow) {}
 @section(id: notation, style: pageTitle) { Notation and statements }
 @paragraph(style: pageIntro) { Give a recurring symbol a name. Its definition lasts until the end of the enclosing block. Use a theorem and proof to set out a claim and its argument. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Name a set",pageRow) {
+    @source("01", "Name a set", band: pageRow) {
         @paragraph(style: explanation) { Define a name in a maths block. Add a backslash when you use it. }
 ~~~notum
 @math {
-  @define("Sizes") { \mathcal{S} }
+  @define Sizes() { \mathcal{S} }
 }
 $\Sizes = \{8,10,12\}$
 ~~~
     }
     @resultCell(36) {
         @math {
-          @define("Sizes") { \mathcal{S} }
+          @define Sizes() { \mathcal{S} }
         }
         $\Sizes = \{8,10,12\}$
     }
     @cell {
         @code(style: option) {name}
-        @paragraph(style: values) { Use 1 to 64 letters. Leave the backslash out of the quoted name. }
+        @paragraph(style: values) { Use 1 to 64 letters. Empty parentheses mean no arguments. }
         @code(style: option) {\mathcal}
         @paragraph(style: values) { Set a calligraphic capital. }
     }
 
-    @source("02","Pass an argument",pageRow) {
-        @paragraph(style: explanation) { Use a placeholder for the expression that changes at each call. }
+    @source("02", "Pass an argument", band: pageRow) {
+        @paragraph(style: explanation) { Name the argument x. Each call supplies a formula for x. }
 ~~~notum
 @math {
-  @define("sq", args: 1) { (#1)^2 }
+  @define sq(x) { (${x})^2 }
 }
 $\sq{x+y}$
 ~~~
     }
     @resultCell(36) {
         @math {
-          @define("sq", args: 1) { (#1)^2 }
+          @define sq(x) { (${x})^2 }
         }
         $\sq{x+y}$
     }
     @cell {
-        @code(style: option) {args}
-        @paragraph(style: values) { 0 to 9 arguments. }
-        @code(style: option) {#1 … #9}
-        @paragraph(style: values) { Number each placeholder in the order its value is supplied. }
+        @code(style: option) {sq(x)}
+        @paragraph(style: values) { Name up to nine parameters. }
+        @code(style: option) {${x}}
+        @paragraph(style: values) { Insert the argument here. The parentheses group the sum before squaring it. }
     }
 
-    @source("03","Import a library",pageRow) {
+    @source("03", "Import a library", band: pageRow) {
         @paragraph(style: explanation) { Use the algebra library to set a norm without defining it yourself. }
 ~~~notum
 @math {
@@ -3873,7 +3873,7 @@ $\norm{v} = 1$
         @paragraph(style: values) { Includes the symbols for common number sets. }
     }
 
-    @source("04","State and prove a claim",pageRow) {
+    @source("04", "State and prove a claim", band: pageRow) {
         @paragraph(style: explanation) { Follow the claim with its proof. }
 ~~~notum
 @theorem(name: "Lemma", tag: "A") {
@@ -3900,14 +3900,14 @@ $\norm{v} = 1$
 
 // 22  Values and expressions
 @pagebreak
-@pageHead("PROGRAMS / 36",4,pageRow) {}
+@pageHead("PROGRAMS / 36", rows: 4, band: pageRow) {}
 @section(id: values, style: pageTitle) { Values and expressions }
-@paragraph(style: pageIntro) { Store measurements and names once, then use them in text and settings. Notum evaluates each expression before laying out the page. }
+@paragraph(style: pageIntro) { Pass expressions directly to commands. Use dollar signs and braces to insert values into prose or a longer string. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Name a value",pageRow) {
+    @source("01", "Name a value", band: pageRow) {
         @paragraph(style: explanation) { Bind a name to a string. Insert its value between the two words. }
 ~~~notum
 @let face = "Pagella"
@@ -3920,45 +3920,45 @@ A ${face} specimen.
     }
     @cell {
         @code(style: option) {@let}
-        @paragraph(style: values) { Declare a name before using it. A binding keeps its value. }
+        @paragraph(style: values) { Declare a name before use. Built-in names like pi, sin and red are reserved. }
         @code(style: option) {${face}}
         @paragraph(style: values) { Insert the value without the quotation marks. }
     }
 
-    @source("02","Calculate the measure",pageRow) {
+    @source("02", "Calculate the measure", band: pageRow) {
         @paragraph(style: explanation) { Subtract two margins from the paper width to find the text width. }
 ~~~notum
 @let sheet = 148mm
-@let edge = 14mm
+@let edge = 1.4cm
 @let width = sheet - 2 * edge
 The measure is ${width}.
 ~~~
     }
     @resultCell(37) {
         @let sheet = 148mm
-        @let edge = 14mm
+        @let edge = 1.4cm
         @let width = sheet - 2 * edge
         The measure is ${width}.
     }
     @cell {
         @code(style: option) {mm · pt}
-        @paragraph(style: values) { Add or subtract lengths in either unit. The result uses the left unit. }
+        @paragraph(style: values) { Add or subtract absolute lengths. The result uses the left unit. }
         @code(style: option) {*  and  /}
         @paragraph(style: values) { Scale a length by a number. }
     }
 
-    @source("03","Select a list item",pageRow) {
+    @source("03", "Select a list item", band: pageRow) {
         @paragraph(style: explanation) { Store a type scale in a list. Select its second size for a specimen. }
 ~~~notum
-@let scale = [9, 12, 16]
-@paragraph(size: ${scale[1]}pt) {
+@let scale = [9pt, 12pt, 16pt]
+@paragraph(size: scale[1]) {
   Roman
 }
 ~~~
     }
     @resultCell(37) {
-        @let scale = [9, 12, 16]
-        @paragraph(size: ${scale[1]}pt) {
+        @let scale = [9pt, 12pt, 16pt]
+        @paragraph(size: scale[1]) {
           Roman
         }
     }
@@ -3969,23 +3969,23 @@ The measure is ${width}.
         @paragraph(style: values) { Count the items. Here the result is 3. }
     }
 
-    @source("04","Read a record",pageRow) {
+    @source("04", "Read a record", band: pageRow) {
         @paragraph(style: explanation) { Keep related properties together. Read each one by its field name. }
 ~~~notum
-@let font = {name: "Roman", n: 14}
-@paragraph(size: ${font.n}pt) {
+@let font = {name: "Roman", size: 14pt}
+@paragraph(size: font.size) {
   ${font.name}
 }
 ~~~
     }
     @resultCell(37) {
-        @let font = {name: "Roman", n: 14}
-        @paragraph(size: ${font.n}pt) {
+        @let font = {name: "Roman", size: 14pt}
+        @paragraph(size: font.size) {
           ${font.name}
         }
     }
     @cell {
-        @code(style: option) {name · n}
+        @code(style: option) {name · size}
         @paragraph(style: values) { Use a distinct key for each field in a record. }
         @code(style: option) {font.name}
         @paragraph(style: values) { Use the dot to select the field called name. }
@@ -3995,14 +3995,14 @@ The measure is ${width}.
 
 // 23  Reusable components
 @pagebreak
-@pageHead("PROGRAMS / 37",4,pageRow) {}
+@pageHead("PROGRAMS / 37", rows: 4, band: pageRow) {}
 @section(id: components, style: pageTitle) { Reusable components }
-@paragraph(style: pageIntro) { A function calculates a value. A component inserts a block of content. Declare each one before its first call and pass arguments in order. }
+@paragraph(style: pageIntro) { Functions calculate values. Components insert content. Pass arguments in order or, for components, name them. Put positional arguments first. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Calculate a value",pageRow) {
+    @source("01", "Calculate a value", band: pageRow) {
         @paragraph(style: explanation) { Count both sides of each flat sheet to find the number of pages. }
 ~~~notum
 @fn pages(n: int) = n * 2
@@ -4020,7 +4020,7 @@ ${pages(12)} pages
         @paragraph(style: values) { Require a whole number of sheets. }
     }
 
-    @source("02","Name a block",pageRow) {
+    @source("02", "Name a block", band: pageRow) {
         @paragraph(style: explanation) { Save a recurring line of type. Use empty parentheses to call it. }
 ~~~notum
 @define imprint() {
@@ -4042,14 +4042,14 @@ ${pages(12)} pages
         @paragraph(style: values) { Call this component without arguments. }
     }
 
-    @source("03","Supply a label",pageRow) {
+    @source("03", "Supply a label", band: pageRow) {
         @paragraph(style: explanation) { Give each specimen its own label while keeping the same setting. }
 ~~~notum
 @define faceName(name: string) {
   *${name}*
 }
 @faceName("Bodoni")
-@faceName("Pagella")
+@faceName(name: "Pagella")
 ~~~
     }
     @resultCell(24) {
@@ -4057,54 +4057,54 @@ ${pages(12)} pages
           *${name}*
         }
         @faceName("Bodoni")
-        @faceName("Pagella")
+        @faceName(name: "Pagella")
     }
     @cell {
         @code(style: option) {string}
         @paragraph(style: values) { Pass quoted text to the name parameter. }
         @code(style: option) {Arguments}
-        @paragraph(style: values) { Match the number and order in the definition. }
+        @paragraph(style: values) { Supply each parameter once. Named arguments can go in any order. }
     }
 
-    @source("04","Pass a content block",pageRow) {
+    @source("04", "Pass a content block", band: pageRow) {
         @paragraph(style: explanation) { Wrap the caller’s words in a style. }
 ~~~notum
-@define proofSize(n: int) {
-  @paragraph(size: ${n}pt) {
+@define proofSize(n) {
+  @paragraph(size: n) {
     @content
   }
 }
-@proofSize(14) { Ink on paper }
+@proofSize(10.5pt) { Ink on paper }
 ~~~
     }
     @resultCell(36) {
-        @define proofSize(n: int) {
-          @paragraph(size: ${n}pt) {
+        @define proofSize(n) {
+          @paragraph(size: n) {
             @content
           }
         }
-        @proofSize(14) { Ink on paper }
+        @proofSize(10.5pt) { Ink on paper }
     }
     @cell {
         @code(style: option) {@content}
         @paragraph(style: values) { Insert the supplied body at this point. }
         @code(style: option) {n}
-        @paragraph(style: values) { The number in parentheses sets the type size in points. }
+        @paragraph(style: values) { The size field requires a length. Supply the unit at the call. }
     }
 }
 @lessonFoot() { [Loops and conditions  →](#loops) }
 
 // 24  Loops and conditions
 @pagebreak
-@illustratedPage("PROGRAMS / 38",4,pageRow,"A fan of ellipses changes from blue to vermilion halfway through the loop.") {
+@illustratedPage("PROGRAMS / 38", rows: 4, band: pageRow, description: "A fan of ellipses changes from blue to vermilion halfway through the loop.") {
     // One loop, one change of ink at the midpoint.
     @for i in 0..32 {
         @let x = 361+2.6*i
         @let tilt = 3*i-46.5
         @if i < 16 {
-            @ellipse((${x},92),8,30,rotate: ${tilt},stroke: 0.85,color: "#2449C5")
+            @ellipse((x,92),8,30,rotate: tilt,stroke: 0.85pt,color: "#2449C5")
         } @else {
-            @ellipse((${x},92),8,30,rotate: ${tilt},stroke: 0.85,color: "#EB4522")
+            @ellipse((x,92),8,30,rotate: tilt,stroke: 0.85pt,color: "#EB4522")
         }
     }
 }
@@ -4114,20 +4114,20 @@ ${pages(12)} pages
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Visit each size",pageRow) {
+    @source("01", "Visit each size", band: pageRow) {
         @paragraph(style: explanation) { Each pass gives `n` the next size in the list. }
 ~~~notum
-@for n in [8, 11, 14] {
-  @paragraph(size: ${n}pt) {
-    Ag at ${n} pt
+@for n in [8pt, 11pt, 14pt] {
+  @paragraph(size: n) {
+    Ag at ${n}
   }
 }
 ~~~
     }
     @resultCell(15) {
-        @for n in [8, 11, 14] {
-          @paragraph(size: ${n}pt) {
-            Ag at ${n} pt
+        @for n in [8pt, 11pt, 14pt] {
+          @paragraph(size: n) {
+            Ag at ${n}
           }
         }
     }
@@ -4138,7 +4138,7 @@ ${pages(12)} pages
         @paragraph(style: values) { Supply a list, a range or a name bound to a list. }
     }
 
-    @source("02","Count the proofs",pageRow) {
+    @source("02", "Count the proofs", band: pageRow) {
         @paragraph(style: explanation) { Generate three labels from a range instead of writing a list. }
 ~~~notum
 @for i in 1..=3 {
@@ -4158,7 +4158,7 @@ ${pages(12)} pages
         @paragraph(style: values) { Stop before 4. This range prints the same three labels. }
     }
 
-    @source("03","Choose a branch",pageRow) {
+    @source("03", "Choose a branch", band: pageRow) {
         @paragraph(style: explanation) { Test the leading against 12 pt. }
 ~~~notum
 @let leading = 11pt
@@ -4184,20 +4184,20 @@ ${pages(12)} pages
         @paragraph(style: values) { Omit the alternative if nothing should print. }
     }
 
-    @source("04","Filter the list",pageRow) {
+    @source("04", "Filter the list", band: pageRow) {
         @paragraph(style: explanation) { Print sizes of 16 pt and above. }
 ~~~notum
-@for n in [8, 12, 16, 20] {
-  @if n >= 16 {
-    @paragraph(size: ${n}pt) { Ag }
+@for n in [8pt, 12pt, 16pt, 20pt] {
+  @if n >= 16pt {
+    @paragraph(size: n) { Ag }
   }
 }
 ~~~
     }
     @resultCell(19) {
-        @for n in [8, 12, 16, 20] {
-          @if n >= 16 {
-            @paragraph(size: ${n}pt) { Ag }
+        @for n in [8pt, 12pt, 16pt, 20pt] {
+          @if n >= 16pt {
+            @paragraph(size: n) { Ag }
           }
         }
     }
@@ -4213,14 +4213,14 @@ ${pages(12)} pages
 // 25  Project files
 // Show the included material in the result cells so the handbook needs no external files.
 @pagebreak
-@pageHead("PROJECTS / 39",4,pageRow) {}
+@pageHead("PROJECTS / 39", rows: 4, band: pageRow) {}
 @section(id: files, style: pageTitle) { Project files }
 @paragraph(style: pageIntro) { Keep the main manuscript at the top of the project. Write every path from that folder, even when the command appears in an included file. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Include a fragment",pageRow) {
+    @source("01", "Include a fragment", band: pageRow) {
         @paragraph(style: explanation) { Insert the contents of a second file where its name appears. }
 ~~~notum
 // book.notum
@@ -4240,19 +4240,19 @@ ${pages(12)} pages
         @paragraph(style: values) { Use a quoted path. A fragment shares the book’s numbering. }
     }
 
-    @source("02","Share a setting",pageRow) {
+    @source("02", "Share a setting", band: pageRow) {
         @paragraph(style: explanation) { Define the size before including the file that uses it. }
 ~~~notum
 // book.notum
-@let ptSize = 15
+@let ptSize = 15pt
 @include("label.notum")
 // label.notum
-@paragraph(size: ${ptSize}pt) { Ab }
+@paragraph(size: ptSize) { Ab }
 ~~~
     }
     @resultCell(36) {
-        @let ptSize = 15
-        @paragraph(size: ${ptSize}pt) { Ab }
+        @let ptSize = 15pt
+        @paragraph(size: ptSize) { Ab }
     }
     @cell {
         @code(style: option) {Scope}
@@ -4261,7 +4261,7 @@ ${pages(12)} pages
         @paragraph(style: values) { Write the file name directly. A variable cannot supply it. }
     }
 
-    @source("03","Map a CSV file",pageRow) {
+    @source("03", "Map a CSV file", band: pageRow) {
         @paragraph(style: explanation) { Turn two columns into a sequence of steps. Each row adds an arrow. }
 ~~~notum
 @data(id: flow,
@@ -4287,7 +4287,7 @@ Ink,Print
         @paragraph(style: values) { Read from A to B. }
     }
 
-    @source("04","Resolve nested paths",pageRow) {
+    @source("04", "Resolve nested paths", band: pageRow) {
         @paragraph(style: explanation) { A chapter in parts can include a file from another folder under the root. }
 ~~~notum
 // book.notum
@@ -4317,14 +4317,14 @@ Ink,Print
 
 // 26  Compose a specimen sheet
 @pagebreak
-@pageHead("SPECIMEN / 40",4,pageRow) {}
+@pageHead("SPECIMEN / 40", rows: 4, band: pageRow) {}
 @section(id: specimen-sheet, style: pageTitle) { Compose a specimen sheet }
 @paragraph(style: pageIntro) { Build a proof for one type family. Read the four fragments as a single file, starting with the paper and ending with a line of body text. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Choose paper and type",pageRow) {
+    @source("01", "Choose paper and type", band: pageRow) {
         @paragraph(style: explanation) { Set an A5 sheet with equal margins. Pagella supplies the text face. }
 ~~~notum
 @page(A5, margin: 18mm,
@@ -4344,10 +4344,10 @@ Pagella
         @paragraph(style: values) { Change this one field to compare families. }
     }
 
-    @source("02","Name the cut",pageRow) {
+    @source("02", "Name the cut", band: pageRow) {
         @paragraph(style: explanation) { Label the face and size in italic. }
 ~~~notum
-@style caption {
+@style(caption, for: paragraph) {
   face: italic, color: blue
 }
 @paragraph(style: caption) {
@@ -4365,7 +4365,7 @@ Pagella
         @paragraph(style: values) { Keep the label distinct from the sample. }
     }
 
-    @source("03","Compare letterforms",pageRow) {
+    @source("03", "Compare letterforms", band: pageRow) {
         @paragraph(style: explanation) { Put straight stems, bowls and descenders on one line. }
 ~~~notum
 @paragraph(size: 24pt,
@@ -4387,7 +4387,7 @@ Pagella
         @paragraph(style: values) { Allow room for the tails of p and g. }
     }
 
-    @source("04","Finish with prose",pageRow) {
+    @source("04", "Finish with prose", band: pageRow) {
         @paragraph(style: explanation) { Read a few words at body size. Look for the rhythm of repeated letters. }
 ~~~notum
 @paragraph(size: 10pt,
@@ -4415,12 +4415,12 @@ Pagella
 
 // 27  Read the proof
 @pagebreak
-@pageHead("SPECIMEN / 41",4,pageRow) {
-    @line((239,211),(351,211),color: "#DF4C32",stroke: 0.45)
-    @line((239,199.7),(330,199.7),color: "#DF4C32",stroke: 0.4,dash: dashed)
+@pageHead("SPECIMEN / 41", rows: 4, band: pageRow) {
+    @line((239,211),(351,211),color: "#DF4C32",stroke: 0.45pt)
+    @line((239,199.7),(330,199.7),color: "#DF4C32",stroke: 0.4pt,dash: dashed)
     @label((334,194),"x-height",size: 7pt,color: "#B43821")
     @label((334,218),"baseline",size: 7pt,color: "#B43821")
-    @for y in [566.5,582.5] { @line((239,${y}),(351,${y}),color: "#DF4C32",stroke: 0.45) }
+    @for y in [566.5,582.5] { @line((239,y),(351,y),color: "#DF4C32",stroke: 0.45pt) }
 }
 @section(id: specimen-proof, style: pageTitle) { Read the proof }
 @paragraph(style: pageIntro) { Check the letters at their intended size. Change one setting at a time so you can tell which change improved the proof. }
@@ -4428,7 +4428,7 @@ Pagella
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Find the baseline",pageRow) {
+    @source("01", "Find the baseline", band: pageRow) {
         @paragraph(style: explanation) { Compare the feet of H and x with the tail of p. The red rule marks the baseline. }
 ~~~notum
 @paragraph(size: 24pt,
@@ -4450,11 +4450,11 @@ Pagella
         @paragraph(style: values) { Both descend below the baseline. }
     }
 
-    @source("02","Look for collisions",pageRow) {
+    @source("02", "Look for collisions", band: pageRow) {
         @paragraph(style: explanation) { Inspect the space between the two diagonal strokes. }
 ~~~notum
 @page(font: pagella,
-      features: "kern=1")
+      features: {kern: 1})
 @paragraph(size: 22pt) { AV }
 ~~~
     }
@@ -4469,7 +4469,7 @@ Pagella
         @paragraph(style: values) { Try To and Wa as well as AV. }
     }
 
-    @source("03","Watch the counters",pageRow) {
+    @source("03", "Watch the counters", band: pageRow) {
         @paragraph(style: explanation) { Compare the spaces inside the letters in regular and bold. }
 ~~~notum
 @paragraph(size: 15pt) { aeoo }
@@ -4488,7 +4488,7 @@ Pagella
         @paragraph(style: values) { Make sure the opening in e stays clear. }
     }
 
-    @source("04","Check the line interval",pageRow) {
+    @source("04", "Check the line interval", band: pageRow) {
         @paragraph(style: explanation) { Read across the line, then back to the next. The rules mark two baselines. }
 ~~~notum
 @paragraph(size: 10pt,
@@ -4516,12 +4516,12 @@ Pagella
 
 // 28  Chapters and appendices
 @pagebreak
-@illustratedPage("BOOKS / 42",4,pageRow,"An open book with a red ribbon marking a chapter.") {
+@illustratedPage("BOOKS / 42", rows: 4, band: pageRow, description: "An open book with a red ribbon marking a chapter.") {
     // Folded signatures meet at the spine. Draw the covers first.
     @polygon((351,84),(407,109),(463,84),(463,98),(407,123),(351,98),color: none,fill: "#101D35")
     @for i in 0..11 {
         @let y = 95-3*i
-        @path("M 353 ${y} Q 381 ${y-3} 407 ${113-0.5*i} Q 433 ${y-3} 461 ${y} L 461 ${y+2} Q 433 ${y} 407 ${116-0.5*i} Q 381 ${y} 353 ${y+2} Z",fill: "#E3EBF8",color: "#2449C5",stroke: 0.65)
+        @path("M 353 ${y} Q 381 ${y-3} 407 ${113-0.5*i} Q 433 ${y-3} 461 ${y} L 461 ${y+2} Q 433 ${y} 407 ${116-0.5*i} Q 381 ${y} 353 ${y+2} Z",fill: "#E3EBF8",color: "#2449C5",stroke: 0.65pt)
     }
     @path("M 407 111 Q 413 89 433 73 L 439 72 Q 421 93 420 113 L 414 109 L 410 116 Z",fill: "#EB4522",color: none)
 }
@@ -4531,7 +4531,7 @@ Pagella
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Start a chapter",pageRow) {
+    @source("01", "Start a chapter", band: pageRow) {
         @paragraph(style: explanation) { Add a section and a subsection beneath the chapter title. }
 ~~~notum
 @chapter { Type }
@@ -4551,7 +4551,7 @@ Pagella
         @paragraph(style: values) { Introduce each parent level before its children. }
     }
 
-    @source("02","Begin the next chapter",pageRow) {
+    @source("02", "Begin the next chapter", band: pageRow) {
         @paragraph(style: explanation) { Continue the example. A new chapter resets all three section counters. }
 ~~~notum
 @chapter { Paper }
@@ -4571,7 +4571,7 @@ Pagella
         @paragraph(style: values) { Insert a break before the chapter to start a fresh sheet. }
     }
 
-    @source("03","Add supporting material",pageRow) {
+    @source("03", "Add supporting material", band: pageRow) {
         @paragraph(style: explanation) { Switch to letters for the glossary and the list of sources. }
 ~~~notum
 @appendix { Glossary }
@@ -4593,7 +4593,7 @@ Pagella
         @paragraph(style: values) { After Z come AA, AB and so on. }
     }
 
-    @source("04","Refer to a division",pageRow) {
+    @source("04", "Refer to a division", band: pageRow) {
         @paragraph(style: explanation) { Give the glossary a label when you declare it. Link by that label later. }
 ~~~notum
 @appendix(id: terms) { Glossary }
@@ -4615,15 +4615,15 @@ See @ref(terms).
 
 // 29  Repeating page layouts
 @pagebreak
-@pageHead("BOOKS / 43",4,pageRow) {
+@pageHead("BOOKS / 43", rows: 4, band: pageRow) {
     // A6 sheets at one scale. Each blue rectangle is the live area.
     @for sheet in [[208,33.6,47.36,3.84],[333,47.36,33.6,3.84],[458,33.6,47.36,5.12]] {
         @let leftX = 296-sheet[1]/2
         @let topY = sheet[0]-26-sheet[2]/2
         @let rightX = leftX+sheet[1]
         @let baseY = topY+sheet[2]
-        @rect((${leftX},${topY}),(${rightX},${baseY}),color: "#8695AB",fill: white,stroke: 0.6)
-        @rect((${leftX+sheet[3]},${topY+3.84}),(${rightX-sheet[3]},${baseY-3.84}),color: "#2449C5",fill: "#E3EBF8",stroke: 0.5)
+        @rect((leftX,topY),(rightX,baseY),color: "#8695AB",fill: white,stroke: 0.6pt)
+        @rect((leftX + sheet[3],topY + 3.84),(rightX - sheet[3],baseY - 3.84),color: "#2449C5",fill: "#E3EBF8",stroke: 0.5pt)
     }
 }
 @section(id: masters, style: pageTitle) { Repeating page layouts }
@@ -4632,10 +4632,10 @@ See @ref(terms).
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Save a pocket format",pageRow) {
+    @source("01", "Save a pocket format", band: pageRow) {
         @paragraph(style: explanation) { Declare the sheet and margins. Apply the master when the document begins. }
 ~~~notum
-@master pocket {
+@master(pocket) {
   paper: A6, margin: 12mm
 }
 @page(master: pocket)
@@ -4654,10 +4654,10 @@ Proof
         @paragraph(style: values) { Select it on a page or a page break. }
     }
 
-    @source("02","Make a wide version",pageRow) {
+    @source("02", "Make a wide version", band: pageRow) {
         @paragraph(style: explanation) { Keep the paper and margins from the pocket format. Turn the sheet. }
 ~~~notum
-@master wide extends pocket {
+@master(wide, extends: pocket) {
   orientation: landscape
 }
 @pagebreak(master: wide)
@@ -4676,7 +4676,7 @@ Wide proof
         @paragraph(style: values) { Only the orientation changes here. }
     }
 
-    @source("03","Override one field",pageRow) {
+    @source("03", "Override one field", band: pageRow) {
         @paragraph(style: explanation) { Return to the original format with wider side margins for notes. }
 ~~~notum
 @pagebreak(master: pocket,
@@ -4696,10 +4696,10 @@ Notes
         @paragraph(style: values) { The top and bottom keep the 12 mm margin. }
     }
 
-    @source("04","Repeat a column layout",pageRow) {
+    @source("04", "Repeat a column layout", band: pageRow) {
         @paragraph(style: explanation) { Share one gap and two widths. }
 ~~~notum
-@master pair {
+@master(pair) {
   widths: [1fr, 2fr], gap: 4mm
 }
 @columns(master: pair) {
@@ -4713,10 +4713,10 @@ Notes
             @for col in [[4,33],[45,66]] {
                 @let startX = col[0]
                 @let endX = startX + col[1]
-                @rect((${startX},7),(${endX},58),fill: "#E3EBF8",color: none)
+                @rect((startX,7),(endX,58),fill: "#E3EBF8",color: none)
                 @for i in 0..6 {
                     @let posY = 14 + i*7
-                    @line((${startX+3},${posY}),(${endX-3},${posY}),stroke: 0.75,color: "#8695AB")
+                    @line((startX + 3,posY),(endX - 3,posY),stroke: 0.75pt,color: "#8695AB")
                 }
             }
             @label((20,69),"1fr",size: 9pt,color: "#2449C5")
@@ -4734,8 +4734,8 @@ Notes
 
 // 30  Read a syntax error
 @pagebreak
-@pageHead("DIAGNOSTICS / 44",4,pageRow) {
-    @with(color: "#DF4C32", stroke: 0.7) {
+@pageHead("DIAGNOSTICS / 44", rows: 4, band: pageRow) {
+    @with(color: "#DF4C32", stroke: 0.7pt) {
         @line((59,215.5),(93,215.5))
         @line((103,340.5),(117,340.5))
         @line((130,465.5),(140,465.5))
@@ -4748,7 +4748,7 @@ Notes
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Check the command name",pageRow) {
+    @source("01", "Check the command name", band: pageRow) {
         @paragraph(style: explanation) { The first letter after the at sign begins the unknown name. }
 ~~~invalid
 @paragaph { Proof }
@@ -4765,7 +4765,7 @@ Notes
         @paragraph(style: values) { See the [command reference](#command-reference). }
     }
 
-    @source("02","Check the argument",pageRow) {
+    @source("02", "Check the argument", band: pageRow) {
         @paragraph(style: explanation) { The command is valid. The option name is missing a letter. }
 ~~~invalid
 @paragraph(sze: 12pt) { Proof }
@@ -4786,7 +4786,7 @@ Notes
         @paragraph(style: values) { Check the option against the command that owns it. }
     }
 
-    @source("03","Check the unit",pageRow) {
+    @source("03", "Check the unit", band: pageRow) {
         @paragraph(style: explanation) { The number is valid but the size needs a unit. }
 ~~~invalid
 @paragraph(size: 12) { Proof }
@@ -4802,12 +4802,12 @@ Notes
     }
     @cell {
         @code(style: option) {F0304 · line 1, col 20}
-        @paragraph(style: values) { Expected a size in points. Add pt directly after the number. }
+        @paragraph(style: values) { A size needs a unit. Write 12pt or 16px. }
 @code(style: option) {size}
         @paragraph(style: values) { Use 6pt to 64pt. }
     }
 
-    @source("04","Close the block",pageRow) {
+    @source("04", "Close the block", band: pageRow) {
         @paragraph(style: explanation) { A missing closing brace can point back to the opening command. }
 ~~~invalid
 @paragraph { Proof
@@ -4828,14 +4828,14 @@ Notes
 
 // 31  Troubleshooting
 @pagebreak
-@pageHead("DIAGNOSTICS / 45",4,pageRow) {}
+@pageHead("DIAGNOSTICS / 45", rows: 4, band: pageRow) {}
 @section(id: trouble, style: pageTitle) { Troubleshooting }
 @paragraph(style: pageIntro) { When every command looks right on its own, check how the blocks fit together. Each middle cell shows one way to repair the source. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Supply the parent heading",pageRow) {
+    @source("01", "Supply the parent heading", band: pageRow) {
         @paragraph(style: explanation) { A subsection needs a section above it in the same division. }
 ~~~invalid
 ## Weight
@@ -4856,7 +4856,7 @@ Notes
         @paragraph(style: values) { Use the same rule for a third-level heading. }
     }
 
-    @source("02","Separate two labels",pageRow) {
+    @source("02", "Separate two labels", band: pageRow) {
         @paragraph(style: explanation) { A label must identify exactly one destination. }
 ~~~invalid
 # Ink {#ink}
@@ -4878,7 +4878,7 @@ Notes
         @paragraph(style: values) { Update any links that should lead to Dye. }
     }
 
-    @source("03","Leave room for text",pageRow) {
+    @source("03", "Leave room for text", band: pageRow) {
         @paragraph(style: explanation) { An A5 sheet is 148 mm wide. Two 80 mm margins consume 160 mm. }
 ~~~invalid
 @page(A5, margin: 80mm)
@@ -4900,7 +4900,7 @@ Proof
         @paragraph(style: values) { Subtract the gaps too if you use columns. }
     }
 
-    @source("04","Complete the grid row",pageRow) {
+    @source("04", "Complete the grid row", band: pageRow) {
         @paragraph(style: explanation) { One ordinary cell leaves the second track empty. }
 ~~~invalid
 @grid(columns: 2) {
@@ -4929,14 +4929,14 @@ Proof
 
 // 32  Book navigation
 @pagebreak
-@pageHead("BOOKS / 46",4,pageRow) {}
+@pageHead("BOOKS / 46", rows: 4, band: pageRow) {}
 @section(id: recipes, style: pageTitle) { Book navigation }
 @paragraph(style: pageIntro) { Give readers three ways into a long work. A contents list follows the structure, a link goes to one place and an index groups related terms. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Show the main headings",pageRow) {
+    @source("01", "Show the main headings", band: pageRow) {
         @paragraph(style: explanation) { Keep the contents short by omitting the third level. }
 ~~~notum
 @outline(sections, depth: 2)
@@ -4956,7 +4956,7 @@ Proof
         @paragraph(style: values) { Add pages: on for page numbers and leaders. }
     }
 
-    @source("02","Link in both directions",pageRow) {
+    @source("02", "Link in both directions", band: pageRow) {
         @paragraph(style: explanation) { Give both destinations names, then use each name at the other end. }
 ~~~notum
 # Guide {#guide}
@@ -4978,7 +4978,7 @@ Proof
         @paragraph(style: values) { Try this handbook’s [contents](#contents) and [reference](#command-reference). }
     }
 
-    @source("03","Index a topic",pageRow) {
+    @source("03", "Index a topic", band: pageRow) {
         @paragraph(style: explanation) { Record the term and the destination, then print the index. }
 ~~~notum
 # Faces {#faces}
@@ -4997,7 +4997,7 @@ Proof
         @paragraph(style: values) { Use a label that exists before the index. }
     }
 
-    @source("04","Collect related entries",pageRow) {
+    @source("04", "Collect related entries", band: pageRow) {
         @paragraph(style: explanation) { Index one term on two pages. }
 ~~~notum
 # Faces {#faces}
@@ -5023,14 +5023,14 @@ Proof
 
 // 33  Notation at a glance
 @pagebreak
-@pageHead("QUICK REFERENCE / 47",4,pageRow) {}
+@pageHead("QUICK REFERENCE / 47", rows: 4, band: pageRow) {}
 @section(id: quick, style: pageTitle) { Notation at a glance }
 @paragraph(style: pageIntro) { These short forms work in ordinary text. Compare each line with its result and use the links at the right for the full examples. }
 
 @grid(master: pageGrid) {
     @pageLabels()
 
-    @source("01","Shape the outline",pageRow) {
+    @source("01", "Shape the outline", band: pageRow) {
         @paragraph(style: explanation) { Start a fresh line with hash marks, a space and the heading text. }
 ~~~notum
 # Type
@@ -5050,7 +5050,7 @@ Proof
         @paragraph(style: values) { Add a label at the end to name the destination. }
     }
 
-    @source("02","Change the face",pageRow) {
+    @source("02", "Change the face", band: pageRow) {
         @paragraph(style: explanation) { Put the marks against the letters at both ends of a word. }
 ~~~notum
 *Italic* and **bold**.
@@ -5070,7 +5070,7 @@ Proof
         @paragraph(style: values) { Print the marks themselves. See [Emphasis](#words). }
     }
 
-    @source("03","Make a list",pageRow) {
+    @source("03", "Make a list", band: pageRow) {
         @paragraph(style: explanation) { Indent the two checks beneath the first numbered step. }
 ~~~notum
 1. Inspect the type.
@@ -5092,7 +5092,7 @@ Proof
         @paragraph(style: values) { Each introduces a bullet. See [Nested lists](#list-nesting). }
     }
 
-    @source("04","Link and calculate",pageRow) {
+    @source("04", "Link and calculate", band: pageRow) {
         @paragraph(style: explanation) { Link to this handbook’s paper guide and set an expression in the line. }
 ~~~notum
 See [Pages](#paper).
@@ -5262,14 +5262,14 @@ Area is $w \times h$.
 // Six pairs of petals share a centre. Turn the inner flower by half a petal.
 @define fleuron(y) {
     @for i in 0..6 {
-        @ellipse((249.5,${y}),34,7,rotate: ${30*i},color: "#101D35",stroke: 0.75)
+        @ellipse((249.5,y),34,7,rotate: 30 * i,color: "#101D35",stroke: 0.75pt)
     }
     @for i in 0..6 {
-        @ellipse((249.5,${y}),26,5,rotate: ${15+30*i},color: "#2449C5",fill: "#2449C5")
+        @ellipse((249.5,y),26,5,rotate: 15 + 30 * i,color: "#2449C5",fill: "#2449C5")
     }
-    @circle((249.5,${y}),12,fill: white,color: none)
-    @circle((249.5,${y}),9,fill: "#EB4522",color: none)
-    @circle((249.5,${y}),3,fill: "#101D35",color: none)
+    @circle((249.5,y),12,fill: white,color: none)
+    @circle((249.5,y),9,fill: "#EB4522",color: none)
+    @circle((249.5,y),3,fill: "#101D35",color: none)
 }
 
 @pagebreak
@@ -5281,12 +5281,12 @@ Area is $w \times h$.
         @for i in 0..17 {
             @let a = 249.5+side*(73+i*3)
             @let b = 249.5+side*(105+i*4)
-            @bezier((${249.5+side*43},590),(${a},${507+i*4.5}),(${b},${549+i*7}),(${249.5+side*190},590),stroke: 0.55,color: "#2449C5")
-            @bezier((${249.5+side*43},590),(${a},${673-i*4.5}),(${b},${631-i*7}),(${249.5+side*190},590),stroke: 0.55,color: "#2449C5")
+            @bezier((249.5 + side * 43,590),(a,507 + i * 4.5),(b,549 + i * 7),(249.5 + side * 190,590),stroke: 0.55pt,color: "#2449C5")
+            @bezier((249.5 + side * 43,590),(a,673 - i * 4.5),(b,631 - i * 7),(249.5 + side * 190,590),stroke: 0.55pt,color: "#2449C5")
         }
-        @line((${249.5+side*42},590),(${249.5+side*203},590),color: "#101D35",stroke: 0.65)
+        @line((249.5 + side * 42,590),(249.5 + side * 203,590),color: "#101D35",stroke: 0.65pt)
         @for x in [43,190] {
-            @circle((${249.5+side*x},590),3,fill: "#EB4522",color: none)
+            @circle((249.5 + side * x,590),3,fill: "#EB4522",color: none)
         }
     }
 }
@@ -5326,9 +5326,11 @@ Area is $w \times h$.
     **Label** | A unique name for a destination | id: specimen
     **Style list** | One name or up to 32 in brackets | style: [body, lead]
     **Colour** | Palette name or quoted RGB hex | color: "#2449C5"
-    **Length** | Points or millimetres within the bounds | height: 36mm
+    **Length** | 1in = 2.54cm = 25.4mm = 72pt = 96px | height: 3.6cm
+    **Type size** | Scale the inherited font size | size: 1.2em
+    **Line spacing** | Scale the resulting font size | leading: 1.5em
     **Percentage** | Greater than 0% and at most 100% | width: 80%
-    **Track list** | One width per column in reading order | widths: [1fr, 2fr]
+    **Track list** | Divide the remaining width in shares | widths: [1fr, 2fr]
     **Language tag** | Language with an optional region | lang: en-GB
 }
 @row(gap: 0mm) {
@@ -5341,7 +5343,7 @@ Area is $w \times h$.
 @pagebreak
 @referenceHead(1)
 @subsection(id: ref-page, style: referenceTopic) { Pages and breaks }
-@paragraph(style: pageIntro) { Choose the sheet once. A plain break keeps the current size and orientation. See [Pages](#paper) for the full set of paper sizes and [Columns](#ref-layout) for track widths. }
+@paragraph(style: pageIntro) { Plain breaks and automatic page breaks keep the current size, orientation and margins. See [Pages](#paper) for paper sizes, [Page breaks](#breaks) for changing them and [Columns](#ref-layout) for track widths. }
 
 @table(style: commandTable) {
     Command | Description | Argument | Accepted values
@@ -5357,13 +5359,13 @@ Area is $w \times h$.
     running_size, running_gap | 6–64 pt for type, 0–144 pt for gap
     running_face | regular, italic, bold
     side_note, tab | Quoted text, one capital A–Z for tab
-    headwords | auto, off
+    headwords | off (default), auto for guide words
     font, math_font | latin-modern, pagella or local family
     face, byline_face | regular, italic, bold
     link_color, optical | Colour, switch
     dropcap, grid | 2 or 3 lines, grid step 1–842 pt
     language, hyphenate | Language tag, en-us or off
-    features | Feature map such as "liga=1,kern=1"
+    features | Feature record such as {liga: 1, kern: 1}
     @rows(5) { **@pagebreak** } | @rows(5) { Start another sheet } | *paper*, orientation, width, height | Same sheet options as above
     margin, margin_x, margin_y | Same margins as above
     header, footer | All running text slots above
@@ -5407,7 +5409,7 @@ Area is $w \times h$.
 @pagebreak
 @referenceHead(3)
 @subsection(id: ref-prose, style: referenceTopic) { Lists, code and navigation }
-@paragraph(style: pageIntro) { Use a list or a code block for a passage. Within a line, link to a destination, add a footnote or show the source characters literally. }
+@paragraph(style: pageIntro) { For [code blocks](#code-blocks), put the source in braces or open a fence on the line after `@code`. Put the language and other options on the command. }
 
 @table(style: commandTable) {
     Command | Description | Argument | Accepted values
@@ -5415,7 +5417,7 @@ Area is $w \times h$.
     markers | Switch
     @rows(7) { **@code** } | @rows(7) { Display source text } | language | Language name such as notum
     frame, numbers, highlight | Switch for each
-    monospace, escaped | Switch for each
+    monospace | Switch
     style | Style list
     size, leading | 6–64 pt, 6–72 pt
     color, fill, border | Colour for each
@@ -5463,7 +5465,7 @@ Area is $w \times h$.
     id, caption | Unique label, quoted caption
     @rows(5) { **@grid** } | @rows(5) { Share column widths } | columns | 1–8
     widths | List of track widths
-    regions | Name map such as "a a / b c"
+    regions | Rows of names such as [[a, a], [b, c]]
     master | Declared master name
     gap, style, span | As for a row
     **@cell** | Fill the next grid slot | span | 1–8 adjacent tracks
@@ -5489,7 +5491,7 @@ Area is $w \times h$.
     span | column, all
     align | Per column, left, center, right or decimal
     widths | Track widths or positive lengths
-    padding | 0–72 pt or equivalent in mm
+    padding | 0–72 pt in any absolute unit
     rules | rows, grid, none, header
     stripe | Switch
     rich, escaped | Switch for each
@@ -5500,39 +5502,46 @@ Area is $w \times h$.
     **@span** | Merge across columns | *count!* | 2–256 columns
     **@rows** | Merge down rows | *count!* | 2–256 rows
 }
-@paragraph(style: values, space_after: 10pt) { Write alignment and width lists in brackets or as quoted comma lists. A merged cell occupies the slots it covers. Skip those slots in later rows, as this reference does for commands with several fields. }
+@paragraph(style: values, space_after: 10pt) { Write alignment and width lists in square brackets, one entry per column. A merged cell occupies the slots it covers. Skip those slots in later rows, as this reference does for commands with several fields. }
 @lessonFoot() { [Themes and styles  →](#ref-styles) }
 
 @pagebreak
 @referenceHead(6)
 @subsection(id: ref-styles, style: referenceTopic) { Themes and styles }
-@paragraph(style: pageIntro) { Set the document theme first. A named style can inherit from an earlier style. Local fields on a command take precedence over its styles. }
+@paragraph(style: pageIntro) { Set the document theme first. Give styles, templates and masters a name in parentheses. Use `extends` to inherit an earlier rule. Local fields take priority. }
 
 @table(style: commandTable) {
     Command | Description | Argument | Accepted values
     @rows(2) { **@theme** } | @rows(2) { Choose a design } | *name!* | default, article-v1
     Body | Visual properties grouped by role
-    @rows(3) { **@style** } | @rows(3) { Save a visual rule } | *name!* | Style name in parentheses
-    name for role | Target a role such as table or code
+    @rows(3) { **@style** } | @rows(3) { Save a visual rule } | *name!* | Name or name: value
+    for | Optional command such as table or code
     extends | Earlier compatible style name
-    @rows(2) { **@template** } | @rows(2) { Save page defaults } | name, extends | New name, optional parent
+    @rows(2) { **@template** } | @rows(2) { Save page defaults } | *name!*, extends | New name, optional parent
     Body | Page fields and optional paragraph style
-    @rows(3) { **@master** } | @rows(3) { Reuse a layout } | name, extends | New name, optional parent
+    @rows(3) { **@master** } | @rows(3) { Reuse a layout } | *name!*, extends | New name, optional parent
     Body | Paper, margins, header and footer
     columns, widths, gap, balance, regions | See Pages and breaks, then Columns, rows and grids
     @rows(11) { **@with** } | @rows(11) { Set local defaults } | Paragraph fields | See Typography and headings
-    fill, stroke | Colour or none, positive width ≤ 64 pt
+    fill, stroke | Colour or none, positive length ≤ 64 pt
     dash, opacity | solid, dashed, dotted and 0–1
     arrows | none, start, end, both
-    thickness | 0.1–10 pt
+    thickness | Absolute length of 0.1–10 pt
     shape, node_shape | rect, pill, circle, diamond, rounded, ellipse
     node_color, node_fill, edge_color | Colour
-    node_stroke, edge_stroke | Positive width up to 64 pt
-    padding | 0–72 pt or equivalent in mm
+    node_stroke, edge_stroke | Positive absolute length up to 64 pt
+    padding | 0–72 pt in any absolute unit
     header_face, cell_face | regular, italic, bold
     header_fill, header_color, cell_color | Colour
 }
 @paragraph(style: values, space_after: 10pt) { Use only the defaults that apply to the current element. A scope can wrap prose, drawing marks, plot traces, chart series or graph elements. Code blocks use their own styles. }
+@paragraph(style: exampleName) { Give a template a paragraph style }
+~~~notum
+@style(body, for: paragraph) { size: 11pt }
+@template(report) { paragraph: body, margin: 18mm }
+@page(template: report)
+@paragraph { Quarterly results }
+~~~
 @lessonFoot() { [Values and components  →](#ref-programs) }
 
 @pagebreak
@@ -5546,41 +5555,40 @@ Area is $w \times h$.
     name: type | Optional type on the binding
     @rows(2) { **@fn** } | @rows(2) { Declare a function } | name(parameters) | Comma-separated parameters
     = expression | One result on the same line
-    @rows(2) { **@define** } | @rows(2) { Declare a component } | name(parameters) | Positional parameters, optionally typed
+    @rows(2) { **@define** } | @rows(2) { Declare a component } | name(parameters) | Optional types. Call by position or name.
     Body | Blocks to insert at each call
     **@****content** | Insert the caller’s body | — | Inside a component definition
     **@for** | Repeat a block | name in expression | A list or range such as 0..3
     **@if** | Choose a block | condition | Boolean expression
     **@else** | Provide an alternative | — | Immediately after an if block
 }
-@paragraph(style: values, space_after: 10pt) { Parameters accept number, int, length, percent, bool, string, list, record or any. An omitted type accepts any value. }
+@paragraph(style: values, space_after: 10pt) { Parameters accept number, int, length, percent, bool, string, list, record or any. Without a type, each use checks the value. }
 @paragraph(style: exampleName) { One component, two results }
-@paragraph(style: explanation, space_after: 10pt) { The loop calls `@sample` twice. Each time, `n` sets both the type size and the number in the label. }
+@paragraph(style: explanation, space_after: 10pt) { The first call gives the size by position. The second names both arguments in reverse order. }
 
-@define sample(n: int) {
-    @paragraph(size: ${n}pt) { @content }
+@define sample(size, leading) {
+    @paragraph(size: size, leading: leading) { @content }
 }
 @grid(widths: [58%, 42%], gap: 6mm) {
     @cell {
         @code(style: columnLabel) {SOURCE}
 @code(language: notum, space_after: 18pt) {
-@let sizes = [10, 14]
-
-@define sample(n: int) {
-  @paragraph(size: ${n}pt) { @content }
+@define sample(size, leading) {
+  @paragraph(size: size, leading: leading) {
+    @content
+  }
 }
 
-@for n in sizes {
-  @sample(n) { Pagella at ${n} pt }
+@sample(10pt, leading: 12pt) { Pagella at 10pt }
+@sample(leading: 18pt, size: 14pt) {
+  Pagella at 14pt
 }
 }
     }
     @cell {
         @code(style: columnLabel) {RESULT}
-        @let sizes = [10, 14]
-        @for n in sizes {
-            @sample(n) { Pagella at ${n} pt }
-        }
+        @sample(10pt, leading: 12pt) { Pagella at 10pt }
+        @sample(leading: 18pt, size: 14pt) { Pagella at 14pt }
     }
 }
 @lessonFoot() { [Images and charts  →](#ref-chart) }
@@ -5638,13 +5646,13 @@ Area is $w \times h$.
     caption, alt | Quoted text for each
     node_shape | rect, pill, circle, diamond, rounded, ellipse
     node_color, node_fill, edge_color | Colour
-    node_stroke, edge_stroke | Positive width up to 64 pt
+    node_stroke, edge_stroke | Positive absolute length up to 64 pt
     **@group** | Enclose related nodes | *label!* | Quoted text or one inline formula
     @rows(6) { **@node** } | @rows(6) { Declare a vertex } | *id!* | Local node name
     label | Quoted text or one inline formula
     shape | Same choices as node_shape
     style, color, fill | Style list, outline and fill colours
-    stroke | Positive width up to 64 pt
+    stroke | Positive absolute length up to 64 pt
     x, y | Lengths of 0–4,096 pt, manual only
     **@edge** | Read connections | from!, to! | Quoted source and target column headings
 }
@@ -5666,7 +5674,7 @@ Area is $w \times h$.
     style, id | Style list, unique label
     alt, caption | Quoted text for each
     color, fill | Colour or none
-    stroke | Positive width up to 64 pt
+    stroke | Positive absolute length up to 64 pt
     opacity | 0–1
     dash | solid, dashed, dotted
     arrows | none, start, end, both
@@ -5682,7 +5690,7 @@ Area is $w \times h$.
     **@line** | Join two points | *start!, second!* | Two points, no arrows by default
     **@arrow** | Show direction | *start!, second!* | Two points, arrow at the end
 }
-@paragraph(style: values, space_after: 10pt) { A point can be a pair such as (12, 24), a named point or a terminal such as Q1.base. Coordinates accept bare points, pt or mm up to 16,384 pt in magnitude. Dimensions, lines and arrows also take the shape settings on the [next page](#ref-paths). }
+@paragraph(style: values, space_after: 10pt) { A point can be a pair such as (12, 24), a named point or a terminal such as Q1.base. Use bare points or absolute lengths up to 16,384 pt in magnitude. Dimensions, lines and arrows also take the shape settings on the [next page](#ref-paths). }
 @lessonFoot() { [Shapes and paths  →](#ref-paths) }
 
 @pagebreak
@@ -5712,7 +5720,7 @@ Area is $w \times h$.
     @rows(2) { **@usepath** } | @rows(2) { Repeat a saved path } | *name!* | Earlier path name
     dx, dy | Horizontal and vertical offsets
     @rows(2) { **@mesh** } | @rows(2) { Fill a grid of faces } | *vertices!, colors!* | Quoted grid and colour list
-    stroke, opacity | Positive width ≤ 64 pt, opacity 0–1
+    stroke, opacity | Positive length ≤ 64 pt, opacity 0–1
 }
 @paragraph(style: values, space_after: 10pt) { A path begins with M to move. Use L for a line, Q for a quadratic curve, C for a cubic curve and Z to close. A mesh uses rows of x,y pairs separated by semicolons, with one colour per face in reading order. }
 @lessonFoot() { [Circuit diagrams  →](#ref-circuit) }
@@ -5748,17 +5756,17 @@ Area is $w \times h$.
     @rows(2) { **@gate** } | @rows(2) { Place a logic gate } | *name!, center!* | Local name, point
     type | and, or, not, nand, nor, xor, xnor
 }
-@paragraph(style: values, space_after: 10pt) { Except for nets, each symbol takes style, color, stroke (up to 64 pt) and opacity (0–1). Parts and devices take mirror (switch), label (text or formula), position (above, below, left or right) and gap (coordinate). Two-terminal parts accept name. Devices accept rotate in degrees. }
+@paragraph(style: values, space_after: 10pt) { Except for nets, each symbol takes style, color, stroke (a length up to 64 pt) and opacity (0–1). Parts and devices take mirror (switch), label (text or formula), position (above, below, left or right) and gap (coordinate). Two-terminal parts accept name. Devices accept rotate in degrees. }
 @lessonFoot() { [Function plots  →](#ref-plots) }
 
 @pagebreak
 @referenceHead(13)
 @subsection(id: ref-plots, style: referenceTopic) { Function plots }
-@paragraph(style: pageIntro) { Use x in a Cartesian expression and t in a polar or parametric expression. Write intervals from low to high with two dots. Trigonometric functions take radians. }
+@paragraph(style: pageIntro) { Use x in a Cartesian expression and t in a polar or parametric expression. Use `..=` to include both bounds. Trigonometric functions take radians. }
 
 @table(style: commandTable) {
     Command | Description | Argument | Accepted values
-    @rows(10) { **@plot** } | @rows(10) { Set up the axes } | domain, range | Intervals, default -10..10 and -2..2
+    @rows(10) { **@plot** } | @rows(10) { Set up the axes } | domain, range | Intervals, default -10..=10 and -2..=2
     grid | Switch
     style, id | Style list, unique label
     width, height | Percentage, length of 60–900 pt
@@ -5766,7 +5774,7 @@ Area is $w \times h$.
     float | here, next, top
     alt, caption | Quoted text for each
     color | Colour
-    thickness | 0.1–10 pt
+    thickness | Absolute length of 0.1–10 pt
     dash | solid, dashed
     @rows(2) { **@function** } | @rows(2) { Plot a function of x } | *y!* | Expression such as sin(x)
     domain | Interval on the x axis
@@ -5782,7 +5790,7 @@ Area is $w \times h$.
     color, style | Colour, style list
     **@label** | Name a position | *x!, y!, text!* | Two constants, text or formula
 }
-@paragraph(style: values, space_after: 10pt) { Functions, polar curves, parametric curves and guides also take style, color, thickness and dash. Use explicit multiplication in expressions such as `2 * sin(x)`. }
+@paragraph(style: values, space_after: 10pt) { Curves and guides take style, color, thickness and dash. Write `thickness: 1pt` for a one-point line. Multiply explicitly in `2 * sin(x)`. }
 @lessonFoot() { [Maths and statements  →](#ref-math) }
 
 @pagebreak
@@ -5802,9 +5810,8 @@ Area is $w \times h$.
     size, tag_size | 6–64 pt each
     space_before, space_after | 0–144 pt each
     **@math** | Set local notation | shorthand | Switch
-    @rows(3) { **@define** } | @rows(3) { Define a maths command inside a maths block } | *name!* | Quoted name, 1–64 letters without a backslash
-    args | 0–9 parameters
-    name(parameters) | Alternative with named parameters
+    @rows(2) { **@define** } | @rows(2) { Define a local maths command } | name(parameters) | Name of 1–64 letters, up to nine named parameters
+    body | Formula using the named parameters
     **@use** | Load a maths library | *library!* | Quoted probability, statistics, algebra, calculus, vectors, sets or optimization
     @rows(6) { **@theorem** } | @rows(6) { Number a statement } | id | Unique label
     name | Quoted kind such as "Lemma"
@@ -5814,11 +5821,11 @@ Area is $w \times h$.
     style, size, leading, face, text_align, color, space_after | See Typography and headings
     **@proof** | Give a proof | id | Unique label
 }
-@paragraph(style: values, space_after: 10pt) { Inside a maths block the definition body is a formula. Use #1 through #9 for its parameters. For reusable blocks of document content, see [Values and components](#ref-programs). }
+@paragraph(style: values, space_after: 10pt) { Write empty parentheses for a command with no parameters. In the example below, x stands for the whole sum. For reusable blocks of document content, see [Values and components](#ref-programs). }
 @paragraph(style: exampleName) { A local command with one argument }
 ~~~notum
 @math {
-    @define("SquareOf", args: 1) { (#1)^2 }
+    @define SquareOf(x) { (${x})^2 }
 }
 @equation { \SquareOf{x+y} = x^2 + 2xy + y^2 }
 ~~~

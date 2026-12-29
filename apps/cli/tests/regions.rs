@@ -10,7 +10,7 @@ fn multiple_regions_and_footnote_markers_agree_across_exporters() {
     Right.
 }
 Middle.
-@columns(2, widths: "33%,67%") {
+@columns(2, widths: [33%,67%]) {
     One.
     @columnbreak
     Two.

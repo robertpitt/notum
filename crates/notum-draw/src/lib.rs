@@ -8,6 +8,7 @@ pub use notum_circuits::Connectivity;
 pub use notum_graphics::Graphic;
 use notum_graphics::{Rgb, arrowhead, fill, polyline, stroke};
 use notum_schema::is_drawing_name;
+use notum_units::Unit;
 use std::collections::{BTreeMap, BTreeSet};
 type Result<T> = std::result::Result<T, String>;
 
@@ -21,10 +22,9 @@ fn scalar(value: &str) -> Result<f64> {
 }
 
 fn length(s: &str) -> Result<f64> {
-    let x = if let Some(v) = s.strip_suffix("mm") {
-        scalar(v)? * 72. / 25.4
-    } else {
-        scalar(s.strip_suffix("pt").unwrap_or(s))?
+    let x = match Unit::Pt.read(s) {
+        Some(x) => x,
+        None => scalar(s)?,
     };
     if x.abs() > 16384. {
         return Err("drawing length exceeds 16384 pt".into());
@@ -208,13 +208,12 @@ impl Drawing {
         }
         Ok(())
     }
-    fn stroke_width(&self, args: &mut Args, weight: &'static str) -> Result<f64> {
-        let weight = if self.default_theme { "0.4" } else { weight };
-        let width = positive(args.opt("stroke", weight))?;
-        if width > 64. {
-            return Err("drawing stroke exceeds 64 pt".into());
+    fn stroke_width(&self, args: &mut Args, weight: f64) -> Result<f64> {
+        match args.options.remove("stroke") {
+            Some(raw) => notum_schema::stroke_points(raw),
+            None if self.default_theme => Ok(0.4),
+            None => Ok(weight),
         }
-        Ok(width)
     }
     fn paint(
         &mut self,
@@ -222,7 +221,7 @@ impl Drawing {
         args: &mut Args,
         base: &'static str,
         arrows: &'static str,
-        weight: &'static str,
+        weight: f64,
     ) -> Result<()> {
         let base = if base == "ink" { self.ink() } else { base };
         let ink = args.opt("color", base);
@@ -307,7 +306,7 @@ impl Drawing {
                 {
                     return Err(format!("invalid or duplicate path {key}"));
                 }
-                self.paint(path, &mut a, "ink", "none", "1")?;
+                self.paint(path, &mut a, "ink", "none", 1.)?;
             }
             "usepath" => {
                 let key = a.take()?;
@@ -319,9 +318,12 @@ impl Drawing {
                     length(a.opt("dx", "0"))?,
                     length(a.opt("dy", "0"))?,
                 )) * path;
-                self.paint(path, &mut a, "ink", "none", "1")?;
+                self.paint(path, &mut a, "ink", "none", 1.)?;
             }
-            "mesh" => self.mesh(a.take()?, a.take()?, a.opt("stroke", "0.4"))?,
+            "mesh" => {
+                let width = self.stroke_width(&mut a, 0.4)?;
+                self.mesh(a.take()?, a.take()?, width)?;
+            }
             "canvas" => {
                 if self.canvas.is_some() {
                     return Err("duplicate @canvas".into());
@@ -358,7 +360,9 @@ impl Drawing {
                     .options
                     .remove("size")
                     .map(|raw| {
-                        let pt = scalar(raw.strip_suffix("pt").ok_or("label size requires pt")?)?;
+                        let base = if self.default_theme { 10. } else { 8.5 };
+                        let pt =
+                            Unit::text_points(raw, base).ok_or("label size requires a length")?;
                         if !(6.0..=64.).contains(&pt) {
                             return Err("label size must be 6–64 pt".to_string());
                         }
@@ -406,7 +410,7 @@ impl Drawing {
                     text,
                     None,
                 )?;
-                self.paint(polyline([p + v, q + v]), &mut a, "ink", "both", "0.7")?;
+                self.paint(polyline([p + v, q + v]), &mut a, "ink", "both", 0.7)?;
             }
             "grid" => {
                 let r = Rect::from_points(self.point(a.take()?)?, self.point(a.take()?)?);
@@ -425,7 +429,7 @@ impl Drawing {
                     path.move_to((r.x0, y));
                     path.line_to((r.x1, y));
                 }
-                self.paint(path, &mut a, "light-gray", "none", "0.5")?;
+                self.paint(path, &mut a, "light-gray", "none", 0.5)?;
             }
             _ => {
                 let p = self.point(a.take()?)?;
@@ -507,7 +511,7 @@ impl Drawing {
                     &mut a,
                     "ink",
                     if name == "arrow" { "end" } else { "none" },
-                    "1",
+                    1.,
                 )?;
             }
         }
@@ -658,7 +662,11 @@ mod tests {
                     .unwrap()
                     .width
         );
-        for bad in ["5pt", "65pt", "NaNpt", "10mm", "12"] {
+        for size in ["32px", "2.4em"] {
+            let converted = render_sized(&body.replace("24pt", size), true).unwrap();
+            assert_eq!(converted.label_sizes, drawing.label_sizes);
+        }
+        for bad in ["5pt", "65pt", "NaNpt", "30mm", "12"] {
             assert!(render(&body.replace("24pt", bad)).is_err());
         }
     }
@@ -728,6 +736,9 @@ mod tests {
             "@dot((5,6), color: red, color: teal)",
             "@line((1,2),(3,4),style: scribble)",
             "@line((1,2),(3,4),stroke: 1in)",
+            "@line((1,2),(3,4),stroke: 2)",
+            r#"@mesh("0,0 1,0;0,1 1,1","teal",stroke: 1)"#,
+            "@junction((10,10), stroke: 1)",
             "@dimension((1,2),(1,2))",
             "@polygon((1,2),(3,4))",
             "@label((1,2), $x)",

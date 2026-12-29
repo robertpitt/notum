@@ -1,7 +1,8 @@
 //! Normalize the authored argument vocabulary before style resolution. Leave
 //! unchanged headers borrowed so their original source offsets survive.
+use crate::arguments::Arguments;
 use crate::{Error, Result, style::parts};
-use notum_expr::{Env, Value};
+use notum_expr::Value;
 use notum_schema::{ArgumentSpec, CommandSpec, Context, ValueType};
 use std::{borrow::Cow, collections::BTreeSet, ops::Range, sync::OnceLock};
 
@@ -26,11 +27,25 @@ pub fn uses_options(source: &str) -> bool {
     // a positional argument, so leave ordinary section IDs on the fast path.
     if source.contains("@theme")
         || source.contains("@style(")
-        || source.match_indices('(').any(|(i, _)| {
-            source[i + 1..].trim_start().starts_with('"')
-                && ["@page", "@pagebreak", "@list", "@columns"]
-                    .iter()
-                    .any(|name| source[..i].trim_end().ends_with(name))
+        || source.match_indices('@').any(|(i, _)| {
+            let after = &source[i + 1..];
+            let name = crate::source::identifier(after);
+            let Some(tail) = after[name.len()..].trim_start().strip_prefix('(') else {
+                return false;
+            };
+            // Constant arithmetic and built-in calls need expansion even
+            // without any @let or @fn in this manuscript. Stop at the first
+            // nested call or pair, keeping this scan linear on broken input.
+            let args = tail.split(['(', ')']).next().unwrap();
+            tail[args.len()..].starts_with('(')
+                || args.contains([
+                    '+', '-', '*', '/', '^', '[', '{', '!', '=', '<', '>', '&', '|',
+                ])
+                || args
+                    .split([',', ':'])
+                    .any(|s| matches!(s.trim(), "pi" | "e") || s.contains(" %"))
+                || tail.trim_start().starts_with('"')
+                    && matches!(name, "page" | "pagebreak" | "list" | "columns")
         })
     {
         return true;
@@ -65,15 +80,16 @@ pub(super) fn property<'a>(
     target: &str,
     key: &str,
     value: &'a str,
-    env: &Env,
-) -> std::result::Result<Cow<'a, str>, String> {
+    env: &mut Arguments<'_>,
+    at: &Range<usize>,
+) -> Result<Cow<'a, str>> {
     let name = match (target, key) {
         ("master", "regions") => "grid",
         ("master", _) => "pagebreak",
         _ => target,
     };
     match notum_schema::command(name).and_then(|c| c.option(key)) {
-        Some(field) => option_value(field, value, env),
+        Some(field) => env.value(field, value, at),
         None => Ok(Cow::Borrowed(value)),
     }
 }
@@ -98,7 +114,10 @@ pub(super) fn catalog(name: &str, parent: Option<&str>) -> Option<&'static Comma
 
 // A bound collection is data, never command source. Reject separators within
 // strings, and run the normal typed option checks on the assembled literal.
-fn binding(arg: &ArgumentSpec, value: &Value) -> std::result::Result<Option<String>, String> {
+pub(super) fn binding(
+    arg: &ArgumentSpec,
+    value: &Value,
+) -> std::result::Result<Option<String>, String> {
     use ValueType::*;
     let scalar = |v: &Value| {
         let text = v.render().map_err(|e| e.message)?;
@@ -158,45 +177,44 @@ fn binding(arg: &ArgumentSpec, value: &Value) -> std::result::Result<Option<Stri
             }
             let mut pairs = Vec::with_capacity(fields.len());
             for (key, v) in fields {
+                // A quoted expression key must still name exactly one tag.
+                if key.contains([',', ':']) {
+                    return Err("expected a four-character OpenType tag".into());
+                }
                 pairs.push(format!("{key}:{}", scalar(v)?));
             }
             format!("{{{}}}", pairs.join(","))
         }
         _ => return Ok(None),
     };
-    arg.canonical(&literal).map(|v| Some(v.into_owned()))
-}
-
-pub(super) fn option_value<'a>(
-    field: &ArgumentSpec,
-    raw: &'a str,
-    env: &Env,
-) -> std::result::Result<Cow<'a, str>, String> {
-    if crate::source::is_name(raw)
-        && !field.choices().contains(&raw)
-        && !matches!(raw, "on" | "off" | "true" | "false")
-        && let Some(value) = env.get(raw)
-        && let Some(text) = binding(field, value)?
-    {
-        return Ok(Cow::Owned(text));
-    }
-    field.canonical(raw)
+    Ok(Some(literal))
 }
 
 pub(super) fn normalize<'a>(
     name: &str,
     args: &'a str,
     span: Range<usize>,
-    env: &Env,
+    mut env: Option<&mut Arguments<'_>>,
     parent: Option<&str>,
 ) -> Result<Cow<'a, str>> {
-    if !args.contains(':') && !args.contains('"') {
+    if args.is_empty() {
         return Ok(Cow::Borrowed(args));
     }
     let Some(spec) = catalog(name, parent) else {
         return Ok(Cow::Borrowed(args));
     };
     let fail = |message: String| Error::new(span.clone(), format!("@{name}: {message}"));
+    let mut resolve = |field: &ArgumentSpec, raw: &'a str| match env.as_deref_mut() {
+        Some(env) if field.kind == ValueType::Expression && field.position.is_some() => {
+            match name {
+                "area" | "function" => env.curve("x", raw, &span),
+                "polar" | "parametric" => env.curve("t", raw, &span),
+                _ => env.value(field, raw, &span),
+            }
+        }
+        Some(env) => env.value(field, raw, &span),
+        None => field.canonical(raw).map_err(&fail),
+    };
     let mut positional = Vec::<Option<&str>>::new();
     let mut named = vec![];
     let mut modified = false;
@@ -208,7 +226,7 @@ pub(super) fn normalize<'a>(
             return Err(fail("too many arguments".into()));
         }
         let pair = piece.split_once(':').filter(|(key, _)| {
-            !piece.starts_with(['"', '$', '('])
+            crate::source::is_name(key.trim())
                 && (name != "ref"
                     || key.trim() == "label"
                     || key.trim() == "text" && !positional.is_empty())
@@ -238,9 +256,9 @@ pub(super) fn normalize<'a>(
             modified = true;
             continue;
         }
-        let value = option_value(field, raw, env).map_err(&fail)?;
+        let value = resolve(field, raw)?;
         columns |= key == "columns";
-        if key == "widths" && (name != "pagebreak" || !raw.starts_with('"')) {
+        if key == "widths" {
             widths = Some(value.split(',').count());
         }
         if value != raw || (name == "page" && key == "style") {
@@ -270,29 +288,22 @@ pub(super) fn normalize<'a>(
             _ => {}
         }
     }
-    // Canonicalise positional enum values after named arguments have been
-    // placed. Quoted paths, labels and free text retain their spelling.
-    for (i, value) in positional.iter_mut().enumerate() {
-        if let Some(raw) = *value
-            && let Some(field) = spec.positional(i)
-            && let ValueType::Enum(items) = field.kind
-            && let Some(inner) = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
-            && items.contains(&inner)
-        {
-            *value = Some(inner);
-            modified = true;
-        }
-    }
-    if !modified {
-        return Ok(Cow::Borrowed(args));
-    }
     let mut result = Vec::with_capacity(named.len() + positional.len());
-    for value in positional {
+    for (index, value) in positional.into_iter().enumerate() {
         let value = value.ok_or_else(|| fail("missing positional argument".into()))?;
         if value.is_empty() {
             return Err(fail("expected an argument value".into()));
         }
-        result.push(Cow::Borrowed(value));
+        if let Some(field) = spec.positional(index) {
+            let canonical = resolve(field, value)?;
+            modified |= canonical != value;
+            result.push(canonical);
+        } else {
+            result.push(Cow::Borrowed(value));
+        }
+    }
+    if !modified {
+        return Ok(Cow::Borrowed(args));
     }
     result.extend(named);
     Ok(Cow::Owned(result.join(", ")))
@@ -310,7 +321,7 @@ fn keyed<'a>(
         .filter(|s| !s.is_empty())
         .map(move |piece| {
             if let Some((key, value)) = piece.split_once(':').filter(|(key, _)| {
-                !piece.starts_with(['"', '$', '('])
+                crate::source::is_name(key.trim())
                     && (name != "ref" || key.trim() == "label" || key.trim() == "text" && index > 0)
             }) {
                 let key = key.trim();
@@ -372,7 +383,13 @@ impl crate::Engine<'_> {
                     self.generated(&piece[..piece.len() - raw.len()], original)?;
                     self.copy(raw)?;
                 }
-                Some((original, _)) => self.generated(piece, original)?,
+                Some((original, raw)) => {
+                    let prefix = &piece[..piece.len() - value.len()];
+                    if !prefix.is_empty() {
+                        self.generated(prefix, original)?;
+                    }
+                    self.generated(value, raw)?;
+                }
                 None => self.generated(piece, header)?,
             }
         }

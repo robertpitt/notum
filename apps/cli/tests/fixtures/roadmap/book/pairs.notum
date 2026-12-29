@@ -1,12 +1,12 @@
-@pagebreak(header_left: "The chord atlas", header_right: "{page}")
+@pagebreak(header_left: "The chord atlas", header_right: "${page}")
 @chapter(id: pairs) { Thirteen pairs }
 
 A ring with 26 points has a partner directly opposite every point. The first twelve jumps fall short of the opposite point. The thirteenth goes straight through the centre.@footnote{Two points opposite one another are antipodes.}
 
 @draw(alt: "Thirteen diameters meet at the centre of the ring.", width: 68%) {
     @canvas(width: 220, height: 220)
-    @net(26,13)
+    @net(n: 26, k: 13)
 }
 
 @paragraph(style: guide) { **Try this.** Follow steps two and twenty-four using the facing table. Do they ever meet? }
-@plates(26,12)
+@plates(26, count: 12)

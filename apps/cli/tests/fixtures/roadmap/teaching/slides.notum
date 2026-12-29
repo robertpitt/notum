@@ -1,7 +1,7 @@
 @theme(article-v1) {
     equation { size: 24pt, tag_size: 14pt, space_before: 12pt }
 }
-@page(custom, width: 224mm, height: 126mm, margin: 11mm, font: pagella, language: en, footer_right: "Waves   /   {page}", footer_center: off)
+@page(custom, width: 224mm, height: 126mm, margin: 11mm, font: pagella, language: en, footer_right: "Waves   /   ${page}", footer_center: off)
 @include("lesson.notum")
 @title(size: 30pt, color: teal) { One turn, one cycle }
 @grid(columns: 2) {
@@ -17,4 +17,4 @@
 @paragraph(size: 19pt, leading: 26pt, text_align: left) { Which point on the curve marks a half turn? }
 @pagebreak
 @section(size: 26pt, color: teal, space_after: 26pt) { Try it in pairs }
-@questions(21, 29)
+@questions(size: 21pt, line: 29pt)

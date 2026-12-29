@@ -175,7 +175,7 @@ fn rejects_ambiguous_or_unsupported_rules() {
 
 #[test]
 fn inheritance_pins_legacy_rendering_unless_the_document_selects_a_theme() {
-    let src = "@style paper for page extends article-v1 { margin: 14mm }\n@style custom extends paper { face: italic }\n@page(A4, style: custom)\nHi";
+    let src = "@style(paper, for: page, extends: article-v1) { margin: 14mm }\n@style(custom, extends: paper) { face: italic }\n@page(A4, style: custom)\nHi";
     assert!(expand(src).unwrap().text.contains("template: article-v1"));
     let explicit = format!("@theme(default)\n{src}");
     assert!(
@@ -216,8 +216,8 @@ fn legacy_dashes_keep_original_spelling_unless_a_named_style_shadows_them() {
 }
 
 #[test]
-fn legacy_paragraph_style_in_with_does_not_override_headings() {
-    let src = "@style detail { size: 10pt, space_after: 8pt }\n@with(style: detail) {\n@section { Heading }\nText.\n}";
+fn targeted_paragraph_style_in_with_does_not_override_headings() {
+    let src = "@style(detail, for: paragraph) { size: 10pt, space_after: 8pt }\n@with(style: detail) {\n@section { Heading }\nText.\n}";
     let out = expand(src).unwrap().text;
     assert!(out.contains("@section { Heading }"), "{out}");
     assert!(
@@ -255,7 +255,7 @@ fn editing_partial_themes_and_empty_legacy_rules_is_safe() {
             assert!(prefix.get(err.span).is_some());
         }
     }
-    let src = "@style blank {}\n@style paper for page { paragraph: blank }\n@page(A4, style: paper)\nText";
+    let src = "@style(blank, for: paragraph) {}\n@style(paper, for: page) { paragraph: blank }\n@page(A4, style: paper)\nText";
     assert!(expand(src).unwrap().text.ends_with("Text"));
 }
 
@@ -275,4 +275,62 @@ fn code_takes_its_theme_role_and_ignores_scoped_prose_settings() {
         "{header}"
     );
     assert!(header.contains("language: notum"), "{header}");
+}
+
+#[test]
+fn declarations_share_argument_syntax_and_inherit_compatible_fields() {
+    let source = r#"@style(base) { color: teal, size: 10pt }
+@style(name: bright, extends: base) { size: 1.2em }
+@style(heading, for: section, extends: bright) { face: bold }
+@style(extends: heading, name: small) { size: 9pt }
+@template(name: report, extends: article-v1) { paragraph: bright }
+@master(name: wide) { columns: 2 }
+@master(duo, extends: wide) { gap: 4mm }
+@page(A4, template: report)
+@paragraph { Intro }
+@section(style: small) { Methods }
+@columns(master: duo) { Body }"#;
+    let out = expand(source).unwrap().text;
+    assert!(out.contains("@paragraph(color: teal, size: 12pt)"), "{out}");
+    assert!(
+        out.contains("@section(color: teal, face: bold, size: 9pt)"),
+        "{out}"
+    );
+    assert!(out.contains("@columns(2, gap: 4mm)"), "{out}");
+    assert!(expand(&source.replace("@section(", "@paragraph(")).is_err());
+}
+
+#[test]
+fn reject_ambiguous_or_incompatible_declarations() {
+    for header in [
+        "@style()",
+        "@style(for: paragraph)",
+        "@style(a, name: b)",
+        "@style(name: a, b)",
+        "@style(a, for: paragraph, for: code)",
+        "@style(a, extends: a, extends: a)",
+        "@style(a, target: section)",
+        "@style(a, for: unknown)",
+        "@master(a, for: page)",
+        "@template(a, for: page)",
+        "@template(a,b)",
+        "@style(name: 1)",
+    ] {
+        assert!(
+            expand(&format!("{header} {{ color: teal }}")).is_err(),
+            "{header}"
+        );
+    }
+    for kind in ["style", "template", "master"] {
+        let src = format!("@{kind} old {{}}");
+        let err = expand(&src).unwrap_err();
+        assert!(err.message.contains(&format!("@{kind}(")), "{err:?}");
+    }
+    let src = "@style(pen) { stroke: 2pt }\n";
+    for child in [
+        "@style(heading, for: section, extends: pen) { color: teal }",
+        "@template(paper) { paragraph: pen }",
+    ] {
+        assert!(expand(&format!("{src}{child}")).is_err(), "{child}");
+    }
 }

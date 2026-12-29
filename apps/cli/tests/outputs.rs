@@ -197,7 +197,7 @@ fn report(out: Output, expected: bool) -> serde_json::Value {
 #[test]
 fn diagnostic_commands_report_each_mistake_without_writing_files() {
     let p = Project::new("validate");
-    let src = "@page(A4, margin: 20px)\n@columns(1, gpa: 5mm) {\n@sectoin { Hi }\n}";
+    let src = "@page(A4, margin: 20mx)\n@columns(1, gpa: 5mm) {\n@sectoin { Hi }\n}";
     p.write(src.as_bytes());
     for action in ["check", "validate", "lint"] {
         let data = report(p.run(action, &["--json"]), false);
@@ -205,7 +205,7 @@ fn diagnostic_commands_report_each_mistake_without_writing_files() {
         let diagnostics = data["diagnostics"].as_array().unwrap();
         assert_eq!(diagnostics.len(), 3, "{data}");
         for (d, (code, selected, replacement)) in diagnostics.iter().zip([
-            ("F0304", "px", "mm"),
+            ("F0304", "mx", "mm"),
             ("F0202", "gpa", "gap"),
             ("F0201", "sectoin", "section"),
         ]) {
@@ -392,7 +392,7 @@ A station manual [@survey].
 #[test]
 fn shortcuts_and_native_syntax_share_cli_validation() {
     let p = Project::new("shortcuts");
-    let src = r#"@style report for page { paper: A4, widths: [1fr, 2fr] }
+    let src = r#"@style(report, for: page) { paper: A4, widths: [1fr, 2fr] }
 @page(style: report, footer: "${page} / ${pages}", features: {liga: true})
 # Café {#intro}
 @with(size: 12pt) {

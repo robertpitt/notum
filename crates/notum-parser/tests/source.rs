@@ -139,7 +139,7 @@ fn page_boundaries_and_specimens_are_typed_and_spanned() {
         "One.\n@pagebreak(columns: 7)\nTwo.",
         "@paragraph(size: 3pt) { Small }",
         "@paragraph(size: 65pt) { Big }",
-        "@paragraph(size: 18mm) { Wrong unit }",
+        "@paragraph(size: 18fr) { Wrong unit }",
         "@paragraph(face: script) { Unknown }",
         "@paragraph(span: neither) { Unknown }",
     ] {

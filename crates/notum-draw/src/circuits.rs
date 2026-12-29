@@ -53,7 +53,7 @@ impl Drawing {
             return self.annotation(args, p, p - Vec2::new(0., 10.), Some(name.into()), rgb);
         }
 
-        let width = self.stroke_width(args, "1")?;
+        let width = self.stroke_width(args, 1.)?;
         let (kind, name, center, symbol) = match command {
             "wire" => {
                 let mut points = vec![self.point(args.take()?)?, self.point(args.take()?)?];

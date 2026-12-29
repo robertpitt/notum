@@ -6,7 +6,7 @@ use std::{collections::HashMap, ops::Range};
 
 impl Analysis {
     pub(super) fn link_styles(&mut self, src: &str, origin: impl Fn(Range<usize>) -> Span) {
-        if !src.contains("@style") {
+        if !src.contains("@style") && !src.contains("@template") && !src.contains("@master") {
             return;
         }
         let merged;
@@ -23,13 +23,59 @@ impl Analysis {
         };
         for cmd in &tree.commands {
             let label = &src[cmd.name.clone()];
-            if label == "style" {
-                let Some(args) = &cmd.arguments else { continue };
-                let field = cmd.args.first().map_or(args, |a| &a.value);
-                let Some(name) = src[field.clone()].split_whitespace().next() else {
+            let declaration = matches!(label, "style" | "template" | "master");
+            // Resolve a parent before binding the new name. An inner rule may
+            // extend an identically named declaration from its enclosing scope.
+            let mut link = |key: &str| {
+                if key.is_empty() || key.len() > 64 {
+                    return;
+                }
+                if let Some(target) = nearest(key, &names, tree, cmd.parent) {
+                    self.references.push(Reference {
+                        name: key.into(),
+                        kind: SymbolKind::Style,
+                        span: origin(range(key)),
+                        target: Some(target),
+                        scope: None,
+                        owner: None,
+                    });
+                }
+            };
+            for arg in &cmd.args {
+                let Some(key) = &arg.name else { continue };
+                let raw = &src[arg.value.clone()];
+                match &src[key.clone()] {
+                    "extends" if declaration => link(raw),
+                    "template" | "master" => link(raw),
+                    "style" if label != "bibliography" => {
+                        for name in raw.trim_matches(['[', ']']).split(',').take(32) {
+                            link(name.trim());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if declaration {
+                if matches!(label, "template" | "style")
+                    && let Some(body) = &cmd.body
+                {
+                    for field in notum_syntax::program::fields(&src[body.clone()], true) {
+                        if let Some((key, value)) = field.split_once(':')
+                            && key.trim() == "paragraph"
+                        {
+                            link(value.trim());
+                        }
+                    }
+                }
+                let Some(arg) = cmd.args.iter().find(|arg| {
+                    arg.name
+                        .as_ref()
+                        .is_none_or(|key| &src[key.clone()] == "name")
+                }) else {
                     continue;
                 };
-                if name.len() > 64 {
+                let name = &src[arg.value.clone()];
+                if !notum_schema::is_drawing_name(name) {
                     continue;
                 }
                 let span = origin(range(name));
@@ -45,29 +91,6 @@ impl Analysis {
                     scope: Some(origin(cmd.span.end..end.max(cmd.span.end))),
                     owner: None,
                 });
-            } else if label != "bibliography" && !names.is_empty() {
-                for arg in &cmd.args {
-                    if arg.name.as_ref().is_none_or(|n| &src[n.clone()] != "style") {
-                        continue;
-                    }
-                    let raw = src[arg.value.clone()].trim_matches(['[', ']']);
-                    for key in raw.split(',').take(32).map(str::trim) {
-                        if key.is_empty() || key.len() > 64 {
-                            continue;
-                        }
-                        let Some(target) = nearest(key, &names, tree, cmd.parent) else {
-                            continue;
-                        };
-                        self.references.push(Reference {
-                            name: key.into(),
-                            kind: SymbolKind::Style,
-                            span: origin(range(key)),
-                            target: Some(target),
-                            scope: None,
-                            owner: None,
-                        });
-                    }
-                }
             }
             if self.symbols.len() + self.references.len() >= 65536 {
                 break;

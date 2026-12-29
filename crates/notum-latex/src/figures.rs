@@ -145,7 +145,7 @@ mod tests {
     @line((0,0), (80,0))
     @label((40,25), "$x_1$")
 }
-@plot(domain: -2..2, range: -1..1, height: 40mm) {
+@plot(domain: -2..=2, range: -1..=1, height: 40mm) {
     @function(sin(x))
 }
 @data(id: times) {

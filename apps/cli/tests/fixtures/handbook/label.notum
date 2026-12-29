@@ -1,1 +1,1 @@
-@paragraph(size: ${ptSize}pt) { Ab }
+@paragraph(size: ptSize) { Ab }

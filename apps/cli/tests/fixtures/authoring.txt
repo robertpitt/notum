@@ -68,7 +68,7 @@ if ready {
     @section(id: "times") { Waiting times }
     The delay $d_i$ is measured in minutes. See @ref("tickets").
     @footnote { The clock starts when the ticket is printed. }
-    @table(id: "tickets", caption: "Minutes per order", align: "left,right") {
+    @table(id: "tickets", caption: "Minutes per order", align: [left, right]) {
         Ticket | Delay
         A | 3
         B | 5
@@ -79,7 +79,7 @@ if ready {
 }
 
 // ---
-@table(rich: true, caption: "Trials", align: "left,left,right") {
+@table(rich: true, caption: "Trials", align: [left, left, right]) {
     Trial | @span(2) { Measurement }
     @rows(2) { *First* } | $\bar{x}$ | **42**
     $y^2$ | 23
@@ -95,7 +95,7 @@ if ready {
 }
 
 // ---
-@table(caption: "Amounts", widths: "40%,auto,24mm", align: "left,decimal,right", padding: 4pt, rules: grid, stripe: on, header: shaded) {
+@table(caption: "Amounts", widths: [40%, auto, 24mm], align: [left, decimal, right], padding: 4pt, rules: grid, stripe: on, header: shaded) {
     Item | Price | Count
     Bolt | 0.95 | 24
     Bit set | 12 | 1
@@ -116,11 +116,11 @@ Compare @ref("shapes") with the detail in @ref("square").
 }
 
 // ---
-@style menu for page {
+@style(menu, for: page) {
     paper: A4, widths: [1fr, 2fr, 1fr], gap: 5mm, header: "Evening service",
     regions: [[banner, banner, banner], [time, dish, drink]]
 }
-@style late extends menu { header: "Late service" }
+@style(late, extends: menu) { header: "Late service" }
 @page(style: menu)
 @columns(1) {
     @grid(style: menu) {
@@ -141,7 +141,7 @@ Compare @ref("shapes") with the detail in @ref("square").
 
 // ---
 @page(A4, margin: 22mm)
-@columns(2, widths: "36%,64%", gap: 7mm) {
+@columns(2, widths: [36%, 64%], gap: 7mm) {
     Check the ticket.
     @table(float: next, caption: "Bowls per tray") {
         Table | Bowls
@@ -238,14 +238,14 @@ Follow the handoff in @ref("fig:handoff").
 @draw(bleed: spread, alt: "A red wave on a cream field") {
     @canvas(width: 432, height: 288)
     @rect((0,0),(432,288), fill: "#FFF1D5", color: none)
-    @bezier((-10,190),(144,50),(288,260),(442,60), color: red, stroke: 12)
+    @bezier((-10,190),(144,50),(288,260),(442,60), color: red, stroke: 12pt)
 }
 @paragraph(size: 36pt) { Wave }
 @pagebreak
 Back to the original width.
 
 // ---
-@plot(domain: -2*pi..2*pi, range: -2..2, height: 46mm,
+@plot(domain: -2*pi..=2*pi, range: -2..=2, height: 46mm,
       caption: "A sine wave and its derivative.") {
     @function(sin(x), color: teal)
     @function(cos(x), color: orange, dash: dashed)
@@ -254,8 +254,8 @@ Back to the original width.
 }
 
 // ---
-@plot(domain: -3..3, range: 0..1.2, caption: "Right tail beyond one") {
-    @area(exp(-x^2), domain: 1..3, color: light-teal)
+@plot(domain: -3..=3, range: 0..=1.2, caption: "Right tail beyond one") {
+    @area(exp(-x^2), domain: 1..=3, color: light-teal)
     @function(exp(-x^2), color: teal)
     @guide(x: 1, color: orange, dash: dashed)
     @guide(y: 0.5, color: blue, thickness: 0.6pt)
@@ -263,7 +263,7 @@ Back to the original width.
 
 // ---
 @page(custom, width: 200mm, height: 280mm, margin: 18mm, grid: 12.6pt,
-      language: en, byline_face: italic, features: "liga=0,kern=1",
+      language: en, byline_face: italic, features: {liga: 0, kern: 1},
       optical: on, headwords: auto, tab: "K", side_note: "Trial 08")
 @title { Kitchen Sync }
 @author { Mira Sen }
@@ -283,10 +283,10 @@ Back to the original width.
 @fn scale(grams: number) = grams * guests / 4
 @let shopping = [{name: "Rice", grams: 320}, {name: "Peas", grams: 160}]
 
-@style note { size: 11pt, color: "#196B65", space_after: 4pt }
-@style lead extends note { face: bold, keep_next: on }
-@template lab extends article-v1 { margin: 18mm, paragraph: note }
-@template menu extends lab { footer: "Kitchen   /   {page} of {pages}" }
+@style(note, for: paragraph) { size: 11pt, color: "#196B65", space_after: 4pt }
+@style(lead, extends: note) { face: bold, keep_next: on }
+@template(lab, extends: article-v1) { margin: 18mm, paragraph: note }
+@template(menu, extends: lab) { footer: "Kitchen   /   {page} of {pages}" }
 @page(A4, template: menu)
 
 @define ingredient(name: string) {
@@ -347,8 +347,8 @@ The section heading uses the accent colour. This paragraph uses 11 pt type.
 }
 
 // ---
-@style body { size: 11pt }
-@style report for page {
+@style(body, for: paragraph) { size: 11pt }
+@style(report, for: page) {
     paper: A4, margin: 18mm, paragraph: body,
     widths: [1fr, 2fr], gap: 6mm, footer: "${page} / ${pages}"
 }

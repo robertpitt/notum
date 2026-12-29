@@ -44,7 +44,7 @@ fn paper_completions_show_dimensions_and_leave_the_margin_to_the_theme() {
         "@pagebreak(paper: Legal)"
     );
     assert_eq!(
-        pick("@style booklet for page { paper: JIS-B¦ }", "JIS-B5").detail,
+        pick("@style(booklet, for: page) { paper: JIS-B¦ }", "JIS-B5").detail,
         "182 × 257 mm"
     );
     assert_eq!(
@@ -98,6 +98,15 @@ fn named_options_avoid_duplicates_and_replace_the_whole_word() {
         apply("@paragraph(size: 12p¦x)", "pt"),
         "@paragraph(size: 12pt)"
     );
+    assert_eq!(
+        apply("@paragraph(size: 1.5e¦)", "em"),
+        "@paragraph(size: 1.5em)"
+    );
+    assert_eq!(
+        apply("@table(widths: [16p¦, 1fr])", "px"),
+        "@table(widths: [16px, 1fr])"
+    );
+    assert!(query("@page(margin: 1¦)").iter().all(|c| c.label != "em"));
     assert_eq!(apply("@list(ord¦)", "ordered"), "@list(ordered)");
 }
 
@@ -288,8 +297,12 @@ fn plot_suggestions_use_the_curve_variable_and_preserve_surrounding_text() {
         pick("@plot { @polar(co¦) }", "cos").snippet.as_deref(),
         Some("cos(${1:t})${0}")
     );
-    assert!(query("@plot(domain: -2..¦)").iter().all(|c| c.label != "x"));
-    pick("@plot(domain: -2..p¦)", "pi");
+    assert!(
+        query("@plot(domain: -2..=¦)")
+            .iter()
+            .all(|c| c.label != "x")
+    );
+    pick("@plot(domain: -2..=p¦)", "pi");
 }
 
 #[test]
@@ -309,7 +322,7 @@ fn incomplete_edits_have_valid_byte_ranges_at_every_cursor() {
         "@graph { @group(\"α\") { @node(X, shape: ci, label: $\\al$) } }",
         "@paragraph(lang: \"ar\", size: 12p, face: it) { źółć }",
         "@chart(data: α) { @series(\"Field, color: blue) }",
-        "@plot { @function(sin(2*x) + sqrt(x), domain: 0..pi) }",
+        "@plot { @function(sin(2*x) + sqrt(x), domain: 0..=pi) }",
         "@equation { \\frac{x}{\\alpha} }",
     ] {
         let revision = analyze(text);
@@ -354,8 +367,11 @@ fn program_names_follow_visibility_and_preserve_interpolation() {
         apply(&format!("{source}Café ${{spa¦m}}."), "spacing"),
         format!("{source}Café ${{spacing}}.")
     );
-    let width = pick(&format!("{source}@paragraph(size: ${{wi¦}})"), "width");
+    let width = pick(&format!("{source}@paragraph(size: wi¦)"), "width");
     assert_eq!(width.expand("").text, "width(x)");
+    pick("@let body = 11pt\n@paragraph(size: bo¦)", "body");
+    pick("@let photo = \"leaf.png\"\n@figure(ph¦)", "photo");
+    pick("@for index in 0..3 { @draw { @dot((in¦, 2)) } }", "index");
     pick(&format!("{source}@let total = sp¦"), "spacing");
     pick("@fn scale(scale_factor: int) = 2 * sc¦", "scale_factor");
     pick("@for point in [1] { ${po¦} }", "point");
@@ -393,18 +409,67 @@ fn component_completion_uses_parameters_and_existing_delimiters() {
 }
 
 #[test]
+fn component_arguments_offer_unused_names_and_keep_value_completions() {
+    let src = "@let rowCount = 3\n@define layoutCard(title: string, rows, band) { ${title} }\n";
+    let mixed = format!("{src}@layoutCard(\"Café\", ro¦, band: 12)");
+    let item = pick(&mixed, "rows");
+    assert_eq!(item.kind, CompletionKind::Option);
+    assert_eq!(item.expand("").text, "rows: ");
+    assert_eq!(
+        apply(&mixed, "rows"),
+        format!("{src}@layoutCard(\"Café\", rows: , band: 12)")
+    );
+    assert_eq!(
+        apply(&format!("{src}@layoutCard(band: 12, ro¦w: 3)"), "rows"),
+        format!("{src}@layoutCard(band: 12, rows: 3)")
+    );
+    let options = |call: &str| {
+        query(&format!("{src}{call}"))
+            .into_iter()
+            .filter(|x| x.kind == CompletionKind::Option)
+            .map(|x| x.label)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(options("@layoutCard(¦"), ["band", "rows", "title"]);
+    assert_eq!(options("@layoutCard(\"A: B\", ¦, rows: 3)"), ["band"]);
+    assert_eq!(options("@layoutCard(band: 12, ¦)"), ["rows", "title"]);
+    assert!(options("@layoutCard(title: ¦)").is_empty());
+    assert!(options("@layoutCard([{x: ro¦}])").is_empty());
+    pick(&format!("{src}@layoutCard(rows: ro¦)"), "rowCount");
+    pick(&mixed, "rowCount");
+}
+
+#[test]
+fn component_arguments_use_the_nearest_visible_definition() {
+    let src = "@define labelCard(outer) { Text }\n@box { @define labelCard(inner) { Text }\n";
+    let inner = query(&format!("{src}@labelCard(¦) }}"));
+    assert!(inner.iter().any(|i| i.label == "inner"));
+    assert!(inner.iter().all(|i| i.label != "outer"));
+    let outer = query(&format!("{src}}}\n@labelCard(¦)"));
+    assert!(outer.iter().any(|i| i.label == "outer"));
+    assert!(outer.iter().all(|i| i.label != "inner"));
+    for input in [
+        "@math { @define labelCard(outer) { x } }\n@labelCard(¦)",
+        "@code { @define labelCard(outer) { Text } }\n@labelCard(¦)",
+        "@labelCard(¦)\n@define labelCard(outer) { Text }",
+    ] {
+        assert!(query(input).iter().all(|i| i.label != "outer"), "{input}");
+    }
+}
+
+#[test]
 fn style_and_template_names_follow_targets_and_inheritance() {
-    let src = "@style note { size: 14pt }\n@style lead-in extends note { face: bold }\n@style card for panel { width: 40% }\n@template report extends article-v1 { paragraph: note }\n";
+    let src = "@style(note, for: paragraph) { size: 14pt }\n@style(lead-in, extends: note) { face: bold }\n@style(card, for: panel) { width: 40% }\n@template(report, extends: article-v1) { paragraph: note }\n";
     assert_eq!(
         apply(&format!("{src}@paragraph(style: le¦ad)"), "lead-in"),
         format!("{src}@paragraph(style: lead-in)")
     );
     pick(&format!("{src}@panel(style: ca¦)"), "card");
     pick(&format!("{src}@page(A4, template: re¦)"), "report");
-    pick(&format!("{src}@style detail extends no¦"), "note");
-    pick(&format!("{src}@template brief extends re¦"), "report");
+    pick(&format!("{src}@style(detail, extends: no¦)"), "note");
+    pick(&format!("{src}@template(brief, extends: re¦)"), "report");
     pick(
-        &format!("{src}@template brief {{ paragraph: le¦ }}"),
+        &format!("{src}@template(brief) {{ paragraph: le¦ }}"),
         "lead-in",
     );
     assert!(
@@ -415,10 +480,38 @@ fn style_and_template_names_follow_targets_and_inheritance() {
 }
 
 #[test]
+fn declaration_options_and_inherited_fields_follow_the_target() {
+    for command in ["style", "master", "template"] {
+        pick(&format!("@{command}(na¦)"), "name");
+        pick(&format!("@{command}(sample, ex¦)"), "extends");
+    }
+    pick("@style(name: label, fo¦)", "for");
+    let src = "@style(name: ink) { color: teal }\n\
+               @style(for: code, name: listing, extends: ink) { highlight: off }\n\
+               @style(strokeOnly) { stroke: 1pt }\n\
+               @style(thick, extends: strokeOnly) { color: red }\n\
+               @master(name: sheet) { columns: 2 }\n";
+    pick(
+        &format!("{src}@style(block, extends: listing) {{ high¦ }}"),
+        "highlight",
+    );
+    pick(&format!("{src}@code(style: lis¦)"), "listing");
+    pick(&format!("{src}@master(book, extends: sh¦)"), "sheet");
+    let choices = query(&format!("{src}@style(title, for: section, extends: ¦)"));
+    assert!(choices.iter().any(|item| item.label == "ink"));
+    for name in ["sheet", "listing", "strokeOnly", "thick", "title"] {
+        assert!(!choices.iter().any(|c| c.label == name), "{name}");
+    }
+    let choices = query(&format!("{src}@template(book, extends: ¦)"));
+    assert!(choices.iter().any(|item| item.label == "article-v1"));
+    assert!(!choices.iter().any(|item| item.label == "ink"));
+}
+
+#[test]
 fn complete_layout_commands_in_context() {
-    let header = "@master menu { columns: 2 }\n";
+    let header = "@master(menu) { columns: 2 }\n";
     pick(&format!("{header}@pagebreak(master: me¦)"), "menu");
-    pick(&format!("{header}@master supper extends me¦"), "menu");
+    pick(&format!("{header}@master(supper, extends: me¦)"), "menu");
     pick("@grid(columns: 2) { @ce¦ }", "@cell");
     pick(
         "@grid(columns: 2) { @region(dish) { @par¦ } }",
@@ -429,6 +522,20 @@ fn complete_layout_commands_in_context() {
         "@chapter(id: \"ch:first\") { Menu }\n@entry(\"Soup\", target: \"ch:f¦\")",
         "ch:first",
     );
+}
+
+#[test]
+fn collections_complete_in_brackets_and_braces_only() {
+    assert_eq!(
+        apply("@page(features: ¦)", "{liga: true, kern: true}"),
+        "@page(features: {liga: true, kern: true})"
+    );
+    assert_eq!(
+        apply("@grid(regions: ¦)", "[[left, right]]"),
+        "@grid(regions: [[left, right]])"
+    );
+    assert!(query(r#"@table(align: "left,de¦")"#).is_empty());
+    assert!(query(r#"@page(features: "ke¦")"#).is_empty());
 }
 
 #[test]
@@ -454,17 +561,35 @@ fn shortcuts_positions_styles_and_structures() {
         apply("@table(align: [left, de¦])", "decimal"),
         "@table(align: [left, decimal])"
     );
-    assert_eq!(apply("@style a for gr¦", "grid"), "@style a for grid");
+    assert_eq!(apply("@style(a, for: gr¦)", "grid"), "@style(a, for: grid)");
     pick(
-        "@style a for page { margin: 18mm }\n@page(A4, style: a¦)",
+        "@style(a, for: page) { margin: 18mm }\n@page(A4, style: a¦)",
         "a",
     );
-    pick("@style b { face: bold }\n@with(style: b¦) { }", "b");
+    pick(
+        "@style(b, for: paragraph) { face: bold }\n@with(style: b¦) { }",
+        "b",
+    );
     pick("@page(A4, footer: \"${pa¦}\")", "pages");
     pick("Rice@foot¦", "@footnote");
     pick("#¦", "# Heading");
     pick("```¦", "``` Code");
     assert!(query("```notum\n[#ca¦\n```").is_empty());
+}
+
+#[test]
+fn maths_snippets_teach_named_signatures() {
+    assert!(query("@math { @define sq(¦) { x } }").is_empty());
+    let block = pick("@mat¦", "@math").expand("");
+    let definition = pick("@math { @de¦ }", "@define").expand("");
+    assert_eq!(definition.text, "@define name() { x }");
+    assert!(block.text.contains(&definition.text));
+    let source = format!("{}\n@equation {{ \\name }}", block.text);
+    let a = analyze(&source);
+    assert!(a.diagnostics.is_empty(), "{:?}", a.diagnostics);
+    let input = r"@math { @define sq(x) { (${x})^2 } }
+$\sq¦$";
+    assert_eq!(pick(input, r"\sq").expand("").text, r"\sq{x}");
 }
 
 #[test]
@@ -474,8 +599,8 @@ fn named_parameter_and_property_completions() {
         "@math { @define ratio(num,den) { \\frac{${num}}{${den}} } }\n$\\rat¦$",
         r"\ratio",
     );
-    pick("@style menu for page { wid¦ }", "widths");
-    pick("@style intro { face: it¦ }", "italic");
+    pick("@style(menu, for: page) { wid¦ }", "widths");
+    pick("@style(intro, for: paragraph) { face: it¦ }", "italic");
     pick("@list(ty¦)", "type");
 }
 
@@ -490,18 +615,18 @@ fn binding_completion_and_inherited_style_fields_share_the_schema() {
             .iter()
             .all(|c| c.label != "sizes")
     );
-    let base = "@style base for page { paper: A4 }\n";
-    pick(&format!("{base}@style sheet extends ba¦"), "base");
+    let base = "@style(base, for: page) { paper: A4 }\n";
+    pick(&format!("{base}@style(sheet, extends: ba¦)"), "base");
     pick(
-        &format!("{base}@style sheet extends base {{ mar¦ }}"),
+        &format!("{base}@style(sheet, extends: base) {{ mar¦ }}"),
         "margin",
     );
     pick(
-        &format!("{base}@style sheet extends base {{ margin: 20m¦ }}"),
+        &format!("{base}@style(sheet, extends: base) {{ margin: 20m¦ }}"),
         "mm",
     );
     pick(
-        &format!("{bindings}@style sheet for page {{ widths: si¦ }}"),
+        &format!("{bindings}@style(sheet, for: page) {{ widths: si¦ }}"),
         "sizes",
     );
     pick("@row { @box(width: 2f¦) { A } }", "fr");
@@ -510,11 +635,11 @@ fn binding_completion_and_inherited_style_fields_share_the_schema() {
 #[test]
 fn style_lists_and_shortcut_variants_complete_at_the_cursor() {
     assert_eq!(
-        apply("@style sheet for page { widths: [1fr, 2f¦] }", "fr"),
-        "@style sheet for page { widths: [1fr, 2fr] }"
+        apply("@style(sheet, for: page) { widths: [1fr, 2f¦] }", "fr"),
+        "@style(sheet, for: page) { widths: [1fr, 2fr] }"
     );
     pick(
-        r#"@style sheet for page { footer: "${page} / ${pa¦}" }"#,
+        r#"@style(sheet, for: page) { footer: "${page} / ${pa¦}" }"#,
         "pages",
     );
     for (marker, expected) in [("+", "+ Item"), ("*", "* Item"), ("~~~", "~~~ Code")] {
@@ -655,5 +780,24 @@ fn test_complete_math_prefix_matches_vocabulary() {
             .collect();
         let actual: Vec<_> = query(&source).into_iter().map(|item| item.label).collect();
         assert_eq!(actual, expected, "{source}");
+    }
+}
+
+#[test]
+fn code_command_fences_complete_without_a_second_language() {
+    for fence in ["~~~", "```"] {
+        let label = format!("{fence} Code");
+        let authored = format!("@code(language: notum, frame: on)\n    {fence}¦");
+        let completed = apply(&authored, &label);
+        assert_eq!(
+            completed,
+            format!("@code(language: notum, frame: on)\n    {fence}\ncode\n{fence}")
+        );
+        assert!(analyze(&completed).diagnostics.is_empty());
+        assert!(query(&format!("@code\n{fence}\n@col¦\n{fence}")).is_empty());
+        assert_eq!(
+            apply(&format!("{fence}¦"), &label),
+            format!("{fence}rust\ncode\n{fence}")
+        );
     }
 }

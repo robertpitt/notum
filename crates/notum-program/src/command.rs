@@ -23,12 +23,10 @@ impl<'s> Command<'s> {
                 body: None,
             });
         }
-        let declaration = matches!(
-            name,
-            "for" | "if" | "define" | "style" | "template" | "master"
-        );
+        let directive = matches!(name, "for" | "if" | "define");
+        let declaration = matches!(name, "style" | "template" | "master");
         let mut args = None;
-        if declaration {
+        if directive {
             let i = delimiter(tail, b'{').ok_or_else(|| fail("expected { after directive"))?;
             args = Some(tail[..i].trim());
             tail = &tail[i..];
@@ -37,6 +35,16 @@ impl<'s> Command<'s> {
             args = Some(&after[..i]);
             tail = &after[i + 1..];
             end = input.len() - tail.len();
+        } else if declaration {
+            let example = match name {
+                "style" => "@style(lead, for: paragraph)",
+                "template" => "@template(report, extends: article-v1)",
+                _ => "@master(wide)",
+            };
+            return Err(Error::new(
+                span(src, &input[..end]),
+                format!("expected parenthesized arguments for @{name}, such as {example}"),
+            ));
         }
         let mut body = None;
         let next = tail.trim_start();
@@ -46,7 +54,7 @@ impl<'s> Command<'s> {
                 body_end(next, !raw).ok_or_else(|| fail("expected closing brace } after body"))?;
             body = Some(&next[1..i]);
             end = input.len() - (next.len() - i - 1);
-        } else if declaration || name == "else" {
+        } else if directive || declaration || name == "else" {
             return Err(fail("expected a braced body"));
         }
         Ok(Self {

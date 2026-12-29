@@ -42,7 +42,7 @@ fn theme_names_and_roles_share_target_schemas() {
         ("graph.node", "shape", "rounded", "triangle"),
         ("graph.node", "fill", "\"#ff0aaa\"", "\"#aaa\""),
         ("graph.edge", "color", "black", "banana"),
-        ("graph.edge", "stroke", "1", "0"),
+        ("graph.edge", "stroke", "1pt", "0pt"),
         ("table.header", "fill", "white", "none"),
         ("table.cell", "padding", "2pt", "-1mm"),
         ("draw", "style", "[outline, tinted]", "[foo, ]"),

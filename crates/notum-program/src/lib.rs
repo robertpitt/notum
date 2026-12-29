@@ -1,6 +1,7 @@
 //! Deterministic, offline source expansion for Notum programs.
 #![forbid(unsafe_code)]
 
+mod arguments;
 mod bindings;
 mod command;
 mod grid;
@@ -17,7 +18,7 @@ mod style;
 mod theme;
 pub use shortcuts::{Revision, heading, recover_labels, uses_shortcuts};
 
-use bindings::{assignment, bind, expression_error, parameters, signature};
+use bindings::{assignment, bind, component_arguments, expression_error, signature};
 use command::Command;
 use notum_expr::{Env, Value};
 pub use source::Expansion;
@@ -288,13 +289,15 @@ impl<'s> Engine<'s> {
                 // Interpolated bodies have no byte-for-byte correspondence.
                 // Anchor those diagnostics to the declaration, otherwise point
                 // directly to the offending property, including nested roles.
-                scope.styles.theme(&body, &scope.env, |part| {
-                    if !part.is_empty() && matches!(body, std::borrow::Cow::Borrowed(_)) {
-                        span(src, part)
-                    } else {
-                        at.clone()
-                    }
-                })?;
+                scope
+                    .styles
+                    .theme(&body, &mut self.arguments(&scope.env), |part| {
+                        if !part.is_empty() && matches!(body, std::borrow::Cow::Borrowed(_)) {
+                            span(src, part)
+                        } else {
+                            at.clone()
+                        }
+                    })?;
                 let name = style::declaration_name(header);
                 if name != header.trim() {
                     self.generated("@theme(", cmd.raw)?;
@@ -312,20 +315,25 @@ impl<'s> Engine<'s> {
             }
             "style" | "template" | "master" => {
                 let body = self.options(&scope.env, cmd.body.unwrap())?;
-                scope
-                    .styles
-                    .declare(cmd.name, header, &body, &scope.env, at)?;
+                scope.styles.declare(
+                    cmd.name,
+                    header,
+                    &body,
+                    &mut self.arguments(&scope.env),
+                    at,
+                )?;
             }
             "with" => {
                 let body = cmd
                     .body
                     .ok_or_else(|| Error::new(at.clone(), "expected a body for @with"))?;
                 let values = self.options(&scope.env, header)?;
-                let values =
-                    options::normalize("with", &values, at.clone(), &scope.env, self.parent)?;
+                let values = options::normalize("with", &values, at.clone(), None, self.parent)?;
                 let mut local = scope.clone();
                 local.push();
-                local.styles.with(&values, &scope.env, at)?;
+                local
+                    .styles
+                    .with(&values, &mut self.arguments(&scope.env), at)?;
                 self.generated("\n", cmd.raw)?;
                 self.walk(&mut local, body)?;
                 self.generated("\n", cmd.raw)?;
@@ -465,7 +473,7 @@ impl<'s> Engine<'s> {
                 "expected @for item in expression",
             ));
         };
-        notum_expr::valid_name(name).map_err(|e| Error::new(span(self.source, name), e.message))?;
+        bindings::declaration_name(self.source, name)?;
         let Value::List(values) = scope
             .env
             .eval_with_budget(expression, &mut self.work)
@@ -489,7 +497,7 @@ impl<'s> Engine<'s> {
                 self.generated("\n", header)?;
             }
             scope.push();
-            bind(self.source, &mut scope.env, name, value)?;
+            bind(self.source, &mut scope.env, name, value, None)?;
             self.walk(scope, body)?;
             scope.pop();
         }
@@ -508,22 +516,18 @@ impl<'s> Engine<'s> {
         if self.active.len() >= 16 {
             return Err(Error::new(at, "component call depth exceeds 16"));
         }
-        let args = parameters(src, cmd.args.unwrap_or_default())?;
-        if component.params.len() != args.len() {
-            return Err(Error::new(
-                at,
-                format!("@{} expects {} arguments", cmd.name, component.params.len()),
-            ));
-        }
+        let args = component_arguments(src, cmd, &component.params)?;
         let mut local = component.captured.clone();
         local.push();
-        for (param, expr) in component.params.iter().zip(args) {
+        for (param, expr) in args {
             let value = scope
                 .env
                 .eval_with_budget(expr, &mut self.work)
                 .map_err(|e| expression_error(src, expr, e))?;
-            bind(src, &mut local.env, param, value)
-                .map_err(|e| Error::new(span(src, expr), e.message))?;
+            // Forward the original argument through wrappers that pass it unchanged.
+            let origin = scope.env.origin(expr).unwrap_or_else(|| span(src, expr));
+            bind(src, &mut local.env, param, value, Some(origin.clone()))
+                .map_err(|e| Error::new(origin, e.message))?;
         }
         local.slot = cmd.body.map(|body| {
             Rc::new(Slot {
@@ -553,12 +557,13 @@ impl<'s> Engine<'s> {
             .map_or(1 + cmd.name.len(), |a| span(cmd.raw, a).end + 1);
         let header = &cmd.raw[..header_end];
         let options = self.options(&scope.env, args)?;
+        let parent = self.parent;
         let options = options::normalize(
             cmd.name,
             &options,
             span(src, header),
-            &scope.env,
-            self.parent,
+            Some(&mut self.arguments(&scope.env)),
+            parent,
         )?;
         let master = master::resolve(&scope.styles, cmd.name, &options, span(src, header))?;
         let options = master.as_deref().unwrap_or(&options);
@@ -573,7 +578,7 @@ impl<'s> Engine<'s> {
             self.copy(&header[..1 + cmd.name.len()])?;
             // A style can itself supply named positionals, e.g. paper or count.
             let values =
-                options::normalize(cmd.name, values, span(src, header), &scope.env, self.parent)?;
+                options::normalize(cmd.name, values, span(src, header), None, self.parent)?;
             if !values.is_empty() {
                 self.write_options(cmd.name, header, args, &values)?;
             }

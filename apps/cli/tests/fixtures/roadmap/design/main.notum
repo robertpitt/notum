@@ -1,8 +1,8 @@
 // TIDE / Foldout edition. Dimensions include bleed. The centre fold has no trim.
 // Double the finished width, then restore only the two outside bleeds.
-@let sheet = 101.6
-@let bleed = 3
-@page(custom, width: ${sheet}mm, height: 127mm, margin: 8mm, font: pagella, language: en, footer_center: off)
+@let sheet = 101.6mm
+@let bleed = 3mm
+@page(custom, width: sheet, height: 127mm, margin: 8mm, font: pagella, language: en, footer_center: off)
 @let accent = "#FD7046"
 @let dark = "#112943"
 @let stock = "#FAF4E9"
@@ -11,36 +11,36 @@
 @style(display) { size: 26pt, leading: 30pt, face: bold }
 @style(copy) { size: 10pt, leading: 14pt, text_align: left }
 @define seam() {
-    @line((288,0),(288,360), color: "${dark}", dash: dotted, stroke: 0.6)
+    @line((288,0),(288,360), color: dark, dash: dotted, stroke: 0.6pt)
 }
 @define tide(y: number, scale: number, colour: string) {
     @for i in 0..4 {
         @let x = i*144
         @let dy = (-1)^i * scale
-        @bezier((${x},${y}),(${x+48},${y-dy}),(${x+96},${y-dy}),(${x+144},${y}), color: "${colour}", stroke: 2.5)
+        @bezier((x,y),(x + 48,y - dy),(x + 96,y - dy),(x + 144,y), color: colour, stroke: 2.5pt)
     }
 }
 
 @draw(bleed: page, alt: "An orange disc sinks into a fan of blue wave lines.") {
     @canvas(width: 288, height: 360)
-    @rect((0,0),(288,360), fill: "${dark}", color: none)
-    @circle((192,218),68, fill: "${accent}", color: none)
+    @rect((0,0),(288,360), fill: dark, color: none)
+    @circle((192,218),68, fill: accent, color: none)
     @for i in 0..23 {
-        @bezier((0,${189+i*5}),(90,${74+i*12}),(161,${339-i*8}),(288,${212+i*5}), color: "${sky}", stroke: 1.8)
+        @bezier((0,189 + i * 5),(90,74 + i * 12),(161,339 - i * 8),(288,212 + i * 5), color: sky, stroke: 1.8pt)
     }
 }
-@title(size: 54pt, leading: 62pt, face: bold, color: "${stock}") { TIDE }
-@paragraph(style: tag, color: "${stock}") { FIELD PLATES   /   01 }
-@paragraph(style: copy, color: "${stock}") { What happens when waves meet? }
+@title(size: 54pt, leading: 62pt, face: bold, color: stock) { TIDE }
+@paragraph(style: tag, color: stock) { FIELD PLATES   /   01 }
+@paragraph(style: copy, color: stock) { What happens when waves meet? }
 
-@pagebreak(custom, width: ${sheet-bleed}mm, height: 127mm)
+@pagebreak(custom, width: sheet - bleed, height: 127mm)
 @draw(bleed: spread, alt: "Two identical crests align above a wave of double height. The dotted centre line marks the fold.") {
     @canvas(width: 576, height: 360)
-    @rect((0,0),(576,360), fill: "${stock}", color: none)
-    @grid((0,96),(576,336), step: 24, color: "${dark}", opacity: 0.14, stroke: 0.5)
-    @tide(144,32,sky)
-    @tide(216,32,accent)
-    @tide(288,64,dark)
+    @rect((0,0),(576,360), fill: stock, color: none)
+    @grid((0,96),(576,336), step: 24, color: dark, opacity: 0.14, stroke: 0.5pt)
+    @tide(y: 144, scale: 32, colour: sky)
+    @tide(y: 216, scale: 32, colour: accent)
+    @tide(y: 288, scale: 64, colour: dark)
     @seam()
 }
 @grid(columns: 2, gap: 12mm) {
@@ -53,16 +53,16 @@
     }
 }
 
-@pagebreak(custom, width: ${sheet-bleed}mm, height: 127mm)
+@pagebreak(custom, width: sheet - bleed, height: 127mm)
 @draw(bleed: spread, alt: "A crest aligns with a trough of equal depth. Their sum traces a horizontal line.") {
     @canvas(width: 576, height: 360)
-    @rect((0,0),(576,360), fill: "${stock}", color: none)
-    @circle((360,180),118, fill: "${sky}", color: none, opacity: 0.18)
-    @circle((216,180),118, fill: "${accent}", color: none, opacity: 0.18)
-    @grid((0,96),(576,336), step: 24, color: "${dark}", opacity: 0.14, stroke: 0.5)
-    @tide(144,32,sky)
-    @tide(216,-32,accent)
-    @line((0,288),(576,288), color: "${dark}", stroke: 2.5)
+    @rect((0,0),(576,360), fill: stock, color: none)
+    @circle((360,180),118, fill: sky, color: none, opacity: 0.18)
+    @circle((216,180),118, fill: accent, color: none, opacity: 0.18)
+    @grid((0,96),(576,336), step: 24, color: dark, opacity: 0.14, stroke: 0.5pt)
+    @tide(y: 144, scale: 32, colour: sky)
+    @tide(y: 216, scale: -32, colour: accent)
+    @line((0,288),(576,288), color: dark, stroke: 2.5pt)
     @seam()
 }
 @grid(columns: 2, gap: 12mm) {
@@ -75,17 +75,17 @@
     }
 }
 
-@pagebreak(custom, width: ${sheet}mm, height: 127mm)
+@pagebreak(custom, width: sheet, height: 127mm)
 @paragraph(style: tag) { MAKE A PAIR OF WAVES }
 @paragraph(style: display, space_after: 12pt) { Try tracing paper }
 @paragraph(style: copy, space_after: 8pt) { Trace one wave twice. Use the grid to line up the two copies. Slide one half a cycle to the right to exchange crests and troughs. }
 @draw(width: 80%, alt: "A double-ended arrow spans the distance from the first crest to the following trough.") {
     @canvas(width: 192, height: 125)
-    @bezier((0,54),(32,14),(64,14),(96,54), color: "${accent}", stroke: 2.5)
-    @bezier((96,54),(128,94),(160,94),(192,54), color: "${accent}", stroke: 2.5)
-    @line((48,24),(48,104), color: "${dark}", dash: dashed)
-    @line((144,84),(144,104), color: "${dark}", dash: dashed)
-    @line((48,104),(144,104), color: "${dark}", arrows: both)
-    @label((96,116), "Half a cycle", color: "${dark}", size: 10pt)
+    @bezier((0,54),(32,14),(64,14),(96,54), color: accent, stroke: 2.5pt)
+    @bezier((96,54),(128,94),(160,94),(192,54), color: accent, stroke: 2.5pt)
+    @line((48,24),(48,104), color: dark, dash: dashed)
+    @line((144,84),(144,104), color: dark, dash: dashed)
+    @line((48,104),(144,104), color: dark, arrows: both)
+    @label((96,116), "Half a cycle", color: dark, size: 10pt)
 }
 @paragraph(style: copy) { Return to the first plate and try a smaller shift. Can you find a sum with the same height as a single wave? }

@@ -5,6 +5,15 @@ fn page(declarations: &str) -> Paper {
 }
 
 #[test]
+fn standalone_page_declarations_trigger_expansion() {
+    for kind in ["master", "template"] {
+        let input = format!("@{kind}(pocket) {{ paper: A6 }}\n@page({kind}: pocket)");
+        let p = page(&input);
+        assert_eq!((p.width_mm, p.height_mm), (105., 148.));
+    }
+}
+
+#[test]
 fn named_sizes_and_custom_dimensions_resolve_before_applying_margins() {
     for (args, width, height) in [
         ("A5", 148., 210.),
@@ -37,7 +46,7 @@ fn named_sizes_and_custom_dimensions_resolve_before_applying_margins() {
 #[test]
 fn page_background_cascades_from_theme_to_style_to_local_colour() {
     let theme = r##"@theme(default) { page { background: "#FAF8F3" } }"##;
-    let style = "@style proof for page { background: blue }";
+    let style = "@style(proof, for: page) { background: blue }";
     assert!(page("").background.is_none());
     for (local, expected) in [
         ("", "#faf8f3"),
@@ -63,7 +72,7 @@ fn paper_and_typography_can_be_selected_independently() {
     assert_eq!((p.width_mm, p.height_mm, p.margin_mm), (176., 250., 20.));
     let p = page("@theme(default) { page { orientation: landscape } }");
     assert_eq!((p.width_mm, p.height_mm), (297., 210.));
-    let style = "@style booklet for page { paper: JIS-B5, orientation: landscape }";
+    let style = "@style(booklet, for: page) { paper: JIS-B5, orientation: landscape }";
     let p = page(&format!("{style}\n@page(style: booklet)"));
     assert_eq!((p.width_mm, p.height_mm), (257., 182.));
     let p = page(&format!(
@@ -75,7 +84,7 @@ fn paper_and_typography_can_be_selected_independently() {
 #[test]
 fn theme_paper_applies_to_implicit_pages_and_yields_to_styles_and_local_settings() {
     let theme = r#"@theme(default) { page { paper: "Letter", orientation: landscape } }"#;
-    let style = "@style booklet for page { paper: A5 }";
+    let style = "@style(booklet, for: page) { paper: A5 }";
     for (local, width, height) in [
         ("", 279.4, 215.9),
         ("@page(margin: 12mm)", 279.4, 215.9),
@@ -94,7 +103,7 @@ fn theme_paper_applies_to_implicit_pages_and_yields_to_styles_and_local_settings
         ("", 90., 50.),
         ("@page(custom, width: 110mm)", 110., 50.),
         (
-            "@master card { paper: custom, width: 70mm }\n@page(master: card)",
+            "@master(card) { paper: custom, width: 70mm }\n@page(master: card)",
             70.,
             50.,
         ),
@@ -157,9 +166,9 @@ Five."#,
 #[test]
 fn masters_and_styles_can_change_paper_at_a_break() {
     let p = page(
-        r#"@master poster { paper: A3, margin: 12mm }
-@style card for page { paper: custom, width: 150mm, height: 75mm }
-@style letter extends card { paper: Letter }
+        r#"@master(poster) { paper: A3, margin: 12mm }
+@style(card, for: page) { paper: custom, width: 150mm, height: 75mm }
+@style(letter, extends: card) { paper: Letter }
 One.
 @pagebreak(master: poster)
 Two.

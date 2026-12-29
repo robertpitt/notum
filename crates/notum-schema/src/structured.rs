@@ -1,6 +1,5 @@
-//! Typed option literals. The native parser still consumes quoted track,
-//! alignment, region and OpenType strings. Keep conversion and checking in
-//! one place for both the compiler and tools inspecting an authored value.
+//! Keep list and record values structured through expansion and strict
+//! lowering. Compiler and editor use the same validation and normalisation.
 use super::{ArgumentSpec, ValueType};
 use std::{borrow::Cow, collections::BTreeSet};
 
@@ -27,7 +26,7 @@ fn widths(values: &str, table: bool) -> Result<String, String> {
             0.
         } else if let Some(fr) = value.strip_suffix("fr") {
             positive(fr)?
-        } else if table && (value.ends_with("mm") || value.ends_with("pt")) {
+        } else if table && notum_units::Unit::absolute(value).is_some() {
             positive(&value[..value.len() - 2])?;
             fixed = true;
             0.
@@ -95,7 +94,7 @@ fn features(values: &str) -> Result<String, String> {
                 .parse::<u16>()
                 .map_err(|_| "expected a Boolean or integer feature value")?,
         };
-        settings.push(format!("{tag}={value}"));
+        settings.push(format!("{tag}:{value}"));
     }
     Ok(settings.join(","))
 }
@@ -125,7 +124,7 @@ fn regions(values: &str) -> Result<String, String> {
             }
             names.push(name);
         }
-        rows.push(names.join(" "));
+        rows.push(format!("[{}]", names.join(",")));
         if tail.trim().is_empty() {
             break;
         }
@@ -135,7 +134,7 @@ fn regions(values: &str) -> Result<String, String> {
             .ok_or("expected a comma between region rows")?
             .trim();
     }
-    Ok(rows.join(" / "))
+    Ok(rows.join(","))
 }
 
 impl ArgumentSpec {
@@ -158,21 +157,32 @@ impl ArgumentSpec {
                 _ => raw,
             }));
         }
-        let (open, close) = match self.kind {
-            FeatureMap => ('{', '}'),
-            TrackWidths | TableWidths | AlignmentList | RegionList => ('[', ']'),
+        let (open, close, expected) = match self.kind {
+            FeatureMap => (
+                '{',
+                '}',
+                "expected a feature record such as {liga: true, kern: 1}",
+            ),
+            TrackWidths | TableWidths => ('[', ']', "expected a width list such as [40%, 60%]"),
+            AlignmentList => (
+                '[',
+                ']',
+                "expected an alignment list such as [left, decimal]",
+            ),
+            RegionList => (
+                '[',
+                ']',
+                "expected a list of rows such as [[top, top], [a, b]]",
+            ),
             _ => return Ok(Cow::Borrowed(raw)),
         };
-        if raw.starts_with('"') {
-            return Ok(Cow::Borrowed(raw));
-        }
         if raw.len() > 16384 {
             return Err("expected an option value of at most 16 KiB".into());
         }
         let inner = raw
             .strip_prefix(open)
             .and_then(|s| s.strip_suffix(close))
-            .ok_or_else(|| format!("expected {open}…{close} or a quoted value"))?;
+            .ok_or(expected)?;
         let content = match self.kind {
             FeatureMap => features(inner)?,
             TrackWidths | TableWidths => widths(inner, self.kind == TableWidths)?,
@@ -194,6 +204,6 @@ impl ArgumentSpec {
             }
             _ => unreachable!(),
         };
-        Ok(Cow::Owned(format!("\"{content}\"")))
+        Ok(Cow::Owned(format!("{open}{content}{close}")))
     }
 }

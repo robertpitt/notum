@@ -301,7 +301,7 @@ fn illustration_paths_and_math_survive_both_pdf_adapters() {
     @label((40, 14), $x^2$)
     @label((110, 50), "A & B")
 }
-@plot(id: "fig:sin", domain: -3..3, range: -1..1, height: 40mm, caption: "Oscillation") {
+@plot(id: "fig:sin", domain: -3..=3, range: -1..=1, height: 40mm, caption: "Oscillation") {
     @function(sin(x), color: blue)
     @label(0, 0.75, $f(x)$)
 }
@@ -331,7 +331,7 @@ See @ref("fig:tri") and @ref("fig:sin")."#;
     for (from, to) in [
         ("sin(x)", "bad(x)"),
         ("A, (15", "Missing, (15"),
-        ("range: -1..1", "range: 1..1"),
+        ("range: -1..=1", "range: 1..=1"),
         ("40mm", "1pt"),
     ] {
         assert!(
@@ -391,7 +391,7 @@ See [#evidence] for $x^2$.
 #[test]
 fn plot_areas_and_guides_match_across_print_adapters() {
     compare(
-        r#"@plot(domain: -4..4, range: -1..5, caption: "Clipped branches") {
+        r#"@plot(domain: -4..=4, range: -1..=5, caption: "Clipped branches") {
         @area(3/sqrt(x^2-1), baseline: 0.5, color: light-teal)
         @function(3/sqrt(x^2-1), color: teal)
         @guide(x: -1, color: orange, dash: dashed)
@@ -454,7 +454,7 @@ fn research_typography_and_drawing_match_both_pdf_adapters() {
           running_size: 8pt, running_face: regular, running_gap: 12pt,
           header_left: "Left", header_center: "Centre", header_right: "{page}",
           footer_left: "Foot", footer_center: off, footer_right: "{pages}", link_color: "#000073")
-    @master flip { header_left: "{page}", header_right: off }
+    @master(flip) { header_left: "{page}", header_right: off }
     @abstract(inset: 24pt) { Example abstract }
     @section(text_align: center) { Theory }
     @theorem(name: "Lemma", counter: shared, numbering: section, id: first) { First. }

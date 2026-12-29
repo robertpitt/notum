@@ -271,7 +271,7 @@ impl<'a> Parser<'a> {
         self.emit(Name, name.len());
         let label = &self.source[name];
         let directive = program::directive(self.mode, label)
-            && !(label == "style" && self.rest().trim_start().starts_with('('));
+            && !matches!(label, "style" | "template" | "master");
         let math_signature = self.mode == Mode::Notation
             && label == "define"
             && self
@@ -302,8 +302,33 @@ impl<'a> Parser<'a> {
             } else {
                 self.missing("F0102", "expected } to close the command body", "}");
             }
+        } else if label == "code"
+            && self.mode == Mode::Document
+            && let Some(next) = self
+                .rest()
+                .trim_start_matches([' ', '\t', '\r'])
+                .strip_prefix('\n')
+            && shortcuts::is_fence(next.trim_start_matches([' ', '\t']))
+        {
+            self.space();
+            let body = self.fenced_code();
+            self.tree.commands[index].body = Some(body);
         }
         self.tree.commands[index].span.end = self.pos;
+    }
+
+    // Keep the entire fence opaque even when the closing line is missing.
+    fn fenced_code(&mut self) -> Range<usize> {
+        let start = self.pos;
+        let fence = shortcuts::fence(self.rest());
+        let mode = self.mode;
+        self.mode = Mode::Code;
+        self.emit(TokenKind::FencedCode, fence.end);
+        if !fence.closed {
+            self.missing("F0102", "expected matching closing code fence", "");
+        }
+        self.mode = mode;
+        start + fence.content.start..start + fence.content.end
     }
 
     fn content(&mut self, parent: Option<usize>, depth: usize) {
@@ -343,14 +368,7 @@ impl<'a> Parser<'a> {
                         && self.line_start()
                         && shortcuts::is_fence(rest) =>
                 {
-                    let fence = shortcuts::fence(rest);
-                    let mode = self.mode;
-                    self.mode = Mode::Code;
-                    self.emit(FencedCode, fence.end);
-                    if !fence.closed {
-                        self.missing("F0102", "expected matching closing code fence", "");
-                    }
-                    self.mode = mode;
+                    self.fenced_code();
                 }
                 b'`' if matches!(self.mode, Mode::Document | Mode::Inline)
                     && let Some(len) = shortcuts::code_span(rest) =>

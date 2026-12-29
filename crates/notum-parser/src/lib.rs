@@ -13,9 +13,10 @@ pub use notum_model::{
     Author, Bleed, Block, CellRun, CitationKey, Cite, CodeStyle, ColumnRegion, ColumnWidth,
     Container, Float, Inline, InlineFormat, InlineKind, ListItem, NodeId, PageChange, PageGeometry,
     Paper, ParsedPaper, Publication, Rgb, RunningText, Sources, Statement, StatementNumbering,
-    Table, TableCell, TableRules, TextAlign, TextFace, valid_https,
+    Table, TableCell, TableRules, TextAlign, TextFace, text_size_pt, valid_https,
 };
 use notum_schema::DEFAULT_PAPER;
+use notum_units::Unit;
 use std::{
     collections::{BTreeMap, HashMap},
     fmt,
@@ -149,9 +150,14 @@ fn text_face(value: &str) -> Result<TextFace> {
 fn feature_settings(raw: &str) -> Result<Vec<String>> {
     let mut features = Vec::new();
     let mut tags = std::collections::BTreeSet::new();
-    for entry in quoted(raw)?.split(',').map(str::trim) {
-        let message = "expected four-character OpenType settings such as liga=0,kern=1";
-        let (tag, value) = entry.split_once('=').ok_or(message)?;
+    let message = "expected an OpenType feature record such as {liga: 0, kern: 1}";
+    let record = raw
+        .strip_prefix('{')
+        .and_then(|s| s.strip_suffix('}'))
+        .ok_or(message)?;
+    for entry in record.split(',') {
+        let (tag, value) = entry.split_once(':').ok_or(message)?;
+        let (tag, value) = (tag.trim(), value.trim());
         if tag.len() != 4
             || !tag.bytes().all(|b| b.is_ascii_alphanumeric())
             || !value.bytes().all(|b| b.is_ascii_digit())
@@ -165,7 +171,7 @@ fn feature_settings(raw: &str) -> Result<Vec<String>> {
         if tags.len() > 32 {
             return Err("too many OpenType settings (maximum 32)".into());
         }
-        features.push(entry.to_owned());
+        features.push(format!("{tag}={value}"));
     }
     Ok(features)
 }
@@ -183,6 +189,11 @@ fn asset(s: &str, suffix: &str) -> Result<String> {
 }
 
 fn quantity(value: &str, unit: &str) -> Result<f64> {
+    if let Some(target) = Unit::from_suffix(unit) {
+        return target.read(value).filter(|n| *n >= 0.).ok_or_else(|| {
+            format!("expected a nonnegative length in pt, mm, cm, in or px, found {value}")
+        });
+    }
     value
         .strip_suffix(unit)
         .and_then(|n| n.parse::<f64>().ok())
@@ -198,8 +209,10 @@ fn color(value: &str) -> Result<Rgb> {
         .ok_or_else(|| format!("expected a palette name or quoted #RRGGBB color, found {value}"))
 }
 
-fn typography(b: &mut Block, args: &mut Args<'_>) -> Result<()> {
-    b.size_pt = args.points("size", 6., 64.)?;
+fn typography(b: &mut Block, args: &mut Args<'_>, default_theme: bool) -> Result<()> {
+    let base = text_size_pt(&b.kind, default_theme);
+    b.size_pt = args.text_points("size", 6., 64., base)?;
+    let size = b.size_pt.unwrap_or(base);
     b.text_align = match args.options.remove("text_align") {
         None => None,
         Some("center") => Some(TextAlign::Center),
@@ -208,10 +221,10 @@ fn typography(b: &mut Block, args: &mut Args<'_>) -> Result<()> {
         _ => return Err("expected text_align: left, center or right".into()),
     };
     if b.kind == "abstract" {
-        b.inset_pt = args.points("inset", 0., 144.)?;
+        b.inset_pt = args.text_points("inset", 0., 144., size)?;
     }
-    b.leading_pt = args.points("leading", 6., 72.)?;
-    b.space_after_pt = args.points("space_after", 0., 144.)?;
+    b.leading_pt = args.text_points("leading", 6., 72., size)?;
+    b.space_after_pt = args.text_points("space_after", 0., 144., size)?;
     b.color = args.options.remove("color").map(color).transpose()?;
     b.face = args.options.remove("face").map(text_face).transpose()?;
     Ok(())
@@ -228,9 +241,11 @@ fn code_style(b: &mut Block, args: &mut Args<'_>) -> Result<()> {
         fill: args.options.remove("fill").map(color).transpose()?,
         border: args.options.remove("border").map(color).transpose()?,
     };
-    b.size_pt = args.points("size", 6., 64.)?;
-    b.leading_pt = args.points("leading", 6., 72.)?;
-    b.space_after_pt = args.points("space_after", 0., 144.)?;
+    let base = text_size_pt("code", true);
+    b.size_pt = args.text_points("size", 6., 64., base)?;
+    let size = b.size_pt.unwrap_or(base);
+    b.leading_pt = args.text_points("leading", 6., 72., size)?;
+    b.space_after_pt = args.text_points("space_after", 0., 144., size)?;
     b.color = args.options.remove("color").map(color).transpose()?;
     b.code = (style != CodeStyle::default()).then_some(style);
     Ok(())
@@ -244,17 +259,25 @@ fn column_count(value: &str) -> Result<u8> {
         .ok_or_else(|| "expected 1 to 6 columns".into())
 }
 
+fn list_items(raw: &str) -> Result<impl Iterator<Item = &str>> {
+    let list = raw
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .ok_or("expected a list in square brackets")?;
+    Ok(list.split(',').map(str::trim))
+}
+
 fn track_widths(args: &mut Args<'_>, count: u8) -> Result<Option<[f64; 6]>> {
-    let Some(widths) = args.quoted("widths")? else {
+    let Some(widths) = args.options.remove("widths") else {
         return Ok(None);
     };
     let mut shares = [0.; 6];
-    let mut parts = widths.split(',');
+    let mut parts = list_items(widths)?;
     for share in &mut shares[..usize::from(count)] {
         let part = parts
             .next()
             .ok_or("expected one width percentage per column")?;
-        *share = quantity(part.trim(), "%")? / 100.;
+        *share = quantity(part, "%")? / 100.;
         if *share <= 0. {
             return Err("column widths must be positive percentages".into());
         }
@@ -320,9 +343,21 @@ impl<'a> Args<'a> {
                 .chars()
                 .next()
                 .ok_or_else(|| format!("missing {close} after arguments"))?;
+            // A comma in a list or record separates items within one option.
+            if matches!(delimiter, '[' | '{') {
+                let end = if delimiter == '[' { b']' } else { b'}' };
+                let length = notum_syntax::program::delimiter(&rest[1..], end)
+                    .ok_or("unterminated list or record")?;
+                cursor += 2 + length;
+                continue;
+            }
             if delimiter != ',' && delimiter != close {
                 cursor += rest
-                    .find(|c| c == '"' || c == ',' || c == close || (math_labels && c == '$'))
+                    .find(|c| {
+                        matches!(c, '"' | ',' | '[' | '{')
+                            || c == close
+                            || (math_labels && c == '$')
+                    })
                     .ok_or_else(|| format!("missing {close} after arguments"))?;
                 continue;
             }
@@ -390,10 +425,26 @@ impl<'a> Args<'a> {
         Ok(regions)
     }
     fn points(&mut self, key: &str, min: f64, max: f64) -> Result<Option<f64>> {
+        self.measured(key, min, max, None)
+    }
+    fn text_points(&mut self, key: &str, min: f64, max: f64, em_pt: f64) -> Result<Option<f64>> {
+        self.measured(key, min, max, Some(em_pt))
+    }
+    fn measured(
+        &mut self,
+        key: &str,
+        min: f64,
+        max: f64,
+        em_pt: Option<f64>,
+    ) -> Result<Option<f64>> {
         self.options
             .remove(key)
             .map(|raw| {
-                let points = quantity(raw, "pt")?;
+                let points = match em_pt {
+                    Some(base) => Unit::text_points(raw, base)
+                        .ok_or_else(|| format!("expected a text length for {key}, found {raw}"))?,
+                    None => quantity(raw, "pt")?,
+                };
                 if !(min..=max).contains(&points) {
                     return Err(format!("expected {key} from {min}pt to {max}pt"));
                 }
@@ -923,11 +974,7 @@ impl<'a> Parser<'a> {
         if matches!(command, "figure" | "draw" | "graph")
             && let Some(value) = args.options.remove("height")
         {
-            let points = if value.ends_with("mm") {
-                quantity(value, "mm")? * 72. / 25.4
-            } else {
-                quantity(value, "pt")?
-            };
+            let points = quantity(value, "pt")?;
             if !(1.0..=2000.0).contains(&points) {
                 return Err("expected graphic height from 1 to 2000 pt".into());
             }
@@ -1171,10 +1218,12 @@ impl<'a> Parser<'a> {
             "equation" => {
                 b.auto_span = !args.options.contains_key("span");
                 b.span_all = args.span_all("equation")?;
-                b.size_pt = args.points("size", 6., 64.)?;
-                b.tag_size_pt = args.points("tag_size", 6., 64.)?;
-                b.space_before_pt = args.points("space_before", 0., 144.)?;
-                b.space_after_pt = args.points("space_after", 0., 144.)?;
+                let base = text_size_pt("equation", true);
+                b.size_pt = args.text_points("size", 6., 64., base)?;
+                let size = b.size_pt.unwrap_or(base);
+                b.tag_size_pt = args.text_points("tag_size", 6., 64., size)?;
+                b.space_before_pt = args.text_points("space_before", 0., 144., size)?;
+                b.space_after_pt = args.text_points("space_after", 0., 144., size)?;
                 let expr = self.budget.equation(body)?;
                 let tree = notum_math_syntax::display_tree(&expr, n)
                     .map_err(|e| self.budget.math_error(body, e))?;
@@ -1414,7 +1463,7 @@ impl<'a> Parser<'a> {
                 b.text = "References".into();
             }
             "title" | "author" | "abstract" => {
-                typography(&mut b, &mut args)?;
+                typography(&mut b, &mut args, self.paper.template == "default")?;
                 if name == "author" {
                     b.author = args.author()?;
                 } else if name == "title" {
@@ -1423,7 +1472,7 @@ impl<'a> Parser<'a> {
                 prose = self.body()?;
             }
             "chapter" | "appendix" | "section" | "subsection" | "subsubsection" => {
-                typography(&mut b, &mut args)?;
+                typography(&mut b, &mut args, self.paper.template == "default")?;
                 prose = self.numbered(&mut b, command, &mut args, n, context)?;
             }
             "p" => prose = self.paragraph().trim(),
@@ -1480,7 +1529,7 @@ impl<'a> Parser<'a> {
                 }
             }
             "paragraph" => {
-                typography(&mut b, &mut args)?;
+                typography(&mut b, &mut args, self.paper.template == "default")?;
                 b.keep_next = args.switch("keep_next", "on")?;
                 b.widows = args.line_limit("widows")?;
                 b.orphans = args.line_limit("orphans")?;
@@ -1847,11 +1896,7 @@ fn artwork(
     }
     let axes = if plot {
         let height = args.take("height", "50mm");
-        let height_pt = if height.ends_with("pt") {
-            quantity(height, "pt")?
-        } else {
-            quantity(height, "mm")? * 72. / 25.4
-        };
+        let height_pt = quantity(height, "pt")?;
         if !(60.0..=900.0).contains(&height_pt) {
             return Err("plot height must be 60 to 900 pt".into());
         }
@@ -1861,14 +1906,15 @@ fn artwork(
             _ => return Err("expected grid: on or off".into()),
         };
         let interval = |s: &str| -> Result<String> {
-            if s.len() > 128 || !s.contains("..") || s.contains([',', '(', ')', '@', '\n', '\r']) {
-                return Err("expected a plot interval such as -2..2".into());
+            if s.len() > 128 || s.contains([',', '(', ')', '@', '\n', '\r']) {
+                return Err("expected a plot interval such as -2..=2".into());
             }
+            notum_schema::plot_interval(s)?;
             Ok(s.into())
         };
         Some(notum_model::PlotAxes {
-            domain: interval(args.take("domain", "-10..10"))?,
-            range: interval(args.take("range", "-2..2"))?,
+            domain: interval(args.take("domain", "-10..=10"))?,
+            range: interval(args.take("range", "-2..=2"))?,
             grid,
             height_pt,
         })

@@ -278,8 +278,8 @@ fn braced_graph_node_labels_can_contain_math() {
 fn directive_headers_bodies_and_nested_includes_are_lossless() {
     let src = r#"@let n = 2
 @fn twice(a: int) = a*2
-@style heading { size: ${twice(n)}pt }
-@template paper extends article-v1 { margin: 10mm }
+@style(heading, for: paragraph) { size: pt(twice(n)) }
+@template(paper, extends: article-v1) { margin: 10mm }
 @define card(label: string) {
     @paragraph(style: heading) { ${label}: ${n} and ${x+y}$ }
     @content
@@ -291,7 +291,7 @@ fn directive_headers_bodies_and_nested_includes_are_lossless() {
 }
 @draw {
     @for i in [1, 2] {
-        @circle((${i}, ${twice(i)}), 3)
+        @circle((i, twice(i)), 3)
     }
 }
 @math { @define("foo") { \alpha } }"#;
@@ -300,6 +300,11 @@ fn directive_headers_bodies_and_nested_includes_are_lossless() {
     let header = |i: usize| &src[tree.commands[i].arguments.clone().unwrap()];
     assert_eq!(header(0), "n = 2");
     assert_eq!(header(1), "twice(a: int) = a*2");
+    for (index, key, value) in [(2, "for", "paragraph"), (3, "extends", "article-v1")] {
+        let arg = &tree.commands[index].args[1];
+        assert_eq!(&src[arg.name.clone().unwrap()], key);
+        assert_eq!(&src[arg.value.clone()], value);
+    }
     assert_eq!(header(4), "card(label: string)");
     let mut current = tree.command_at(src.find("@include").unwrap()).unwrap();
     for parent in ["card", "if", "for"] {
@@ -307,7 +312,7 @@ fn directive_headers_bodies_and_nested_includes_are_lossless() {
         assert_eq!(&src[current.name.clone()], parent);
     }
     let circle = tree.command_at(src.find("@circle").unwrap()).unwrap();
-    assert_eq!(&src[circle.args[0].value.clone()], "(${i}, ${twice(i)})");
+    assert_eq!(&src[circle.args[0].value.clone()], "(i, twice(i))");
     let math = tree.commands.last().unwrap();
     assert_eq!(&src[math.args[0].value.clone()], "\"foo\"");
     assert_eq!(
@@ -321,11 +326,13 @@ fn directive_headers_bodies_and_nested_includes_are_lossless() {
 
 #[test]
 fn component_records_and_incomplete_interpolation() {
-    let src = r#"@card({name: "π", values: [1, 2]}, [2, 3]) { Content }"#;
+    let src = r#"@card({name: "π", values: [1, 2]}, sizes: [2, 3]) { Content }"#;
     let tree = checked(src);
     assert!(tree.diagnostics.is_empty());
     let args = &tree.commands[0].args;
     assert_eq!(args.len(), 2);
+    assert!(args[0].name.is_none());
+    assert_eq!(&src[args[1].name.clone().unwrap()], "sizes");
     assert_eq!(&src[args[1].value.clone()], "[2, 3]");
     let src = "Interrupted ${n\n@section { Next }";
     let tree = checked(src);
@@ -335,7 +342,7 @@ fn component_records_and_incomplete_interpolation() {
 
 #[test]
 fn master_headers_are_lossless_and_grids_respect_drawing_context() {
-    let src = r#"@master report extends base { header: "@region {page}", columns: 2 }
+    let src = r#"@master(report, extends: base) { header: "@region {page}", columns: 2 }
 @grid(master: report) { @cell { A } @cell { B } }
 @draw { @grid(A,B,step: 12) }"#;
     let tree = checked(src);
@@ -344,7 +351,7 @@ fn master_headers_are_lossless_and_grids_respect_drawing_context() {
     assert_eq!(names, ["master", "grid", "cell", "cell", "draw", "grid"]);
     assert_eq!(
         &src[tree.commands[0].arguments.clone().unwrap()],
-        "report extends base"
+        "report, extends: base"
     );
     assert_eq!(tree.commands[2].parent, Some(1));
     assert_eq!(tree.commands[5].parent, Some(4));

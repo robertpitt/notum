@@ -53,7 +53,7 @@ fn inline_punctuation_and_aligned_math_survive_placement() {
 #[test]
 fn headers_repeat_and_table_records_stay_in_order() {
     let mut src = r#"@columns(2) {
-    @table(id: "observations",caption: "Minute pairs",align: "left,right,center") {
+    @table(id: "observations",caption: "Minute pairs",align: [left,right,center]) {
         Ticket | Before | After
 "#
     .to_owned();

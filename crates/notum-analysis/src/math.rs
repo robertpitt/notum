@@ -125,7 +125,7 @@ pub(super) fn recover(file: FileId, src: &str, tree: &Tree, errors: &mut Vec<Dia
                     // A disabled convention may have a paper-specific meaning.
                     // Never autocorrect it to a similarly spelled built-in.
                     d = d.help(format!(
-                        "Notum shorthand would expand {cmd} to {body}. Check the intended meaning and declare @define(\"{word}\") inside @math before this use."
+                        "Notum shorthand would expand {cmd} to {body}. Check the intended meaning and declare @define {word}() inside @math before this use."
                     ));
                 } else if let Some(name) =
                     notum_schema::closest(word, notum_math_syntax::builtin_names())

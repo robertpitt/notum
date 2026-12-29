@@ -2,9 +2,10 @@
 #![forbid(unsafe_code)]
 mod parse;
 mod value;
+pub use notum_units::Unit;
 use parse::{Expr, Node};
-use std::{collections::BTreeMap, fmt, sync::Arc};
-pub use value::{Unit, Value, valid_type};
+use std::{collections::BTreeMap, fmt, ops::Range, sync::Arc};
+pub use value::{Value, valid_type};
 
 /// UTF-8 byte offset in the expression being evaluated.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +48,7 @@ enum Binding {
 #[derive(Debug)]
 struct Entry {
     id: usize,
+    origin: Option<Range<usize>>,
     binding: Binding,
 }
 #[derive(Debug, Default, Clone)]
@@ -87,8 +89,21 @@ impl Env {
         }
     }
     pub fn bind(&mut self, name: &str, value: Value) -> Result<()> {
+        self.bind_with_origin(name, value, None)
+    }
+    /// Attach the caller's source range for diagnostics on a forwarded value.
+    pub fn bind_with_origin(
+        &mut self,
+        name: &str,
+        value: Value,
+        origin: Option<Range<usize>>,
+    ) -> Result<()> {
         let bytes = value.size(0)?;
-        self.insert(name, Binding::Data(value), bytes)
+        self.insert(name, Binding::Data(value), bytes, origin)
+    }
+    /// Return the origin of the visible binding, respecting lexical shadowing.
+    pub fn origin(&self, name: &str) -> Option<Range<usize>> {
+        self.lookup(name, self.next)?.origin.clone()
     }
     /// Check a declaration before parsing its body, so callers can locate
     /// name errors on the declaration itself. Outer names may be shadowed.
@@ -103,7 +118,13 @@ impl Env {
         }
         Ok(())
     }
-    fn insert(&mut self, name: &str, binding: Binding, bytes: usize) -> Result<()> {
+    fn insert(
+        &mut self,
+        name: &str,
+        binding: Binding,
+        bytes: usize,
+        origin: Option<Range<usize>>,
+    ) -> Result<()> {
         self.check_binding_name(name)?;
         if self.scopes.is_empty() {
             self.push_scope()
@@ -117,6 +138,7 @@ impl Env {
             name.to_owned(),
             Arc::new(Entry {
                 id: self.next,
+                origin,
                 binding,
             }),
         );
@@ -151,6 +173,7 @@ impl Env {
                 body: tree,
             },
             size,
+            None,
         )
     }
     /// Parse and evaluate one expression with a local budget.
@@ -185,14 +208,19 @@ impl Env {
     }
 }
 
-/// Check an expression identifier independently of its eventual scope.
+/// Check the spelling of a declaration and protect global expression names.
 pub fn valid_name(name: &str) -> Result<()> {
-    if matches!(name, "true" | "false") {
-        return Err(Error::at(
-            0,
-            format!("{name} is reserved for a boolean literal"),
-        ));
-    }
+    let kind = match name {
+        "true" | "false" => "a boolean literal",
+        "pi" | "e" => "a built-in constant",
+        _ if value::arity(name).is_some() => "a built-in function",
+        _ => return valid_identifier(name),
+    };
+    Err(Error::at(0, format!("{name} is reserved for {kind}")))
+}
+
+// References and record keys may use built-in names.
+fn valid_identifier(name: &str) -> Result<()> {
     if name.is_empty()
         || name.len() > 64
         || name.as_bytes()[0].is_ascii_digit()
@@ -315,6 +343,7 @@ impl Frame<'_> {
                 if let Some(Entry {
                     id,
                     binding: Binding::Function { params, body },
+                    ..
                 }) = self.env.lookup(name, self.before)
                 {
                     for ((arg, (_, ty)), n) in args.iter().zip(params).zip(nodes) {

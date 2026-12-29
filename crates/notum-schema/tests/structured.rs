@@ -1,6 +1,17 @@
 use notum_schema::{Context, command, lookup};
 
 #[test]
+fn plot_intervals_require_two_inclusive_bounds() {
+    let domain = command("plot").unwrap().option("domain").unwrap();
+    for raw in ["-pi..=pi", "0.5 ..= 2.75", "0..=2*pi"] {
+        domain.validate(raw).unwrap();
+    }
+    for raw in ["0..1", "0..=", "..=1", "1..=2..=3", "1..==2", "1..2..=3"] {
+        assert!(domain.validate(raw).is_err(), "{raw}");
+    }
+}
+
+#[test]
 fn named_aliases_and_inferred_bodies() {
     for (cmd, key) in [
         ("page", "paper"),
@@ -31,14 +42,14 @@ fn native_and_structured_values() {
             "page",
             "features",
             "{liga: false, kern: true, cv01: 7}",
-            "\"liga=0,kern=1,cv01=7\"",
+            "{liga:0,kern:1,cv01:7}",
         ),
-        ("table", "widths", "[40%,auto,24mm]", "\"40%,auto,24mm\""),
-        ("columns", "widths", "[25%,1fr,2fr]", "\"25%,25%,50%\""),
-        ("grid", "regions", "[[top,top], [a,b]]", "\"top top / a b\""),
-        ("table", "align", "[left, decimal]", "\"left,decimal\""),
+        ("table", "widths", "[40%,auto,24mm]", "[40%,auto,24mm]"),
+        ("columns", "widths", "[25%,1fr,2fr]", "[25%,25%,50%]"),
+        ("grid", "regions", "[[top,top], [a,b]]", "[[top,top],[a,b]]"),
+        ("table", "align", "[left, decimal]", "[left,decimal]"),
         ("chart", "grid", "true", "on"),
-        ("table", "widths", "[20mm,1fr,2fr]", "\"20mm,1fr,2fr\""),
+        ("table", "widths", "[20mm,1fr,2fr]", "[20mm,1fr,2fr]"),
         ("box", "width", "2fr", "2fr"),
         ("paragraph", "keep_next", "false", "off"),
     ] {
@@ -48,6 +59,11 @@ fn native_and_structured_values() {
         assert_eq!(field.canonical(native).unwrap(), native);
     }
     for (cmd, key, raw) in [
+        ("page", "features", r#""liga=1,kern=1""#),
+        ("grid", "regions", r#""top top / a b""#),
+        ("columns", "widths", r#""50%,50%""#),
+        ("table", "widths", r#""50%,auto""#),
+        ("table", "align", r#""left,decimal""#),
         ("page", "features", "{liga: true, liga: false}"),
         ("page", "features", "{extra: true}"),
         ("grid", "regions", "[[a, b], [@include]]"),

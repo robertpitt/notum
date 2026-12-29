@@ -14,4 +14,4 @@
 @waveplot()
 @paragraph(style: prompt) { Each horizontal step measures an angle. The vertical scale measures centimetres above or below the centre. A larger wheel changes the height without changing the angle of a full turn. }
 @paragraph(style: kicker) { Check your understanding }
-@questions(11, 15)
+@questions(size: 11pt, line: 15pt)

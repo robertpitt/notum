@@ -94,9 +94,7 @@ impl<'a> Parser<'a> {
             .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
             .count();
         let id = &self.src[start..self.at];
-        if !matches!(id, "true" | "false") {
-            valid_name(id).map_err(|e| e.here(start))?;
-        }
+        valid_identifier(id).map_err(|e| e.here(start))?;
         Ok(id)
     }
     fn account(&mut self) -> Result<()> {
@@ -181,7 +179,6 @@ impl<'a> Parser<'a> {
                 self.space();
                 let param = self.params.iter().any(|(id, _)| id == name);
                 // Resolve the name once, before checking how it is used.
-                // A parameter or local binding hides even a built-in name.
                 let binding = self.env.lookup(name, self.env.next).map(|e| &e.binding);
                 let (variable, arity) = match (param, binding) {
                     (true, _) | (_, Some(Binding::Data(_))) => (true, None),
@@ -298,7 +295,8 @@ impl<'a> Parser<'a> {
         if !self.rest().starts_with("..") && self.eat(".") {
             self.digits()
         }
-        if self.eat("e") || self.eat("E") {
+        // A lower-case e before m starts a relative unit, not an exponent.
+        if !self.rest().starts_with("em") && (self.eat("e") || self.eat("E")) {
             if !self.eat("-") {
                 self.eat("+");
             }
@@ -309,14 +307,15 @@ impl<'a> Parser<'a> {
             .ok()
             .filter(|n| n.is_finite())
             .ok_or_else(|| Error::at(start, "expected a finite number"))?;
-        Ok(if self.eat("mm") {
-            Value::Length(n, Unit::Mm)
-        } else if self.eat("pt") {
-            Value::Length(n, Unit::Pt)
-        } else if self.eat("%") {
-            Value::Percent(n)
-        } else {
-            Value::Number(n)
-        })
+        Ok(
+            if let Some(unit) = self.rest().get(..2).and_then(Unit::from_suffix) {
+                self.at += unit.suffix().len();
+                Value::Length(n, unit)
+            } else if self.eat("%") {
+                Value::Percent(n)
+            } else {
+                Value::Number(n)
+            },
+        )
     }
 }

@@ -4,7 +4,7 @@
 @title(size: 24pt, color: teal) { Teacher answer key }
 @model()
 @waveplot()
-@questions(11, 15)
+@questions(size: 11pt, line: 15pt)
 @paragraph(style: kicker) { Worked solutions }
 @paragraph(style: prompt) { **1.** Substitute the angle ${turns} times $\pi/2$ into @ref(wave). The signed height is ${round(amplitude*sin(turns*pi/2))} cm. }
 @paragraph(style: prompt) { **2.** The distance from peak to trough is twice the radius, or ${2*amplitude} cm. }

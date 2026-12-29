@@ -70,7 +70,7 @@ fn specification_is_a_complete_manuscript() {
 fn handbook_example(source: &str, location: &str) {
     let base = Path::new("tests/fixtures/handbook");
     let press = "@data(id: press) {\nRun | Sheets\nA | 20\nB | 60\nC | 40\n}";
-    let pocket = "@master pocket { paper: A6, margin: 12mm }\n@page(master: pocket)\nProof";
+    let pocket = "@master(pocket) { paper: A6, margin: 12mm }\n@page(master: pocket)\nProof";
     let books = "@sources {\n@book{bell, author={Bell, Ada}, title={Type on Paper}, year={2024}}\n@book{reed, author={Reed, May}, title={Ink}, year={2025}}\n}";
     let sample = match source {
         s if s.starts_with("See ") && (s.contains("#paper)") || s.contains("@ref(paper")) => {
@@ -80,8 +80,8 @@ fn handbook_example(source: &str, location: &str) {
         s if s.starts_with("@sources {") => format!("{s}\nSee [@bell].\n\n@bibliography"),
         s if s.contains("[@bell") && s.contains("@bibliography") => format!("{books}\n{s}"),
         s if s.contains("[@bell") => format!("{books}\n{s}\n@bibliography"),
-        s if s.starts_with("@style large extends ink") => {
-            format!("@style ink {{ face: italic, color: blue }}\n{s}")
+        s if s.starts_with("@style(large, extends: ink)") => {
+            format!("@style(ink) {{ face: italic, color: blue }}\n{s}")
         }
         s if s.starts_with("@data(id: press)") => format!("{s}\n@table(data: press)"),
         s if s.starts_with("@chart(data: press") => format!("{press}\n{s}"),
@@ -94,7 +94,7 @@ fn handbook_example(source: &str, location: &str) {
         {
             format!("@draw {{\n@canvas(width: 100, height: 80)\n{s}}}")
         }
-        s if s.starts_with("@master wide extends pocket")
+        s if s.starts_with("@master(wide, extends: pocket)")
             || s.starts_with("@pagebreak(master: pocket") =>
         {
             format!("{pocket}\n\n{s}")
@@ -173,7 +173,7 @@ fn documentation_and_its_samples_compile() {
     // Each lesson and reference table is laid out to fit a fixed page.
     let doc = Document::from_source(DOCUMENTATION, Path::new(".")).unwrap();
     assert_eq!(doc.pages.len(), 63);
-    assert_eq!(examples(DOCUMENTATION, "documentation.notum"), (170, 8));
+    assert_eq!(examples(DOCUMENTATION, "documentation.notum"), (171, 8));
 }
 
 #[test]
