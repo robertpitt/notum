@@ -15,13 +15,6 @@ ANDROID = ROOT / "apps/android/Cargo.toml"
 GRADLE = ROOT / "apps/android/platform/android/app/build.gradle"
 IOS_CONFIG = ROOT / "apps/ios/Notum.xcconfig"
 IOS_BUILD = ROOT / "apps/ios/build.sh"
-README = ROOT / "README.md"
-DOWNLOADS = (
-    "aarch64-apple-darwin.tar.gz",
-    "x86_64-unknown-linux-gnu.tar.gz",
-    "x86_64-pc-windows-msvc.zip",
-    "x86_64-pc-windows-msvc.exe",
-)
 
 
 def numbers(version):
@@ -32,14 +25,6 @@ def numbers(version):
 
 def workspace_version(manifest):
     return tomllib.loads(manifest)["workspace"]["package"]["version"]
-
-
-def check_downloads(readme, version):
-    base = "https://github.com/robertpitt/notum/releases/latest/download/"
-    links = re.findall(re.escape(base) + r"(notum-[^)\s]+)", readme)
-    expected = [f"notum-{version}-{asset}" for asset in DOWNLOADS]
-    if sorted(links) != sorted(expected):
-        raise ValueError(f"Expected one README download link per desktop package for {version}")
 
 
 def should_release(event_name, ref, event, version):
@@ -73,8 +58,6 @@ def plan():
         raise ValueError(
             "Mobile versions are out of sync. Use version.py bump before pushing."
         )
-    if publish:
-        check_downloads(README.read_text(), version)
     summary = f"Release v{version} after checks pass" if publish else f"Checks only for {version}"
     print(summary)
     if "GITHUB_STEP_SUMMARY" in os.environ:
@@ -96,22 +79,19 @@ def bump(version):
         GRADLE,
         IOS_CONFIG,
         IOS_BUILD,
-        README,
         CARGO.with_suffix(".lock"),
         ANDROID.with_suffix(".lock"),
     ]
     original = {path: path.read_text() for path in paths}
-    check_downloads(original[README], old)
     changes = {}
-    for path, pattern, count in (
-        (CARGO, f'version = "{old}"', 1),
-        (ANDROID, f'version = "{old}"', 1),
-        (GRADLE, f"versionName '{old}'", 1),
-        (IOS_CONFIG, f"MARKETING_VERSION = {old}", 1),
-        (IOS_BUILD, f"${{MARKETING_VERSION:-{old}}}", 1),
-        (README, f"/latest/download/notum-{old}-", len(DOWNLOADS)),
+    for path, pattern in (
+        (CARGO, f'version = "{old}"'),
+        (ANDROID, f'version = "{old}"'),
+        (GRADLE, f"versionName '{old}'"),
+        (IOS_CONFIG, f"MARKETING_VERSION = {old}"),
+        (IOS_BUILD, f"${{MARKETING_VERSION:-{old}}}"),
     ):
-        if original[path].count(pattern) != count:
+        if original[path].count(pattern) != 1:
             raise ValueError(f"Check the version in {path.relative_to(ROOT)}")
         changes[path] = original[path].replace(pattern, pattern.replace(old, version))
     changes[GRADLE], matched = re.subn(

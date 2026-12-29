@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="202" viewBox="0 0 840 202" role="img" aria-labelledby="title description">
+  <title id="title">PDF export time for a 100-page survey</title>
+  <desc id="description">Median of nine runs. Notum 58.8 ms, Typst 104.5 ms, LaTeX with Tectonic 732.1 ms. Shorter bars indicate faster export.</desc>
+  <style>
+    text { font: 18px -apple-system, "Segoe UI", sans-serif; fill: #24292f }
+    .label { font-size: 15px; fill: #57606a }
+    .value { text-anchor: end; font-variant-numeric: tabular-nums }
+    .track { fill: #eaeef2 }
+    .bar { fill: #738295 }
+    .accent { fill: #0969da; font-weight: 600 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6edf3 }
+      .label { fill: #a6b1bf }
+      .track { fill: #262f3b }
+      .bar { fill: #96a6b9 }
+      .accent { fill: #58a6ff }
+    }
+  </style>
+  <text class="label" x="0" y="22">100 pages · Median PDF export time</text>
+  <text class="label value" x="839" y="22">Shorter is faster</text>
+  <!-- Common zero baseline, 0.8 pixels per millisecond. -->
+  <g class="track">
+    <rect x="104" y="51" width="600" height="16" rx="4"/>
+    <rect x="104" y="104" width="600" height="16" rx="4"/>
+    <rect x="104" y="157" width="600" height="16" rx="4"/>
+  </g>
+  <text class="accent" x="0" y="65">Notum</text>
+  <rect class="accent" x="104" y="51" width="47.04" height="16" rx="4"/>
+  <text class="value accent" x="839" y="65">58.8 ms</text>
+  <text x="0" y="118">Typst</text>
+  <rect class="bar" x="104" y="104" width="83.6" height="16" rx="4"/>
+  <text class="value" x="839" y="118">104.5 ms</text>
+  <text x="0" y="171">LaTeX</text>
+  <rect class="bar" x="104" y="157" width="585.68" height="16" rx="4"/>
+  <text class="value" x="839" y="171">732.1 ms</text>
+</svg>

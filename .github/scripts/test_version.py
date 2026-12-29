@@ -62,7 +62,7 @@ class BumpTests(unittest.TestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=build)))
         paths = {
             key: root / getattr(version, key).relative_to(version.ROOT)
-            for key in ("CARGO", "ANDROID", "GRADLE", "IOS_CONFIG", "IOS_BUILD", "README")
+            for key in ("CARGO", "ANDROID", "GRADLE", "IOS_CONFIG", "IOS_BUILD")
         }
         self.enterContext(patch.multiple(version, ROOT=root, **paths))
         self.files = {
@@ -71,10 +71,6 @@ class BumpTests(unittest.TestCase):
             version.GRADLE: "    versionCode 8\n    versionName '0.1.0'\n",
             version.IOS_CONFIG: "MARKETING_VERSION = 0.1.0\n",
             version.IOS_BUILD: 'MARKETING_VERSION="${MARKETING_VERSION:-0.1.0}"\n',
-            version.README: "\n".join(
-                f"[Download](https://github.com/robertpitt/notum/releases/latest/download/notum-0.1.0-{asset})"
-                for asset in version.DOWNLOADS
-            ),
             version.CARGO.with_suffix(".lock"): "desktop",
             version.ANDROID.with_suffix(".lock"): "android",
         }
@@ -95,20 +91,8 @@ class BumpTests(unittest.TestCase):
             self.assertIn("0.1.1", file.read_text())
             self.assertNotIn("0.1.0", file.read_text())
         self.assertIn("versionCode 9", version.GRADLE.read_text())
-        version.check_downloads(version.README.read_text(), "0.1.1")
         with self.assertRaises(ValueError):
             version.bump("0.1.1")
-
-    def test_bump_rejects_missing_stale_or_duplicate_windows_downloads(self):
-        original = self.files[version.README]
-        exe = "notum-0.1.0-x86_64-pc-windows-msvc.exe"
-        self.assertIn(exe, original)
-        for replacement in ("", exe.replace("0.1.0", "0.0.9"), exe.replace(".exe", ".zip")):
-            with self.subTest(replacement=replacement):
-                version.README.write_text(original.replace(exe, replacement))
-                with self.assertRaisesRegex(ValueError, "README download"):
-                    version.bump("0.1.1")
-                self.assertEqual(version.CARGO.read_text(), self.files[version.CARGO])
 
     def test_second_lockfile_failure_reverts_all_edits(self):
         def update(command, **kwargs):

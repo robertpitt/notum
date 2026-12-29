@@ -9,6 +9,14 @@ import zipfile
 from apps.cli.tools import release
 
 
+class ReadmeTests(unittest.TestCase):
+    def test_downloads_link_to_releases_without_pinning_a_version(self):
+        readme = (release.ROOT / "README.md").read_text()
+        releases = "https://github.com/robertpitt/notum/releases"
+        self.assertIn(f'href="{releases}">Downloads</a>', readme)
+        self.assertNotIn(f"{releases}/latest/download/notum-", readme)
+
+
 class DesktopArchiveTests(unittest.TestCase):
     def setUp(self):
         build = release.ROOT / "build"
