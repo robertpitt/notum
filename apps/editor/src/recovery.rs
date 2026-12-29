@@ -33,6 +33,18 @@ impl Slot {
     }
 }
 
+#[cfg(unix)]
+impl Drop for Slot {
+    fn drop(&mut self) {
+        // A child between fork and exec can still hold a copy of the file
+        // descriptor. Release the lock when the last editor owner goes away,
+        // leaving the checkpoint in place for recovery.
+        if let Some((_, file)) = &self.published {
+            let _ = file.unlock();
+        }
+    }
+}
+
 impl Draft {
     fn next(&mut self) -> u64 {
         self.task = None;
@@ -523,6 +535,27 @@ mod tests {
         let paths = available(&folder).unwrap();
         assert_eq!(paths.len(), 1);
         assert_eq!(notum_assets::source(&paths[0]).unwrap(), "durable");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn inherited_descriptor_does_not_hide_an_abandoned_draft() {
+        let root = temp();
+        let folder = root.path().join("Recovery");
+        let draft = Draft::default();
+        publish(&draft.slot, 0, &folder, Path::new("paper.notum"), "draft").unwrap();
+        // Model the duplicate descriptor a child holds between fork and exec.
+        let inherited = {
+            let slot = draft.slot.lock().unwrap();
+            let (_, file) = slot.published.as_ref().unwrap();
+            file.try_clone().unwrap()
+        };
+        assert!(available(&folder).unwrap().is_empty());
+        drop(draft);
+        let drafts = available(&folder).unwrap();
+        assert_eq!(drafts.len(), 1);
+        assert_eq!(notum_assets::source(&drafts[0]).unwrap(), "draft");
+        drop(inherited);
     }
 
     #[test]
