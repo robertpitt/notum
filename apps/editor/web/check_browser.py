@@ -65,6 +65,31 @@ window.Worker = class extends Worker {
 """
 
 
+def check_pinch(page):
+    # Trackpads send Ctrl+wheel. Spreading two fingers must also request a
+    # sharper page, without scaling the browser or rebuilding the manuscript.
+    builds = page.evaluate("builds.length")
+    page.evaluate("rasters.length = 0")
+    page.mouse.move(1030, 260)
+    page.keyboard.down("Control")
+    page.mouse.wheel(0, -25)
+    page.keyboard.up("Control")
+    page.wait_for_function("rasters.includes(2048)")
+
+    session = page.context.new_cdp_session(page)
+    try:
+        for kind, radius in [("touchStart", 80), ("touchMove", 120), ("touchEnd", 0)]:
+            points = [{"x": 1030 + i * radius, "y": 260, "id": i + 2} for i in (-1, 1)]
+            session.send("Input.dispatchTouchEvent", {
+                "type": kind, "touchPoints": points if radius else [],
+            })
+        page.wait_for_function("rasters.some(width => width > 2560)")
+        assert page.evaluate("visualViewport.scale") == 1
+        assert page.evaluate("builds.length") == builds
+    finally:
+        session.detach()
+
+
 def check(page, url, revision=None):
     errors = []
     requests = []
@@ -173,6 +198,7 @@ def check(page, url, revision=None):
         page.mouse.click(1250, 22)
     assert handbook.value.suggested_filename == "documentation.notum"
     assert handbook.value.path().read_bytes() == source
+    check_pinch(page)
     assert all(request.startswith(url) for request in requests), requests
     assert len([url for url in requests if url.endswith(".wasm")]) == 1
     assert not errors, errors

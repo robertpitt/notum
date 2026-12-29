@@ -12,7 +12,9 @@ Open [Notum on localhost](http://127.0.0.1:8080/) in a browser
 with WebGPU or WebGL2. The editor opens the handbook first. Select **?** to open it again or return to its tab.
 Narrow windows stack the source and preview. Touch screens use larger buttons,
 wrap source lines and place editing actions below the document. Page and zoom
-controls float inside the preview in Split and Read. Open **…**
+controls float inside the preview in Split and Read. Pinch over the preview
+on a touchscreen or trackpad to zoom the page. Tap the zoom percentage
+to fit the page width again. Open **…**
 for **Open**, page controls and other commands that do not fit in the toolbar.
 The title opens the document switcher. In **Read**, use the expand icon to
 hide controls for a paginated document. Press Escape or use the close button

@@ -7,7 +7,7 @@ exclude = ["crates/gpui-android"]
 [workspace.package]
 edition = "2024"
 # Increasing this on main publishes vX.Y.Z. Prepare with python3 .github/scripts/version.py bump X.Y.Z
-version = "0.1.7"
+version = "0.1.8"
 publish = false
 
 [workspace.dependencies]

@@ -59,6 +59,8 @@ impl Tabs {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        #[cfg(target_family = "wasm")]
+        browser::enable_pinch(window, cx);
         let target = cx.weak_entity();
         let handle = window.window_handle();
         // Snippet navigation must run before Kit's Tab indentation. One

@@ -27,6 +27,25 @@ extern "C" {
     pub(super) fn unsaved(dirty: bool);
     fn coarse_pointer() -> bool;
     fn fine_pointer() -> bool;
+    fn install_pinch(dispatch: JsValue);
+}
+
+// The browser host has one window. Dispatch through GPUI so hit testing,
+// tab selection and the preview's zoom anchor match native pinch events.
+pub(super) fn enable_pinch(window: &Window, cx: &App) {
+    let mut window = window.to_async(cx);
+    let dispatch = Closure::<dyn FnMut(f32, f32, f32) -> bool>::own_aborting(move |x, y, scale| {
+        let event = PinchEvent {
+            position: point(px(x), px(y)),
+            delta: scale - 1.,
+            phase: TouchPhase::Moved,
+            ..Default::default()
+        };
+        window
+            .update(|w, cx| !w.dispatch_event(PlatformInput::Pinch(event), cx).propagate)
+            .unwrap_or(false)
+    });
+    install_pinch(dispatch.into_js_value());
 }
 
 #[wasm_bindgen(module = "/web/projects.js")]
