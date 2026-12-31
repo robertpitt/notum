@@ -108,6 +108,16 @@ fn scratch() -> tempfile::TempDir {
         .unwrap()
 }
 
+// On Linux a concurrent fork can keep another test's lock or writable
+// launcher open until exec. Serialize only fixtures that launch processes.
+fn installation_fixture() -> (std::sync::MutexGuard<'static, ()>, tempfile::TempDir) {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let guard = LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    (guard, scratch())
+}
+
 #[test]
 fn windows_zip_extracts_only_inside_the_expected_package() {
     use std::io::{Cursor, Write};
@@ -167,7 +177,7 @@ fn layout(root: &Path, host: &str, version: &str) -> (PathBuf, PathBuf) {
 fn native_archive() {
     let host = host().unwrap();
     let bytes = fs::read(env::var_os("NOTUM_TEST_ARCHIVE").unwrap()).unwrap();
-    let temp = scratch();
+    let (_guard, temp) = installation_fixture();
     let (root, launcher) = layout(temp.path(), host, "0.0.0");
     let mut inventory = String::new();
     for bin in ["notum", "notum-editor"] {
@@ -251,7 +261,7 @@ mod unix {
 
     #[test]
     fn upgrade_rollback_redo_and_prune_only_the_old_slot() {
-        let tmp = scratch();
+        let (_guard, tmp) = installation_fixture();
         let (first, launcher) = initial(tmp.path());
         let second = first
             .parent()
@@ -279,7 +289,7 @@ mod unix {
 
     #[test]
     fn damaged_active_package_can_still_recover_offline() {
-        let tmp = scratch();
+        let (_guard, tmp) = installation_fixture();
         let (first, launcher) = initial(tmp.path());
         let signed = package("1.1.0", "1.1.0");
         signed
@@ -300,7 +310,7 @@ mod unix {
 
     #[test]
     fn reject_damage_smoke_failure_wrong_pin_and_concurrent_changes() {
-        let tmp = scratch();
+        let (_guard, tmp) = installation_fixture();
         let (first, launcher) = initial(tmp.path());
         let before = fs::read(&launcher).unwrap();
         let mut signed = package("1.1.0", "1.1.0");
@@ -341,7 +351,7 @@ mod unix {
 
     #[test]
     fn only_exact_pins_allow_downgrades_and_modified_slots_survive_cleanup() {
-        let tmp = scratch();
+        let (_guard, tmp) = installation_fixture();
         let (first, launcher) = initial(tmp.path());
         let old = package("0.9.0", "0.9.0");
         assert!(
