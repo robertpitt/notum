@@ -28,6 +28,8 @@ class ReleasePlanTests(unittest.TestCase):
     def test_only_normal_main_pushes(self):
         for event, ref, payload in [
             ("pull_request", MAIN, {}),
+            ("workflow_dispatch", MAIN, {}),
+            ("workflow_dispatch", "refs/heads/topic", {}),
             ("release", MAIN, {}),
             ("push", "refs/tags/v1.0.0", PUSH),
             ("push", "refs/heads/topic", PUSH),

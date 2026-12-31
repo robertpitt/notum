@@ -58,7 +58,10 @@ def plan():
         raise ValueError(
             "Mobile versions are out of sync. Use version.py bump before pushing."
         )
-    summary = f"Release v{version} after checks pass" if publish else f"Checks only for {version}"
+    if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+        summary = f"Deploy the browser editor from main after web checks pass (v{version})"
+    else:
+        summary = f"Release v{version} after checks pass" if publish else f"Checks only for {version}"
     print(summary)
     if "GITHUB_STEP_SUMMARY" in os.environ:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:

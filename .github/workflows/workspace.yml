@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # A manual run builds, tests and deploys only the browser editor from main.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,6 +13,7 @@ permissions:
 jobs:
   plan:
     name: Check the workspace version
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       publish: ${{ steps.version.outputs.publish }}
@@ -41,6 +44,7 @@ jobs:
 
   verify:
     needs: plan
+    if: github.event_name != 'workflow_dispatch'
     # Supersede routine checks without cancelling a version bump still building.
     concurrency:
       group: notum-verify-${{ matrix.os }}-${{ needs.plan.outputs.publish == 'true' && github.run_id || github.ref }}
@@ -200,6 +204,7 @@ jobs:
   windows:
     name: Windows (${{ matrix.arch }} MSVC)
     needs: plan
+    if: github.event_name != 'workflow_dispatch'
     concurrency:
       group: notum-windows-${{ matrix.arch }}-${{ needs.plan.outputs.publish == 'true' && github.run_id || github.ref }}
       cancel-in-progress: true
@@ -282,6 +287,7 @@ jobs:
   android:
     name: Android (ARM64)
     needs: plan
+    if: github.event_name != 'workflow_dispatch'
     concurrency:
       group: notum-android-${{ needs.plan.outputs.publish == 'true' && github.run_id || github.ref }}
       cancel-in-progress: true
@@ -496,9 +502,9 @@ jobs:
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   web:
-    name: Build and test the released browser editor
+    name: Build and test the browser editor
     needs: plan
-    if: needs.plan.outputs.publish == 'true'
+    if: needs.plan.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       artifact: ${{ steps.bundle.outputs.name }}
@@ -523,7 +529,7 @@ jobs:
         run: |
           version=$(python3 -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("Cargo.lock", "rb"))["package"] if p["name"] == "wasm-bindgen"))')
           cargo install wasm-bindgen-cli --bin wasm-bindgen --locked --version "$version" --root build/wasm-tools
-      - name: Build the site from the release commit
+      - name: Build the site from the selected commit
         id: bundle
         run: |
           (cd apps/editor/web/fonts && sha256sum -c SHA256SUMS)
@@ -535,6 +541,7 @@ jobs:
           export CHROMIUM="$(command -v google-chrome)"
           python3 apps/editor/web/check_browser.py --pages
       - name: Package and verify the tested browser editor
+        if: needs.plan.outputs.publish == 'true'
         env:
           version: ${{ needs.plan.outputs.version }}
         run: |
@@ -549,6 +556,7 @@ jobs:
           cd build/web-dist
           sha256sum "$archive" > "$archive.sha256"
       - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.publish == 'true'
         with:
           name: notum-web
           path: build/web-dist/
@@ -563,9 +571,14 @@ jobs:
           retention-days: 7
 
   pages:
-    name: Deploy the newest published release to GitHub Pages
+    name: Deploy the tested browser editor to GitHub Pages
     needs: [plan, web, publish]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.publish.outputs.release_id != ''
+    # Manual runs skip publish. Require a successful web build in both paths.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.plan.result == 'success' && needs.web.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && needs.publish.result == 'success' && needs.publish.outputs.release_id != ''))
     runs-on: ubuntu-latest
     concurrency:
       group: github-pages
@@ -578,7 +591,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - name: Skip superseded releases and reject moved tags
+      - name: Check the deployment revision
         id: current
         env:
           GH_REPO: ${{ github.repository }}
@@ -588,6 +601,15 @@ jobs:
         run: |
           set -euo pipefail
           # Check after acquiring the deployment slot, including on reruns.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+            if [[ "$head" != "$GITHUB_SHA" ]]; then
+              echo "Main has advanced. Skipping deployment of $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           latest=$(gh api "repos/$GH_REPO/releases/latest")
           if [[ $(jq -r .id <<<"$latest") != "$RELEASE_ID" ]]; then
             echo "A newer release is available. Skipping deployment." >> "$GITHUB_STEP_SUMMARY"
