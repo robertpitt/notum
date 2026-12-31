@@ -32,6 +32,29 @@ class DesktopArchiveTests(unittest.TestCase):
             with self.subTest(host=host):
                 self.check_windows_downloads(host, machine)
 
+    def test_skill_is_portable_after_extraction(self):
+        for host in ("x86_64-pc-windows-msvc", "aarch64-apple-darwin"):
+            with self.subTest(host=host):
+                package = self.work / f"notum-0.1.0-{host}"
+                release.stage_skill(package)
+                _, unpacked = release.archive(package, host)
+                skill = unpacked / "skills/notum"
+                for name in ("SKILL.md", "agents/openai.yaml", "assets/brief.notum"):
+                    self.assertEqual(
+                        (skill / name).read_bytes(), (release.SKILL / name).read_bytes()
+                    )
+
+    def test_standalone_skill_is_reproducible(self):
+        dist = self.work / "dist"
+        digest = release.skill_archive(dist)
+        self.assertEqual(release.skill_archive(dist), digest)
+        archive = dist / "notum-skill.zip"
+        self.assertEqual((dist / "notum-skill.zip.sha256").read_text(), f"{digest}  {archive.name}\n")
+        with zipfile.ZipFile(archive) as bundle:
+            self.assertEqual(bundle.namelist(), [f"notum/{name}" for name in release.SKILL_FILES])
+            for name in release.SKILL_FILES:
+                self.assertEqual(bundle.read(f"notum/{name}"), (release.SKILL / name).read_bytes())
+
     def check_windows_downloads(self, host, machine):
         name = f"notum-0.1.0-{host}"
         header = b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0" + machine.to_bytes(2, "little")

@@ -1,3 +1,4 @@
 examples/*.pdf binary
 gradlew text eol=lf
 gradlew.bat text eol=crlf
+install.sh text eol=lf

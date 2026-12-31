@@ -1,0 +1,37 @@
+// Illustrative data. Replace all observations and descriptions together.
+@theme(article-v1) {
+    title { size: 28pt, leading: 34pt, color: "#14364A", space_after: 10pt }
+    section { size: 16pt, leading: 22pt, color: "#08665D", space_after: 5pt }
+    paragraph { size: 11pt, leading: 16pt, space_after: 9pt }
+    table {
+        header { fill: "#14364A", color: white, face: bold }
+        rules: none, stripe: true, padding: 5pt
+    }
+}
+@page(A4, margin: 22mm, footer: "${page} / ${pages}")
+
+@title { When the reading room fills up }
+
+In this example, the highest count was at **noon**. The reading room has 24 desks, and only two were free at the midday count.
+
+# Desks in use
+
+@data(id: counts) {
+    Hour  | Occupied | Free
+    09:00 |        8 |   16
+    12:00 |       22 |    2
+    15:00 |       17 |    7
+    18:00 |       11 |   13
+}
+
+@chart(data: counts, height: 60mm,
+       caption: "Occupied desks at four points during the day.",
+       alt: "Occupancy rises from 8 desks at nine to 22 at noon, then falls to 17 at three and 11 at six.") {
+    @bar("Occupied", color: "#08665D")
+}
+
+@table(data: counts, align: [left, right, right], caption: "Desk counts by hour")
+
+# What to check next
+
+Repeat the count on each weekday before changing the room schedule. Hourly counts between eleven and two would show how long the lunchtime peak lasts.

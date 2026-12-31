@@ -34,6 +34,15 @@ and icons in your user data directory. If necessary, choose Notum from
 
 Run `./install-desktop.sh --uninstall` before deleting this package.
 
+## Use the optional Notum skill
+
+Copy the entire `skills/notum` directory from this archive into your agent's
+skills directory. For Codex, use `.agents/skills/notum` inside a project.
+Keep the starter document in `assets/` and the interface settings in `agents/`.
+Start a new session and ask the agent to use `$notum` to turn your notes into
+an editable manuscript and a PDF. If the CLI is outside your PATH, give the
+agent the path to the extracted executable.
+
 ## Check the installation
 
 Double-click `documentation.notum` and check that the editor opens that file.

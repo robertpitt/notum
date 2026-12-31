@@ -1,4 +1,4 @@
-"""Build the offline packages or stage the browser editor for GitHub Pages."""
+"""Build offline packages, the standalone agent skill or the GitHub Pages site."""
 
 import argparse
 import hashlib
@@ -14,6 +14,16 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
 DESKTOP = ROOT / "apps/editor/packaging"
+SKILL = ROOT / ".agents/skills/notum"
+SKILL_FILES = ("SKILL.md", "agents/openai.yaml", "assets/brief.notum")
+
+
+def stage_skill(package):
+    # Only ship the reviewed files, even if local agent state is present.
+    for name in SKILL_FILES:
+        target = package / "skills/notum" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(SKILL / name, target)
 
 
 def is_windows(host):
@@ -72,6 +82,20 @@ def save_artifact(source, destination):
         f"{digest}  {destination.name}\n", encoding="utf-8", newline="\n"
     )
     return digest
+
+
+def skill_archive(dist):
+    dist.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dist.parent) as tmp:
+        candidate = Path(tmp) / "notum-skill.zip"
+        with zipfile.ZipFile(candidate, "w") as bundle:
+            for name in SKILL_FILES:
+                # A fixed timestamp and mode keep reruns of a draft release identical.
+                entry = zipfile.ZipInfo(f"notum/{name}")
+                entry.create_system = 3
+                entry.external_attr = 0o100644 << 16
+                bundle.writestr(entry, (SKILL / name).read_bytes())
+        return save_artifact(candidate, dist / candidate.name)
 
 
 def archive(package, host):
@@ -193,6 +217,14 @@ def smoke(binary, root, portable):
     expect_failure("checksum mismatch")
     run("--version")
     run("fonts")
+    skill = binary.parent / "skills/notum"
+    for name in SKILL_FILES:
+        if checksum(skill / name) != checksum(SKILL / name):
+            raise RuntimeError(f"packaged skill differs from source: {name}")
+    starter = Path(shutil.copy(skill / "assets/brief.notum", root))
+    run("validate", starter.name, "--lint", "--strict", "--json")
+    run("build", starter.name, "--format", "pdf,html", "--out", "brief-final")
+    run("preview", starter.name, "--page", "1", "--out", "brief-proof")
     handbook = binary.parent / "documentation.notum"
     if checksum(handbook) != checksum(ROOT / "docs/documentation.notum"):
         raise RuntimeError("packaged handbook differs from the source")
@@ -317,6 +349,7 @@ def main():
         shutil.copy("docs/documentation.notum", package)
         (package / "examples").mkdir()
         shutil.copy("examples/kitchen-sync.notum", package / "examples")
+        stage_skill(package)
         shutil.copytree("apps/cli/notices", package / "notices")
         notices(meta, package / "notices")
         stage_desktop(package, host, version, release)
@@ -373,8 +406,13 @@ def main():
 if __name__ == "__main__":
     os.chdir(ROOT)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--web", action="store_true", help="stage the static Pages site")
-    if parser.parse_args().web:
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--web", action="store_true", help="stage the static Pages site")
+    mode.add_argument("--skill", action="store_true", help="package only the Notum agent skill")
+    args = parser.parse_args()
+    if args.skill:
+        skill_archive(ROOT / "build/dist")
+    elif args.web:
         web()
     else:
         main()

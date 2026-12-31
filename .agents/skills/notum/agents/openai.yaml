@@ -1,0 +1,4 @@
+interface:
+  display_name: "Notum"
+  short_description: "Typeset, check and render Notum documents"
+  default_prompt: "Use $notum to turn my notes into an editable manuscript and a checked PDF."

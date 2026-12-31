@@ -39,6 +39,62 @@ On a Chromebook, install Notum from Chrome, then choose **Open with → Notum** 
 
 [Download the desktop editor and CLI](https://github.com/robertpitt/notum/releases) for macOS, Windows or Linux. Follow the [desktop setup guide](apps/editor/packaging/INSTALL.md) to open manuscripts by double-clicking them.
 
+## Install Notum
+
+Install the latest CLI and desktop editor for your account. Run the same command again to update.
+
+**macOS and Linux** (Apple Silicon or glibc Linux on x64 and ARM64)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/robertpitt/notum/main/install.sh | sh
+```
+
+**Windows PowerShell** (x64 or ARM64)
+
+```powershell
+irm https://raw.githubusercontent.com/robertpitt/notum/main/install.ps1 | iex
+```
+
+Open a new terminal if prompted, then run `notum mydocument.notum` to create `build/mydocument/mydocument.pdf`.
+
+The installers detect your CPU and verify the [latest release](https://github.com/robertpitt/notum/releases/latest) against its SHA-256 before switching versions. Review the [shell script](install.sh) or [PowerShell script](install.ps1) before running. The default installation adds `~/.local/bin` to your shell profile if needed (Bash, Zsh or sh), or `%LOCALAPPDATA%\Notum\bin` to your Windows user PATH. Set `NOTUM_PREFIX` to an absolute directory for an isolated installation without PATH changes. Previous versions stay on disk.
+
+**Make a first PDF** by saving the following as `hello.notum`.
+
+```notum
+@title { Hello, Notum }
+
+# First page
+
+This document contains **bold text** and a formula, $a^2 + b^2 = c^2$.
+```
+
+```sh
+notum --version
+notum validate hello.notum --lint
+notum build hello.notum --format pdf,html
+```
+
+Open `build/hello/hello.pdf` or `build/hello/hello.html`. With the desktop package, run `notum editor hello.notum` for live preview.
+
+## Use Notum with an AI agent
+
+The [Notum skill](.agents/skills/notum/SKILL.md) helps an agent find or install the CLI, write a manuscript, check diagnostics and inspect the rendered pages. It includes an [editable report with a chart and table](.agents/skills/notum/assets/brief.notum).
+
+Agents that discover project skills under `.agents/skills` can use this checkout directly. For releases that include `notum-skill.zip`, verify its adjacent SHA-256 checksum and extract the `notum` folder into your agent's skills directory. The same folder ships under `skills/notum` in those desktop archives.
+
+To install from this checkout for Codex on Unix, copy the whole skill directory.
+
+```sh
+skills="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$skills"
+test -e "$skills/notum" || cp -R .agents/skills/notum "$skills/notum"
+```
+
+Start a new session and try this request.
+
+> Use $notum to turn my notes into a one-page brief. Check the layout and give me the PDF and editable .notum file.
+
 ## Features
 
 | Feature | Notum | Typst | LaTeX |

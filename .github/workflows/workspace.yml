@@ -27,6 +27,17 @@ jobs:
       - run: python3 -B -m unittest discover -s apps/editor/packaging
       - id: version
         run: python3 .github/scripts/version.py plan
+      - name: Package the standalone agent skill
+        if: steps.version.outputs.publish == 'true'
+        run: python3 apps/cli/tools/release.py --skill
+      - uses: actions/upload-artifact@v7
+        if: steps.version.outputs.publish == 'true'
+        with:
+          name: notum-skill
+          path: build/dist/notum-skill.zip*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   verify:
     needs: plan
@@ -83,6 +94,13 @@ jobs:
       - name: Run workspace tests
         if: env.VERIFY_PROFILE == 'dev'
         run: cargo test --workspace --offline --locked
+      - name: Render the agent skill starter
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          cli=(cargo run --offline --locked --profile "$VERIFY_PROFILE" -p notum-cli --)
+          starter=.agents/skills/notum/assets/brief.notum
+          "${cli[@]}" validate "$starter" --lint --strict --json
+          "${cli[@]}" build "$starter" --format pdf,html,png,svg --out build/skill-test
 
       - name: Verify release builds and documentation
         if: env.VERIFY_PROFILE == 'release'
@@ -236,6 +254,9 @@ jobs:
         run: python apps/cli/tools/release.py
       - name: Check the shipped binaries
         run: python .github/scripts/check_desktop.py ${{ matrix.host }} ${{ needs.plan.outputs.version }}
+      - name: Install the Windows ZIP twice and render the starter
+        shell: pwsh
+        run: ./.github/scripts/test_install.ps1 -Target '${{ matrix.host }}' -Version '${{ needs.plan.outputs.version }}'
       - name: Save verified Windows release files
         if: needs.plan.outputs.publish == 'true'
         uses: actions/upload-artifact@v7
@@ -396,7 +417,7 @@ jobs:
           for package in "notum-$version-android-arm64-v8a-unsigned.apk" \
                          "notum-$version-ios-arm64-unsigned.ipa" \
                          "notum-$version-ios-simulator-arm64.zip" \
-                         "notum-$version-web.zip"; do
+                         "notum-$version-web.zip" "notum-skill.zip"; do
             digest=$(sha256sum "$package")
             [[ $(cat "$package.sha256") == "$digest" ]]
             assets+=("$package" "$package.sha256")
