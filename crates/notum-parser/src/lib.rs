@@ -201,16 +201,13 @@ fn quantity(value: &str, unit: &str) -> Result<f64> {
         .ok_or_else(|| format!("expected a positive value in {unit}, found {value}"))
 }
 
-// A centred 345 TeX-point text block on A4 (TeX uses 72.27 points/inch).
-const DEFAULT_MARGIN_MM: f64 = (DEFAULT_PAPER.width_mm - 345. * 25.4 / 72.27) / 2.;
-
 fn color(value: &str) -> Result<Rgb> {
     Rgb::parse(value)
         .ok_or_else(|| format!("expected a palette name or quoted #RRGGBB color, found {value}"))
 }
 
-fn typography(b: &mut Block, args: &mut Args<'_>, default_theme: bool) -> Result<()> {
-    let base = text_size_pt(&b.kind, default_theme);
+fn typography(b: &mut Block, args: &mut Args<'_>, book_theme: bool) -> Result<()> {
+    let base = text_size_pt(&b.kind, book_theme);
     b.size_pt = args.text_points("size", 6., 64., base)?;
     let size = b.size_pt.unwrap_or(base);
     b.text_align = match args.options.remove("text_align") {
@@ -895,13 +892,12 @@ impl<'a> Parser<'a> {
             self.paper.tab = letter.chars().next();
         }
         if let Some(template) = args.options.remove("template") {
-            if !matches!(template, "article" | "article-v1") {
-                return Err("expected template: article or article-v1".into());
+            if template != "article" {
+                return Err("expected template: article".into());
             }
-            if self.counts.contains_key("theme") && self.paper.template == "default" {
-                return Err("choose either @theme(default) or the article template".into());
+            if self.paper.template != "article" {
+                return Err("the article page template conflicts with the selected theme".into());
             }
-            self.paper.template = "article".into();
         }
         self.paper.running = args.running_regions()?;
         self.paper.font = args.identifier("font")?.unwrap_or_default().into();
@@ -1002,7 +998,7 @@ impl<'a> Parser<'a> {
                 &self.budget.artwork(body, limit)?,
                 high_detail,
                 command == "plot",
-                self.paper.template == "default",
+                self.paper.is_book(),
             )?);
         } else if command == "graph" {
             self.budget.graphs += 1;
@@ -1015,7 +1011,7 @@ impl<'a> Parser<'a> {
                 args,
                 body,
                 &mut self.budget,
-                self.paper.template == "default",
+                self.paper.is_book(),
             )?);
         } else if let Some(data) = data {
             prose = quoted(args.take("caption", ""))?;
@@ -1381,14 +1377,14 @@ impl<'a> Parser<'a> {
                 if inside || self.counts.contains_key("page") || !self.paper.blocks.is_empty() {
                     return Err("@theme belongs before @page and document content".into());
                 }
-                match args.required()? {
-                    "default" => {}
-                    "article-v1" => {
-                        self.paper.template = "article".into();
-                        self.paper.margin_mm = 20.;
-                    }
-                    _ => return Err("expected @theme(default) or @theme(article-v1)".into()),
+                let theme = args.required()?;
+                if !notum_schema::THEMES.contains(&theme) {
+                    return Err(format!(
+                        "expected one of {}",
+                        notum_schema::THEMES.join(", ")
+                    ));
                 }
+                self.paper.template = theme.into();
                 return args.finish();
             }
             "page" => return self.page(args),
@@ -1408,7 +1404,7 @@ impl<'a> Parser<'a> {
                 let gap_mm = quantity(args.take("gap", "6mm"), "mm")?;
                 let balance =
                     !args.options.contains_key("balance") || args.switch("balance", "on")?;
-                check_columns(self.setup.geometry(&self.paper), columns, gap_mm)?;
+                check_columns(self.setup.geometry(), columns, gap_mm)?;
                 args.finish()?;
                 self.open_body("columns")?;
                 self.active_columns = Some((columns, gap_mm));
@@ -1463,7 +1459,7 @@ impl<'a> Parser<'a> {
                 b.text = "References".into();
             }
             "title" | "author" | "abstract" => {
-                typography(&mut b, &mut args, self.paper.template == "default")?;
+                typography(&mut b, &mut args, self.paper.is_book())?;
                 if name == "author" {
                     b.author = args.author()?;
                 } else if name == "title" {
@@ -1472,7 +1468,7 @@ impl<'a> Parser<'a> {
                 prose = self.body()?;
             }
             "chapter" | "appendix" | "section" | "subsection" | "subsubsection" => {
-                typography(&mut b, &mut args, self.paper.template == "default")?;
+                typography(&mut b, &mut args, self.paper.is_book())?;
                 prose = self.numbered(&mut b, command, &mut args, n, context)?;
             }
             "p" => prose = self.paragraph().trim(),
@@ -1502,7 +1498,7 @@ impl<'a> Parser<'a> {
                         .remove("columns")
                         .map(column_count)
                         .transpose()?;
-                    let before = self.setup.geometry(&self.paper);
+                    let before = self.setup.geometry();
                     let sheet = self.setup.apply(&mut args, &self.paper)?;
                     let change = PageChange {
                         geometry: (sheet != before).then_some(sheet),
@@ -1529,7 +1525,7 @@ impl<'a> Parser<'a> {
                 }
             }
             "paragraph" => {
-                typography(&mut b, &mut args, self.paper.template == "default")?;
+                typography(&mut b, &mut args, self.paper.is_book())?;
                 b.keep_next = args.switch("keep_next", "on")?;
                 b.widows = args.line_limit("widows")?;
                 b.orphans = args.line_limit("orphans")?;
@@ -1643,7 +1639,7 @@ fn default_paper() -> Paper {
         grid_pt: None,
         dropcap: None,
         hyphenate: false,
-        template: "default".into(),
+        template: "article".into(),
         running_head: None,
         running_foot: None,
         balance: true,
@@ -1662,7 +1658,7 @@ fn default_paper() -> Paper {
         running_size: None,
         running_face: None,
         running_gap: None,
-        margin_mm: DEFAULT_MARGIN_MM,
+        margin_mm: 20.,
         gap_mm: 6.,
         columns: 1,
         widths: None,
@@ -1888,7 +1884,7 @@ fn artwork(
     body: &str,
     high_detail: bool,
     plot: bool,
-    default_theme: bool,
+    book_theme: bool,
 ) -> Result<notum_model::Artwork> {
     let width = quantity(args.take("width", "100%"), "%")? / 100.;
     if width <= 0. || width > 1. {
@@ -1923,7 +1919,7 @@ fn artwork(
     };
     Ok(notum_model::Artwork {
         high_detail,
-        default_theme,
+        book_theme,
         width,
         body: body.into(),
         axes,

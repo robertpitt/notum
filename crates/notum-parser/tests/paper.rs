@@ -45,7 +45,7 @@ fn named_sizes_and_custom_dimensions_resolve_before_applying_margins() {
 
 #[test]
 fn page_background_cascades_from_theme_to_style_to_local_colour() {
-    let theme = r##"@theme(default) { page { background: "#FAF8F3" } }"##;
+    let theme = r##"@theme(article) { page { background: "#FAF8F3" } }"##;
     let style = "@style(proof, for: page) { background: blue }";
     assert!(page("").background.is_none());
     for (local, expected) in [
@@ -59,7 +59,7 @@ fn page_background_cascades_from_theme_to_style_to_local_colour() {
     }
     for source in [
         r##"@page(background: "#fff")"##,
-        "@theme(default) { page { background: unknown } }",
+        "@theme(article) { page { background: unknown } }",
     ] {
         assert!(parse(&format!("{source}\nText.")).is_err());
     }
@@ -67,10 +67,10 @@ fn page_background_cascades_from_theme_to_style_to_local_colour() {
 
 #[test]
 fn paper_and_typography_can_be_selected_independently() {
-    let p = page("@theme(article-v1)\n@page(B5)");
+    let p = page("@theme(article)\n@page(B5)");
     assert_eq!(p.template, "article");
     assert_eq!((p.width_mm, p.height_mm, p.margin_mm), (176., 250., 20.));
-    let p = page("@theme(default) { page { orientation: landscape } }");
+    let p = page("@theme(article) { page { orientation: landscape } }");
     assert_eq!((p.width_mm, p.height_mm), (297., 210.));
     let style = "@style(booklet, for: page) { paper: JIS-B5, orientation: landscape }";
     let p = page(&format!("{style}\n@page(style: booklet)"));
@@ -83,7 +83,7 @@ fn paper_and_typography_can_be_selected_independently() {
 
 #[test]
 fn theme_paper_applies_to_implicit_pages_and_yields_to_styles_and_local_settings() {
-    let theme = r#"@theme(default) { page { paper: "Letter", orientation: landscape } }"#;
+    let theme = r#"@theme(article) { page { paper: "Letter", orientation: landscape } }"#;
     let style = "@style(booklet, for: page) { paper: A5 }";
     for (local, width, height) in [
         ("", 279.4, 215.9),
@@ -98,7 +98,7 @@ fn theme_paper_applies_to_implicit_pages_and_yields_to_styles_and_local_settings
         let p = page(&format!("{theme}\n{style}\n{local}"));
         assert_eq!((p.width_mm, p.height_mm), (width, height), "{local}");
     }
-    let theme = "@theme(article-v1) { page { paper: custom, width: 90mm, height: 50mm } }";
+    let theme = "@theme(article) { page { paper: custom, width: 90mm, height: 50mm } }";
     for (local, width, height) in [
         ("", 90., 50.),
         ("@page(custom, width: 110mm)", 110., 50.),
@@ -113,7 +113,7 @@ fn theme_paper_applies_to_implicit_pages_and_yields_to_styles_and_local_settings
         let p = page(&format!("{theme}\n{style}\n{local}"));
         assert_eq!((p.width_mm, p.height_mm), (width, height), "{local}");
     }
-    assert!(parse("@theme(default) { page { paper: A11 } }\n@page(A4)\nHi.").is_err());
+    assert!(parse("@theme(article) { page { paper: A11 } }\n@page(A4)\nHi.").is_err());
 }
 
 #[test]

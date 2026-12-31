@@ -102,8 +102,7 @@ office"#
 #[test]
 fn optical_hanging_preserves_line_breaks_and_shifts_only_the_ink() {
     let text = "“Wait,” said the cook, as the last plate went out. ".repeat(10);
-    let source =
-        format!("@page(A4, template: article-v1, optical: on)\n@columns(2) {{\n{text}\n}}");
+    let source = format!("@page(A4, template: article, optical: on)\n@columns(2) {{\n{text}\n}}");
     let pages = compile(&source).unwrap();
     let plain = compile(&source.replace("optical: on", "optical: off")).unwrap();
     let lines = |svg: &str| {

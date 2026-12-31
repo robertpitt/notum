@@ -1,4 +1,4 @@
-//! Notum-native article template, revision 1. Style dimensions are points.
+//! Notum-native article template. Style dimensions are points.
 pub(super) const MM: f64 = 72. / 25.4;
 pub(super) const TEAL: &str = "#006964";
 pub(super) const INK: &str = "#162936";

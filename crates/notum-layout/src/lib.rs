@@ -1,5 +1,5 @@
 //! Flow shaped text, figures, maths and references into SVG pages.
-mod article_v1;
+mod article;
 mod book;
 mod code;
 mod containers;
@@ -31,7 +31,7 @@ use paragraph::{Inline, compose, lines};
 use std::sync::Arc;
 use words::{Word, plain};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-use article_v1::MM;
+use article::MM;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
@@ -69,7 +69,7 @@ impl Layout {
     #[cfg(test)]
     fn test_page(single: bool) -> Self {
         Self {
-            theme: Theme::ArticleV1,
+            theme: Theme::Article,
             width: 210. * MM,
             height: 297. * MM,
             margin: 20. * MM,
@@ -923,7 +923,7 @@ fn page_furniture(
             };
             let mut size = if !footer {
                 9.
-            } else if theme == Theme::Default {
+            } else if theme == Theme::Book {
                 10.
             } else {
                 8.
@@ -1183,7 +1183,7 @@ fn compose_pages<T>(
     );
     let emit_svg = !matches!(target, Output::Check | Output::Print | Output::PrintPage(_));
     let layout = Layout {
-        theme: Theme::from_template(&paper.template),
+        theme: Theme::from_paper(paper),
         width: paper.width_mm * MM,
         height: paper.height_mm * MM,
         margin: paper.margin_mm * MM,
@@ -1412,7 +1412,7 @@ fn compose_pages<T>(
                     outline: b.outline_level.is_some(),
                     indent: b.outline_level.is_none()
                         && b.text_align.is_none()
-                        && layout.theme == Theme::Default
+                        && layout.theme == Theme::Book
                         && b.kind == "p"
                         && b.container.is_none()
                         && dropcap.is_none()

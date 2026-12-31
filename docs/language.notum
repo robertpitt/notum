@@ -1,4 +1,4 @@
-@theme(article-v1) {
+@theme(article) {
     title { text_align: center, size: 33pt, leading: 46pt, face: bold, color: "#132F42", space_after: 12pt }
     section { size: 21pt, leading: 29pt, face: bold, color: "#132F42", space_after: 10pt }
     subsection { face: bold, color: "#132F42", size: 12pt, leading: 18pt, space_after: 3pt }
@@ -571,26 +571,25 @@ See [#tea].
     **Margins** | — | side_note: String, tab: String, headwords: auto / off = off
     **Type** | — | optical: Switch = off, face: regular / italic / bold = regular, byline_face: regular / italic / bold = regular, dropcap: 2 / 3, grid: pt[1..842]
     **Language** | — | language: LanguageTag, features: FeatureMap, hyphenate: en-us / off = off
-    **@page** | paper: PaperSize = A4 | master: Identifier, style: StyleList, template: article / article-v1, background: Color, Paper, Margins, Running, Type, Language, Furniture, Families
+    **@page** | paper: PaperSize = A4 | master: Identifier, style: StyleList, template: article, background: Color, Paper, Margins, Running, Type, Language, Furniture, Families
     **@columns** | count!: 1 / 2 / 3 / 4 / 5 / 6 | Flow, gap: mm[0..] = 6mm
     **@pagebreak** | paper: PaperSize | Paper, Flow, columns: 1 / 2 / 3 / 4 / 5 / 6, gap: mm[0..], Running
     **Paragraph** | — | Text, keep_next: Switch, widows: Integer[1..16], orphans: Integer[1..16], lang: LanguageTag, span: column / all = column
     **@paragraph** | — | Paragraph
 }
 
-**Paper.** A bare manuscript uses A4 portrait and the **`default`** theme. Select the sheet
-with **`@page`** and the design with **`@theme`**. Either theme can use any [paper size](#paper).
-The theme’s page role can supply a default sheet. For example, **`@theme(default) { page { paper: Letter } }`**
+**Paper.** A bare manuscript uses A4 portrait and the **`article`** theme. Select the sheet
+with **`@page`** and the design with **`@theme`**. Every theme can use any [paper size](#paper).
+The theme’s page role can supply a default sheet. For example, **`@theme(article) { page { paper: Letter } }`**
 starts on Letter unless a page style or an explicit page selects another sheet.
 
-**Background.** The sheet is white by default. **`@theme(default) { page { background: "#FAF8F3" } }`**
+**Background.** The sheet is white by default. **`@theme(article) { page { background: "#FAF8F3" } }`**
 sets the colour behind all content, including running text and bleed drawings. A page style can
 override the theme and **`@page(background: white)`** overrides both. The colour applies to every
 sheet, including after a page break.
 
-**Margins.** The default theme centres a 345 TeX point measure (72.27 points per inch)
-on a 210 × 297 mm page. Otherwise the margin is 20 mm, capped at one sixth of the
-shorter edge on named sheets. Explicit margins must leave positive space. A side note
+**Margins.** Article uses 20 mm margins, capped at one sixth of the shorter edge on named sheets.
+Report and letter use 25 mm, book uses 19 mm and slides use 11 mm. Explicit margins must leave positive space. A side note
 or single uppercase A–Z tab needs at least 12 mm on each side.
 
 **Columns.** Start with one column. A region must have content, cannot nest and restores
@@ -745,7 +744,7 @@ an approved project family from *`fonts/<name>/`*. The link colour applies to in
 
 @source("An article with a centred running title and an outer page number")
 ~~~notum
-@theme(default) {
+@theme(article) {
     equation { size: 11pt, tag_size: 9pt, space_before: 4pt, space_after: 5pt }
 }
 @page(A4, margin_x: 30mm, margin_y: 22mm, font: pagella, math_font: pagella,
@@ -997,7 +996,7 @@ in strings and entries in collections.
 
 @table(style: signatures) {
     Command or group | Positional fields | Named fields
-    **@theme** | name!: default / article-v1 | —
+    **@theme** | name!: article / report / book / letter / slides | —
     **@style** | name!: Identifier | for: Identifier, extends: Identifier
     **@template, @master** | name!: Identifier | extends: Identifier
     **Paint** | — | fill: Ink, stroke: Stroke, dash: solid / dashed / dotted, opacity: Opacity, arrows: none / start / end / both
@@ -1006,14 +1005,19 @@ in strings and entries in collections.
     **@with** | — | Paragraph, Paint, Nodes, Cells, thickness: Thickness, shape: rect / pill / circle / diamond / rounded / ellipse
 }
 
-**Roles.** Omitting the theme selects **`default`**. The page templates **`article`** and **`article-v1`**
-select the earlier theme. Neither may be combined with an explicit default theme. A theme groups visual properties by role. The roles are page, title,
+**Themes.** Omitting the theme selects **`article`**. Report uses A4 with blue headings and striped tables.
+Book uses A5 with indented paragraphs. Letter uses A4 with left-aligned prose. Slides use a
+224 × 126 mm sheet with 18 pt prose. Use **`@pagebreak`** to start a new slide.
+Use **`@page(template: article)`** only with the article theme. Named page templates can supply
+page settings for any theme.
+
+**Roles.** A theme groups visual properties by role. The roles are page, title,
 author (also byline), abstract, chapter, appendix, section, subsection, subsubsection, paragraph, code, theorem, equation,
 table, figure, chart, plot, graph, draw, columns, row, grid and panel. One nested level selects
 table header or cell, graph node or edge, or a style-bearing drawing, chart or plot mark.
 Content, IDs, sources and captions belong on elements.
 
-**Cascade.** Resolve each property in increasing priority from theme, page paragraph defaults,
+**Cascade.** Start with the built-in theme, then apply the theme body, page paragraph defaults,
 enclosing **`@with`** scopes, named styles left to right and explicit fields. StyleList takes one
 style name or a bracketed comma list of 1 to 32. Each property must be valid on its target.
 Use **`@style(ink)`** or **`@style(name: ink)`** for reusable visual fields. Add **`for: section`** to
@@ -1030,7 +1034,7 @@ pages and page breaks. A master overrides a template. Local settings win.
     @box(width: 56%) {
         @source("A local override")
 ~~~notum
-@theme(default) { section { color: teal } }
+@theme(report) { section { color: teal } }
 @style(alert) { face: bold, color: red }
 # Weather
 @paragraph(style: alert, color: blue) {
@@ -1399,7 +1403,7 @@ An RGB code inside that string needs no further quoting.
 **Colour.** Color accepts a quoted hash and six hexadecimal digits, or one palette name.
 The base names are ink, gray, teal, blue, orange, gold, purple, red, white and black. Each
 also has a lighter form prefixed by **`light-`**. Ink adds **`none`**. Opacity is a number from 0 to 1.
-Stroke requires a positive absolute length up to 64 pt. The default theme uses black 0.4 pt paths.
+Stroke requires a positive absolute length up to 64 pt. Article uses ink and a stroke width specific to each mark.
 For a mark, a local setting takes precedence over the enclosing drawing.
 
 @row(gap: 7mm) {

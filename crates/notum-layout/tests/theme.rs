@@ -15,7 +15,7 @@ fn svg(source: &str) -> Vec<String> {
 #[test]
 fn paper_is_the_first_artifact_on_bleed_and_resized_pages() {
     use notum_page::Paint;
-    let source = r##"@theme(default) { page { background: "#FAF8F3" } }
+    let source = r##"@theme(article) { page { background: "#FAF8F3" } }
 @page(A5, header: "Proof")
 @draw(bleed: page, alt: "Cover") {
     @canvas(width: 100,height: 140)
@@ -69,7 +69,7 @@ Body."##;
 }
 
 #[test]
-fn classic_article_indents_only_ordinary_first_lines() {
+fn book_indents_only_ordinary_first_lines() {
     let src = r#"@title { A short paper }
 @author { Ana }
 @section(id: "results") { Results }
@@ -79,7 +79,9 @@ Second paragraph.
 
 See @ref("results") and the note@footnote{A remark}."#;
     let (pages, report) = typeset_for_output(
-        parse_spanned(src).unwrap().paper,
+        parse_spanned(&format!("@theme(book)\n{src}"))
+            .unwrap()
+            .paper,
         Path::new("."),
         Path::new(""),
         true,
@@ -109,16 +111,18 @@ See @ref("results") and the note@footnote{A remark}."#;
         lines
             .iter()
             .filter(|r| r.role == "p")
-            .all(|r| r.bounds.height == 12.)
+            .all(|r| r.bounds.height == 14.)
     );
-    assert_eq!(page, &svg(&format!("@theme(default)\n{src}"))[0]);
-    let legacy = svg(&format!("@page(A4, template: article-v1)\n{src}"));
-    assert!(legacy[0].contains("#006964") && legacy[0].contains("#162936"));
+    assert_eq!(svg(src), svg(&format!("@theme(article)\n{src}")));
+    let article = svg(&format!("@page(A4, template: article)\n{src}"));
+    assert!(article[0].contains("#006964") && article[0].contains("#162936"));
 }
 
 #[test]
 fn long_network_labels_reflow_without_changing_edges_or_explicit_columns() {
-    let mut grid = String::from("@graph(layout: grid, caption: \"Workstations\") {\n");
+    let mut grid = String::from(
+        "@theme(book)\n@page(A4, font: latin-modern, margin: 44mm)\n@graph(layout: grid, caption: \"Workstations\") {\n",
+    );
     for i in 0..10 {
         grid.push_str(&format!(
             "@node(p{i}, label: \"Regional Processing Unit {i:02}\")\n"
@@ -188,7 +192,7 @@ fn drawing_labels_follow_the_body_size_while_axis_ticks_remain_small() {
 @plot(domain: -2..=2, range: -1..=1, height: 40mm) {
     @function(sin(x))
 }"#;
-    for (theme, expected) in [("default", 10.), ("article-v1", 8.5)] {
+    for (theme, expected) in [("book", 10.), ("article", 8.5)] {
         let pages = svg(&format!("@theme({theme})\n{source}"));
         let tree = roxmltree::Document::parse(&pages[0]).unwrap();
         for (role, size) in [("draw-label", expected), ("plot-label", 8.5)] {
@@ -209,7 +213,8 @@ fn drawing_labels_follow_the_body_size_while_axis_ticks_remain_small() {
 #[test]
 fn heading_leading_and_repeated_table_styles_are_measured_and_painted() {
     let src = format!(
-        r##"@page(custom, width: 160mm, height: 80mm, margin: 12mm)
+        r##"@theme(book)
+@page(custom, width: 160mm, height: 80mm, margin: 12mm)
 @section(size: 18pt, face: italic, leading: 24pt, space_after: 7pt, color: "#433431") {{ Heading }}
 @paragraph(leading: 16pt) {{ Results. }}
 @table(caption: "Times", rules: grid, header_face: italic, cell_face: bold, header_fill: "#223345", header_color: "#fffabc", cell_color: "#533515") {{
@@ -268,14 +273,14 @@ fn cache_tracks_indent_leading_and_theme_across_edits_and_undo() {
             "header_fill",
             "header_face: italic, cell_face: bold, header_fill",
         ),
-        format!("@theme(article-v1)\n{src}"),
+        format!("@theme(book)\n{src}"),
     ];
     check_edits_and_undo(&edits);
 }
 
 #[test]
 fn changing_hyphenation_reflows_cached_paragraphs_and_undo_restores_them() {
-    let on = "@page(A4, template: article-v1, margin: 67mm, hyphenate: en-us)\n\nDemonstration of automatic hyphenation in narrow columns of English text across several lines.";
+    let on = "@page(A4, template: article, margin: 67mm, hyphenate: en-us)\n\nDemonstration of automatic hyphenation in narrow columns of English text across several lines.";
     let off = on.replace("en-us", "off");
     assert!(svg(on)[0].contains("data-continues=\"word\""));
     assert!(!svg(&off)[0].contains("data-continues=\"word\""));

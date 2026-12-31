@@ -99,9 +99,9 @@ impl Query<'_> {
                         values.extend(self.matching_styles(Some(target), Some(spec)));
                         if matches!(name, "grid" | "columns" | "pagebreak") {
                             values.extend(
-                                self.styles(Some("page")).into_iter().filter(|c| {
-                                    !matches!(c.label.as_str(), "article" | "article-v1")
-                                }),
+                                self.styles(Some("page"))
+                                    .into_iter()
+                                    .filter(|c| c.label != "article"),
                             );
                         }
                     }

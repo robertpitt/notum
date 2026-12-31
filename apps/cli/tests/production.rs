@@ -129,7 +129,7 @@ fn control_is_identical_across_print_adapters_and_default_variants_match() {
     // Exercise the same body without its custom theme, both with and
     // without an explicit choice of the default.
     let implicit = &CONTROL[CONTROL.find("@page(").unwrap()..];
-    let explicit = format!("@theme(default)\n{implicit}");
+    let explicit = format!("@theme(article)\n{implicit}");
     assert_eq!(
         Document::from_source(&explicit, Path::new("."))
             .unwrap()
@@ -142,7 +142,7 @@ fn control_is_identical_across_print_adapters_and_default_variants_match() {
 
 #[test]
 fn technical_article_has_identical_tags_links_and_paint() {
-    let src = r#"@page(A4, template: article-v1, language: "en")
+    let src = r#"@page(A4, template: article, language: "en")
 @columns(2) {
 @section { Research }
 @subsection(id: "method") { Design }
@@ -158,10 +158,12 @@ Print two
 }
 @equation { \sin(x) = \gamma \text{ if } x > 0 }
 }"#;
-    let alias = src.replace("template: article-v1", "template: article");
+    let implicit = src.replace("template: article, ", "");
     assert_eq!(
         compare(src),
-        Document::from_source(&alias, Path::new(".")).unwrap().pages
+        Document::from_source(&implicit, Path::new("."))
+            .unwrap()
+            .pages
     );
 }
 
@@ -342,13 +344,13 @@ See @ref("fig:tri") and @ref("fig:sin")."#;
 }
 
 #[test]
-fn default_theme_and_custom_paint_agree_across_print_adapters() {
+fn article_and_custom_paint_agree_across_print_adapters() {
     let body = "# Evidence {#evidence}\nSee [#evidence] for $x^2$.\n\nA second paragraph.";
     let bare = compare(body);
-    assert_eq!(bare, compare(&format!("@theme(default)\n{body}")));
-    assert_ne!(bare, compare(&format!("@theme(article-v1)\n{body}")));
+    assert_eq!(bare, compare(&format!("@theme(article)\n{body}")));
+    assert_ne!(bare, compare(&format!("@theme(book)\n{body}")));
 
-    let source = r##"@theme(default) {
+    let source = r##"@theme(article) {
     section { size: 16pt, color: "#174a70" }
     paragraph { leading: 14pt }
     draw { stroke: 0.75pt }
@@ -446,7 +448,7 @@ fn graphics_gallery_matches_across_print_adapters() {
 
 #[test]
 fn research_typography_and_drawing_match_both_pdf_adapters() {
-    let source = r##"@theme(default) {
+    let source = r##"@theme(article) {
         equation { size: 12pt, tag_size: 8pt, space_before: 2pt, space_after: 4pt }
         theorem { size: 11pt, leading: 13pt }
     }
@@ -532,4 +534,14 @@ See @ref(filter)."#;
     let report = Document::for_print(parse_spanned(source).unwrap(), Path::new(".")).unwrap();
     let png = notum_svg::Raster::new(&report).unwrap().preview(1).unwrap();
     assert!(png == Document { pages }.preview(1).unwrap());
+}
+
+#[test]
+fn release_themes_match_across_print_adapters() {
+    for theme in ["article", "report", "book", "letter", "slides"] {
+        let source = format!(
+            "@theme({theme})\n@title {{ Harbour }}\n# Water {{#water}}\nSee [#water] for $x^2$.\n@pagebreak\n- Tide readings\n\n@table {{ Time | Height\nNoon | 3 m }}"
+        );
+        assert_eq!(compare(&source).len(), 2, "{theme}");
+    }
 }

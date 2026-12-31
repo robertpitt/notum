@@ -5,13 +5,13 @@ use std::path::Path;
 #[test]
 fn theme_edits_and_undo_match_clean_pages_and_bad_style_keeps_preview() -> Result<()> {
     let root = Path::new(".");
-    let original = "@theme(default) { section { color: teal } draw { stroke: 1pt } }\n# A\nText.\n@draw {\n@line((0,0), (60,20))\n}";
+    let original = "@theme(article) { section { color: teal } draw { stroke: 1pt } }\n# A\nText.\n@draw {\n@line((0,0), (60,20))\n}";
     let changed = original.replace("teal", "red");
     let thicker = changed.replace("1pt", "3pt");
-    let legacy = thicker.replace("default", "article-v1");
+    let report = thicker.replace("article", "report");
     let mut session = Session::with_source_map();
     let mut last = None;
-    for text in [original, &changed, &thicker, &legacy, original] {
+    for text in [original, &changed, &thicker, &report, original] {
         session.update(text, root)?;
         let pages = &session.document().unwrap().pages;
         assert_eq!(pages, &Document::from_source(text, root)?.pages);
@@ -70,5 +70,26 @@ See @ref(st) and the integral.
         );
         assert_eq!(session.document().unwrap().pages, baseline);
     }
+    Ok(())
+}
+
+#[test]
+fn switching_release_themes_reuses_only_matching_pages() -> Result<()> {
+    let root = Path::new(".");
+    let mut session = Session::with_source_map();
+    let mut previous = None;
+    for theme in [
+        "article", "report", "book", "letter", "slides", "letter", "book", "report", "article",
+    ] {
+        let source =
+            format!("@theme({theme})\n# Étude {{#part}}\nSee [#part].\n@pagebreak\nMore text.");
+        session.update(&source, root)?;
+        let pages = &session.document().unwrap().pages;
+        assert_eq!(pages, &Document::from_source(&source, root)?.pages);
+        assert_ne!(previous.as_ref(), Some(pages));
+        previous = Some(pages.clone());
+    }
+    assert!(session.update("@theme(unknown)\nHello", root).is_err());
+    assert_eq!(previous.as_ref(), Some(&session.document().unwrap().pages));
     Ok(())
 }

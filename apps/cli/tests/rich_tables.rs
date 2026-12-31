@@ -119,7 +119,7 @@ fn literal_cells_are_opt_in_and_invalid_spans_are_diagnosed() {
 
 #[test]
 fn ruled_decimal_tables_keep_styling_and_layout_in_both_print_paths() {
-    let src = r#"@theme(article-v1)
+    let src = r#"@theme(article)
 @table(caption: "Results", widths: [40%,auto,24mm], rules: grid, padding: 4pt, stripe: on, header: shaded, align: [left,decimal,right], rich: on) {
 Name | Value | Count
 @rows(2) { Batch A } | 0.125 | **8**
@@ -249,7 +249,9 @@ fn invalid_table_options_and_oversized_locked_columns_are_errors() {
         "stripe: maybe",
         "header: off",
     ] {
-        let src = format!("@table(caption: \"Sizes\", {option}) {{ A | B\nX | Y }}");
+        let src = format!(
+            "@page(A5, margin: 16mm)\n@table(caption: \"Sizes\", {option}) {{ A | B\nX | Y }}"
+        );
         assert!(
             Document::from_source(&src, Path::new(".")).is_err(),
             "{option}"

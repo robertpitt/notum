@@ -1,6 +1,6 @@
 //! Keep explicit margins across page breaks. Computed margins follow the
 //! active sheet, so returning to A4 restores the original measure.
-use super::{Args, DEFAULT_MARGIN_MM, DEFAULT_PAPER, PageGeometry, Paper, Result, quantity};
+use super::{Args, DEFAULT_PAPER, PageGeometry, Paper, Result, quantity};
 use notum_schema::PaperSize;
 
 pub(super) struct PageSetup {
@@ -22,19 +22,14 @@ impl Default for PageSetup {
 }
 
 impl PageSetup {
-    pub fn geometry(&self, paper: &Paper) -> PageGeometry {
+    pub fn geometry(&self) -> PageGeometry {
         let PaperSize {
             name,
             width_mm,
             height_mm,
         } = self.size;
         let margin = self.margin.unwrap_or_else(|| {
-            if paper.template == "default"
-                && width_mm == DEFAULT_PAPER.width_mm
-                && height_mm == DEFAULT_PAPER.height_mm
-            {
-                DEFAULT_MARGIN_MM
-            } else if name == "custom" {
+            if name == "custom" {
                 20.
             } else {
                 20_f64.min(width_mm.min(height_mm) / 6.)
@@ -95,7 +90,7 @@ impl PageSetup {
         if let Some(value) = args.options.remove("margin_y") {
             self.margin_y = Some(quantity(value, "mm")?);
         }
-        let sheet = self.geometry(paper);
+        let sheet = self.geometry();
         if 2. * sheet.margin_x_mm >= sheet.width_mm || 2. * sheet.margin_y_mm >= sheet.height_mm {
             return Err("no room for columns after margins and gap".into());
         }

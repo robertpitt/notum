@@ -148,7 +148,7 @@ impl<'a> Query<'a> {
         masters: bool,
         spec: Option<&CommandSpec>,
     ) -> BTreeMap<&'a str, &'a str> {
-        let mut rules = BTreeMap::from([("article", "page"), ("article-v1", "page")]);
+        let mut rules = BTreeMap::from([("article", "page")]);
         for (kind, _, active, cmd) in self.headers() {
             if active
                 || !matches!(kind, "style" | "template" | "master")
@@ -218,7 +218,7 @@ impl<'a> Query<'a> {
             .into_iter()
             .filter(|(name, owner)| {
                 name.starts_with(prefix)
-                    && target.map_or(!matches!(*name, "article" | "article-v1"), |t| {
+                    && target.map_or(*name != "article", |t| {
                         *owner == t || *owner == "*" && spec.is_some()
                     })
             })

@@ -2,7 +2,7 @@ use notum_program::{expand, uses_options};
 
 #[test]
 fn repeated_paragraphs_respect_lexical_styles_and_map_each_header() {
-    let src = r#"@theme(default) { paragraph { color: red, leading: 12pt } }
+    let src = r#"@theme(article) { paragraph { color: red, leading: 12pt } }
 @style(note) { color: blue }
 @paragraph(style: note) { Outer }
 @paragraph { Plain }
@@ -38,7 +38,7 @@ fn repeated_paragraphs_respect_lexical_styles_and_map_each_header() {
 
 #[test]
 fn visual_layers_apply_to_bare_prose_headings_and_scoped_commands() {
-    let src = r#"@theme(default) {
+    let src = r#"@theme(article) {
     paragraph { leading: 12pt, color: red }
     byline { face: italic }
     section { size: 14pt, color: blue }
@@ -59,7 +59,7 @@ Bare prose.
 Back to defaults."#;
     let out = expand(src).unwrap();
     for expected in [
-        "@theme(default)",
+        "@theme(article)",
         "@author(face: italic)",
         "color: blue, size: 14pt",
         "@paragraph(color: red, leading: 12pt) {Bare prose.}",
@@ -85,7 +85,7 @@ Back to defaults."#;
 
 #[test]
 fn table_graph_and_chart_subroles() {
-    let src = r#"@theme(default) {
+    let src = r#"@theme(article) {
     table { header { color: blue, fill: white } cell { color: teal, padding: 4pt } }
     graph { node { shape: rounded, color: red, fill: white, stroke: 1pt } edge {color: gray, stroke: 2pt} }
     chart { line { color: teal } }
@@ -114,7 +114,7 @@ fn table_graph_and_chart_subroles() {
 
 #[test]
 fn draw_and_plot_wrappers_forward_only_compatible_visual_options() {
-    let src = r#"@theme(default) { draw { stroke: 1pt, line { color: blue } } }
+    let src = r#"@theme(article) { draw { stroke: 1pt, line { color: blue } } }
 @style(thin) { stroke: 0.5pt }
 @draw(opacity: 0.8) {
     @canvas(width: 80, height: 60)
@@ -142,7 +142,7 @@ fn draw_and_plot_wrappers_forward_only_compatible_visual_options() {
         assert!(out.contains(expected), "{expected} in {out}");
     }
     for source in [
-        "@theme(default)",
+        "@theme(article)",
         "@style(red) { color: red }",
         "@draw(stroke: 1pt)",
         "@plot(dash: dashed)",
@@ -154,14 +154,14 @@ fn draw_and_plot_wrappers_forward_only_compatible_visual_options() {
 #[test]
 fn rejects_ambiguous_or_unsupported_rules() {
     for source in [
-        "@theme(default)\n@theme(default)",
-        "@theme(default) { paragraph { size: 4pt } }",
-        "@theme(default) { section { id: hidden } }",
-        "@theme(default) { graph { node { shape: rounded, shape: circle } } }",
-        "@theme(default) { graph { mystery { color: teal } } }",
-        "@theme(default) { table { cell { color: nonsense } } }",
-        "@theme(default) { table { cell { deeper { color: blue } } } }",
-        "@columns(2) { @theme(default) }",
+        "@theme(article)\n@theme(article)",
+        "@theme(article) { paragraph { size: 4pt } }",
+        "@theme(article) { section { id: hidden } }",
+        "@theme(article) { graph { node { shape: rounded, shape: circle } } }",
+        "@theme(article) { graph { mystery { color: teal } } }",
+        "@theme(article) { table { cell { color: nonsense } } }",
+        "@theme(article) { table { cell { deeper { color: blue } } } }",
+        "@columns(2) { @theme(article) }",
         "@style(alert) { id: secret }",
         "@style(alert) { stroke: 1pt }\n@section(style: alert) { Bad }",
         "@paragraph(style: []) { A }",
@@ -174,25 +174,25 @@ fn rejects_ambiguous_or_unsupported_rules() {
 }
 
 #[test]
-fn inheritance_pins_legacy_rendering_unless_the_document_selects_a_theme() {
-    let src = "@style(paper, for: page, extends: article-v1) { margin: 14mm }\n@style(custom, extends: paper) { face: italic }\n@page(A4, style: custom)\nHi";
-    assert!(expand(src).unwrap().text.contains("template: article-v1"));
-    let explicit = format!("@theme(default)\n{src}");
+fn article_template_inheritance_yields_to_the_document_theme() {
+    let src = "@style(paper, for: page, extends: article) { margin: 14mm }\n@style(custom, extends: paper) { face: italic }\n@page(A4, style: custom)\nHi";
+    assert!(expand(src).unwrap().text.contains("template: article"));
+    let explicit = format!("@theme(report)\n{src}");
     assert!(
         !expand(&explicit)
             .unwrap()
             .text
-            .contains("template: article-v1")
+            .contains("template: article")
     );
 }
 
 #[test]
 fn page_defaults_apply_to_implicit_pages_and_keep_source_positions() {
-    let src = "@theme(name: default) { page { margin: 18mm } }\n# Été\nBody";
+    let src = "@theme(name: article) { page { margin: 18mm } }\n# Été\nBody";
     let out = expand(src).unwrap();
     assert!(
         out.text
-            .starts_with("@theme(default)\n@page(A4, margin: 18mm)")
+            .starts_with("@theme(article)\n@page(A4, margin: 18mm)")
     );
     let at = out.text.find("Été").unwrap();
     assert_eq!(&src[out.original_span(at..at + "Été".len())], "Été");
@@ -230,7 +230,7 @@ fn targeted_paragraph_style_in_with_does_not_override_headings() {
 fn bound_colours_are_validated_before_substitution() {
     let src = r##"@let primary = "#196B65"
 @let accent = "teal"
-@theme(default) { section { color: primary } }
+@theme(article) { section { color: primary } }
 @style(name: mark) { color: accent }
 # Results
 @paragraph(style: mark) { Example }
@@ -248,7 +248,7 @@ fn bound_colours_are_validated_before_substitution() {
 
 #[test]
 fn editing_partial_themes_and_empty_legacy_rules_is_safe() {
-    let source = "@theme(default) { page { margin: 18mm } graph { node { fill: white } } }\n@style(lead) { face: bold }\n@with(style: [lead]) { Thé ☕ }";
+    let source = "@theme(article) { page { margin: 18mm } graph { node { fill: white } } }\n@style(lead) { face: bold }\n@with(style: [lead]) { Thé ☕ }";
     for (end, _) in source.char_indices() {
         let prefix = &source[..end];
         if let Err(err) = expand(prefix) {
@@ -266,7 +266,7 @@ fn code_takes_its_theme_role_and_ignores_scoped_prose_settings() {
     let scoped = expand(&format!("@with(size: 12pt, color: red) {{\n{sample}\n}}")).unwrap();
     assert!(scoped.text.contains(plain.trim()), "{}", scoped.text);
     let themed = expand(&format!(
-        "@theme(default) {{ code {{ frame: on, size: 8pt }} }}\n@with(size: 12pt) {{\n{sample}\n}}"
+        "@theme(article) {{ code {{ frame: on, size: 8pt }} }}\n@with(size: 12pt) {{\n{sample}\n}}"
     ))
     .unwrap();
     let header = themed.text.lines().find(|l| l.contains("@code(")).unwrap();
@@ -283,7 +283,7 @@ fn declarations_share_argument_syntax_and_inherit_compatible_fields() {
 @style(name: bright, extends: base) { size: 1.2em }
 @style(heading, for: section, extends: bright) { face: bold }
 @style(extends: heading, name: small) { size: 9pt }
-@template(name: report, extends: article-v1) { paragraph: bright }
+@template(name: report, extends: article) { paragraph: bright }
 @master(name: wide) { columns: 2 }
 @master(duo, extends: wide) { gap: 4mm }
 @page(A4, template: report)

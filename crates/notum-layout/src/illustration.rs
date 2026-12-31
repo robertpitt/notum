@@ -34,7 +34,7 @@ fn typeset(
         let size = caption.size_pt.unwrap_or(
             if caption.role == "graph-node"
                 || (caption.role == "draw-label"
-                    && b.artwork.as_ref().is_some_and(|spec| spec.default_theme))
+                    && b.artwork.as_ref().is_some_and(|spec| spec.book_theme))
             {
                 10.
             } else {
@@ -137,7 +137,7 @@ fn compose_diagram(
         let mut label_paint = std::collections::BTreeMap::new();
         let mut label_sizes = std::collections::BTreeMap::new();
         let (kind, role, metadata) = if let Some(axes) = &spec.axes {
-            artwork = notum_plots::render_themed(&spec.body, axes, w, spec.default_theme)?;
+            artwork = notum_plots::render_themed(&spec.body, axes, w, spec.book_theme)?;
             (
                 "plot",
                 "plot-label",
@@ -145,7 +145,7 @@ fn compose_diagram(
             )
         } else {
             let drawing =
-                notum_draw::render_detailed(&spec.body, spec.default_theme, spec.high_detail)?;
+                notum_draw::render_detailed(&spec.body, spec.book_theme, spec.high_detail)?;
             artwork = drawing.graphic;
             label_sizes = drawing.label_sizes;
             label_paint = drawing.label_paint;

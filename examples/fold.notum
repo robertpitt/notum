@@ -1,6 +1,7 @@
 // FOLD   /   01     A pocket journal of paper mathematics
 // Trim 216 × 288 pt. Each foldout is a single 432 × 288 pt sheet.
 // Read 02 and 03 side by side. They share one uncut plate.
+@theme(article) { paragraph { space_after: 0pt } }
 @page(paper: custom, width: 76.2mm, height: 101.6mm, margin: 3.5mm)
 @style(tag) { size: 6.5pt, leading: 9pt, face: bold }
 @style(milk) { color: "#FFF1D5" }
@@ -235,7 +236,7 @@
     @box {
         @paragraph(style: [tag, milk]) { 06 / THE CENTRE CUT }
         @paragraph(style: [display, milk], size: 58pt, leading: 60pt) { One. }
-        @paragraph(style: milk, size: 14pt, face: italic, space_after: 89pt) { Still one piece. }
+        @paragraph(style: milk, size: 14pt, leading: 16.8pt, face: italic, space_after: 89pt) { Still one piece. }
         @paragraph(style: [copy, milk], space_after: 6pt) { Cut along the pencil line until you reach the starting hole. Pull the halves apart. Each leads into the other at the tape. }
         @paragraph(style: [copy, milk], space_after: 13pt) { Twice as long. Half as wide. Two sides. Colour one and the other stays clean. }
         @paragraph(style: [tag, milk]) { NOW MAKE A FRESH STRIP. }

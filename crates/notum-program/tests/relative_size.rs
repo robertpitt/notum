@@ -2,7 +2,7 @@ use notum_program::expand;
 
 #[test]
 fn relative_sizes_cascade_in_order_and_leave_spacing_for_the_parser() {
-    let source = r#"@theme(default) { paragraph { size: 10pt, leading: 1.25em } }
+    let source = r#"@theme(article) { paragraph { size: 10pt, leading: 1.25em } }
 @style(larger, for: paragraph) { size: 1.2em }
 @style(title, extends: larger) { size: 1.5em }
 @style(half) { size: 0.5em }
@@ -42,7 +42,7 @@ fn relative_sizes_stay_relative_without_an_absolute_base() {
 
 #[test]
 fn page_paragraph_and_extended_styles_use_their_own_size_bases() {
-    let source = r#"@theme(default) { paragraph { size: 12pt } }
+    let source = r#"@theme(article) { paragraph { size: 12pt } }
 @style(body, for: paragraph) { size: 1.5em }
 @style(book, for: page) { paragraph: body }
 @style(base, for: paragraph) { size: 4mm }
@@ -69,7 +69,7 @@ fn a_large_intermediate_size_is_kept_until_the_last_multiplier() {
 
 #[test]
 fn targeted_with_sizes_scale_once_and_stay_local_to_their_role() {
-    let source = r#"@theme(default) { paragraph { size: 10pt } section { size: 12pt } }
+    let source = r#"@theme(article) { paragraph { size: 10pt } section { size: 12pt } }
 @style(prose, for: paragraph) { size: 1.5em }
 @style(fixed, for: paragraph) { size: 16px }
 @with(size: 2em) {
@@ -95,7 +95,7 @@ fn targeted_with_sizes_scale_once_and_stay_local_to_their_role() {
 
 #[test]
 fn cached_headers_do_not_rescale_or_leak_into_other_contexts() {
-    let source = r#"@theme(default) { paragraph { size: 12pt } }
+    let source = r#"@theme(article) { paragraph { size: 12pt } }
 @style(big) { size: 1.5em }
 @paragraph(style: big) { First }
 @with(size: 2em) {

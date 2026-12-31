@@ -1,43 +1,53 @@
-//! The default article uses the bundled Latin Modern faces and black ink.
-//! Keep the original private-preview template selectable without changing
-//! any of its metrics, spacing or colours.
-use super::article_v1::{self, TextStyle};
+//! Base typography underneath the resolved theme roles.
+use super::article::{self, TextStyle};
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub(super) enum Theme {
     #[default]
-    Default,
-    ArticleV1,
+    Article,
+    Book,
+    Slides,
 }
 
 const BLACK: &str = "#000000";
 
 impl Theme {
-    pub fn from_template(template: &str) -> Self {
-        if template == "default" {
-            Self::Default
+    pub fn from_paper(paper: &super::Paper) -> Self {
+        if paper.template == "slides" {
+            Self::Slides
+        } else if paper.is_book() {
+            Self::Book
         } else {
-            Self::ArticleV1
+            Self::Article
         }
     }
 
     pub fn ink(self) -> &'static str {
         match self {
-            Self::Default => BLACK,
-            Self::ArticleV1 => article_v1::INK,
+            Self::Book => BLACK,
+            Self::Article | Self::Slides => article::INK,
         }
     }
 
     pub fn accent(self) -> &'static str {
         match self {
-            Self::Default => BLACK,
-            Self::ArticleV1 => article_v1::TEAL,
+            Self::Book => BLACK,
+            Self::Article | Self::Slides => article::TEAL,
         }
     }
 
     pub fn style(self, kind: &str) -> TextStyle {
-        if self == Self::ArticleV1 {
-            return article_v1::style(kind);
+        if self != Self::Book {
+            let mut style = article::style(kind);
+            // List items and captions have no independent manuscript role.
+            if self == Self::Slides {
+                (style.sz, style.leading) = match kind {
+                    "ordered-item" | "unordered-item" => (18., 25.),
+                    "caption" => (14., 18.),
+                    _ => (style.sz, style.leading),
+                };
+            }
+            return style;
         }
         let (font, leading) = match kind {
             "title" => (0, 22.),
@@ -65,8 +75,8 @@ impl Theme {
             "theorem" | "proof" => 5.,
             "ordered-item" | "unordered-item" | "entry" => 3.,
             "abstract" => 12.,
-            "p" if self == Self::ArticleV1 => 5.,
-            _ if self == Self::ArticleV1 => 0.,
+            "p" if self != Self::Book => 5.,
+            _ if self != Self::Book => 0.,
             "title" => 10.,
             "byline" | "chapter" | "appendix" | "index" => 12.,
             "section" | "bibliography" => 8.,

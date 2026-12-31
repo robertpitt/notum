@@ -47,7 +47,7 @@ pub(super) fn key(
                 b.artwork.as_ref().map(|a| {
                     (
                         a.high_detail,
-                        a.default_theme,
+                        a.book_theme,
                         a.width.to_bits(),
                         &a.body,
                         a.axes

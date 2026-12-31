@@ -123,7 +123,7 @@ fn a_prose_edit_and_undo_reuse_a_long_run_of_equations() -> Result<()> {
 #[test]
 fn generated_style_edit_and_undo_match_clean_pages() -> Result<()> {
     let src = r##"@style(callout, for: paragraph) { color: "#008877", size: 14pt }
-@template(lab, extends: article-v1) { paragraph: callout, footer: "Test {page}/{pages}" }
+@template(lab, extends: article) { paragraph: callout, footer: "Test {page}/{pages}" }
 @page(A4, template: lab)
 @let guests = 3
 @fn total(count: int) = count * 2

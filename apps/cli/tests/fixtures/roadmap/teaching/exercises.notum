@@ -1,4 +1,4 @@
-@theme(article-v1)
+@theme(article)
 @page(A5, margin: 13mm, font: pagella, language: en)
 @include("lesson.notum")
 @title(size: 24pt, color: teal) { Reading a sine curve }

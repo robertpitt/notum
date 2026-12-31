@@ -30,7 +30,7 @@ PROBES = {
     "columns": "@columns(3) { Sample. }",
     "jpeg": '@figure("sample.jpg") { Image }',
     "wide": '@columns(2) {\n@table(span: all, caption: "Test") {\nA | B\n1 | 2\n}\n}',
-    "named_template": "@template(report, extends: article-v1) { margin: 18mm }\n@page(A4, template: report)\nSample.",
+    "named_template": "@template(report, extends: article) { margin: 18mm }\n@page(A4, template: report)\nSample.",
     "template": "@page(A4, template: report)\nSample.",
     "style": "@bibliography(style: chicago)",
     "include": '@include("chapter.notum")',
@@ -147,7 +147,7 @@ def main():
         record["geometry_sha256"] = geometry_digest(svg)
         host = record["warm"]["platform"]
         expected = {
-            "source": "d85788cd7aea6676c387894239636a38d2fee6d7b382a562f0c21c438e9b33c1",
+            "source": "5761a2d0fe81d81b5ddb4499f67d3cb71b007e40d54d7518468c49d9681c4b4a",
             "labels_sha256": "2de2513e0aaf907eb2691f4c7ec7725e4345881725acad24991ffe1b8120dd7a",
             "geometry_sha256": "ed397782cd31e238aaa84bcfafd461968be6e60974c102237f858911605edbb1",
         }

@@ -3,6 +3,9 @@
 
 #![forbid(unsafe_code)]
 
+/// Built-in document themes in release order, with the implicit theme first.
+pub const THEMES: &[&str] = &["article", "report", "book", "letter", "slides"];
+
 mod catalog;
 mod paper;
 mod structured;

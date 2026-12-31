@@ -354,6 +354,9 @@ fn typography(p: &Paper, resources: &notum_layout::Resources) -> Result<String> 
         .map(std::path::PathBuf::from)
         .unwrap_or_default();
     let mut css = String::new();
+    if p.template == "slides" {
+        css.push_str("article li{font-size:18pt;line-height:25pt}article table,article figcaption,article caption{font-size:14pt}");
+    }
     if let Some(color) = p.background {
         write!(css, ":root{{background:{color}}}")?;
     }
@@ -392,7 +395,7 @@ fn typography(p: &Paper, resources: &notum_layout::Resources) -> Result<String> 
 }
 
 fn article(p: &Paper, resources: &notum_layout::Resources) -> Result<String> {
-    let classic = p.template == "default";
+    let classic = p.is_book();
     let references = &resources.references;
     let cites: BTreeMap<_, _> = references.occurrences.iter().map(|c| (c.id, c)).collect();
     let title = p
@@ -428,7 +431,7 @@ fn article(p: &Paper, resources: &notum_layout::Resources) -> Result<String> {
         esc(p.language.as_deref().unwrap_or("en")),
         esc(&title),
         if classic {
-            include_str!("default.css")
+            include_str!("book.css")
         } else {
             include_str!("article.css")
         }

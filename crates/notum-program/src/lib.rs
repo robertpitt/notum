@@ -285,20 +285,25 @@ impl<'s> Engine<'s> {
                 if self.depth != 1 {
                     return Err(Error::new(at, "@theme must be at document scope"));
                 }
+                let raw = style::declaration_name(header);
+                let name = raw
+                    .strip_prefix('"')
+                    .and_then(|v| v.strip_suffix('"'))
+                    .filter(|name| notum_schema::THEMES.contains(name))
+                    .unwrap_or(raw);
                 let body = self.options(&scope.env, cmd.body.unwrap_or_default())?;
                 // Interpolated bodies have no byte-for-byte correspondence.
                 // Anchor those diagnostics to the declaration, otherwise point
                 // directly to the offending property, including nested roles.
                 scope
                     .styles
-                    .theme(&body, &mut self.arguments(&scope.env), |part| {
+                    .theme(name, &body, &mut self.arguments(&scope.env), |part| {
                         if !part.is_empty() && matches!(body, std::borrow::Cow::Borrowed(_)) {
                             span(src, part)
                         } else {
                             at.clone()
                         }
                     })?;
-                let name = style::declaration_name(header);
                 if name != header.trim() {
                     self.generated("@theme(", cmd.raw)?;
                     self.copy(name)?;

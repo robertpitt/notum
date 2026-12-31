@@ -167,7 +167,17 @@ fn fit(
     style: &mut Inline,
 ) -> Result<Option<Geometry>> {
     // First recover padding, then try smaller faces. Never scale below 6.5pt.
-    for size in [None, Some(8.), Some(7.5), Some(7.), Some(6.5)] {
+    let slide_sizes = [Some(14.), Some(12.), Some(10.)];
+    let larger = if style.theme == Theme::Slides {
+        &slide_sizes[..]
+    } else {
+        &[]
+    };
+    for size in larger
+        .iter()
+        .copied()
+        .chain([None, Some(8.), Some(7.5), Some(7.), Some(6.5)])
+    {
         style.size_pt = size;
         if let Some(fit) = measure(fonts, table, width, style)? {
             return Ok(Some(fit));
@@ -203,7 +213,7 @@ pub(super) fn rows(
 
     let cols = table.align.len();
     let accent = inline.theme.accent();
-    let classic = inline.theme == Theme::Default;
+    let classic = inline.theme == Theme::Book;
     let mut style = Inline {
         theme: inline.theme,
         link_color: inline.link_color,

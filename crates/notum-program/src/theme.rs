@@ -1,6 +1,8 @@
 //! Compile a document's visual defaults once. Declarations are data, never
 //! executable blocks. The same argument schemas validate direct and inherited
 //! values, including values that will never be used.
+mod presets;
+
 use crate::arguments::Arguments;
 use crate::{Error, Result, source::body_end, style::Fields};
 use notum_schema::{ArgumentSpec, DEFAULT_PAPER, theme_role};
@@ -41,6 +43,7 @@ impl Theme {
     }
 
     pub(super) fn read(
+        name: &str,
         body: &str,
         env: &mut Arguments<'_>,
         origin: &dyn Fn(&str) -> Range<usize>,
@@ -48,8 +51,26 @@ impl Theme {
         if body.len() > 65536 {
             return Err(Error::new(origin(""), "theme exceeds 64 KiB"));
         }
+        let mut authored = Self::default();
+        authored.block("", body, env, origin)?;
+        let Some(preset) = presets::roles(name) else {
+            return Ok(authored);
+        };
+        // Validate the built-in layer independently. Two authored assignments
+        // still conflict, and preset offsets never point into the manuscript.
         let mut theme = Self::default();
-        theme.block("", body, env, origin)?;
+        theme.block("", preset, env, &|_| origin(""))?;
+        for (role, fields) in authored.roles {
+            let page = role == "page";
+            let base = theme.roles.entry(role).or_default();
+            if page && fields.get("paper").is_some_and(|p| p != "custom") {
+                base.remove("width");
+                base.remove("height");
+            }
+            for (key, value) in fields {
+                crate::style::set_field(base, &key, &value);
+            }
+        }
         Ok(theme)
     }
 

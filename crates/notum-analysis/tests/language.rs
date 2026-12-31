@@ -428,7 +428,7 @@ fn declarations_link_names_and_parents_in_authored_order() {
 
 #[test]
 fn nested_themes_are_typed_even_for_unused_roles() {
-    let src = r##"@theme(default) {
+    let src = r##"@theme(article) {
     section { size: 14pt, color: red }
     paragraph { leading: 12pt }
     draw { stroke: 1pt, line { opacity: 0.5 } }
@@ -458,7 +458,7 @@ fn nested_themes_are_typed_even_for_unused_roles() {
         .unwrap();
     assert_eq!(result.files.slice(dest), Some("accent"));
     for (valid, bad) in [
-        ("default", "latex"),
+        ("article", "latex"),
         ("0.5", "1.5"),
         ("shape: rounded", "id: target"),
         ("leading: 12pt", "leading: 76pt"),

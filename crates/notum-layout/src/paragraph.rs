@@ -1,4 +1,4 @@
-use super::article_v1::TextStyle;
+use super::article::TextStyle;
 use super::words::Insert;
 use super::{Fonts, Result, Row, Theme, Word, display, plain, row};
 use notum_page::{Drawing, fixed};
@@ -247,7 +247,7 @@ pub(super) fn compose(
         .map_or(Cow::Borrowed(inline.theme.accent()), |v| {
             Cow::Owned(v.to_string())
         });
-    let classic = inline.theme == Theme::Default;
+    let classic = inline.theme == Theme::Book;
     let after = inline
         .space_after_pt
         .unwrap_or_else(|| inline.theme.space_after(kind));

@@ -140,7 +140,7 @@ fn style_and_template_values_and_overrides() {
     let src = r#"@let size = 12pt
 @style(note, for: paragraph) { size: size }
 @style(lead, extends: note) { face: bold }
-@template(paper, extends: article-v1) { margin: 15mm
+@template(paper, extends: article) { margin: 15mm
 paragraph: note }
 @page(A4, template: paper)
 @paragraph { Small }
@@ -148,7 +148,7 @@ paragraph: note }
     let out = expand(src).unwrap();
     assert!(
         out.text
-            .contains("@page(A4, margin: 15mm, template: article-v1)")
+            .contains("@page(A4, margin: 15mm, template: article)")
     );
     assert!(out.text.contains("@paragraph(size: 12pt) { Small }"));
     assert!(

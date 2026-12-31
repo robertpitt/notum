@@ -144,7 +144,7 @@ pub struct LabelPaint {
 struct Drawing {
     high_detail: bool,
     paths: BTreeMap<String, BezPath>,
-    default_theme: bool,
+    book_theme: bool,
     canvas: Option<(f64, f64)>,
     bounds: Option<Rect>,
     points: BTreeMap<String, Point>,
@@ -158,7 +158,7 @@ struct Drawing {
 }
 impl Drawing {
     fn ink(&self) -> &'static str {
-        if self.default_theme { "black" } else { "ink" }
+        if self.book_theme { "black" } else { "ink" }
     }
     fn point(&self, s: &str) -> Result<Point> {
         if let Some(pair) = s.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
@@ -180,7 +180,7 @@ impl Drawing {
         if self.labels.len() >= 256 {
             return Err("maximum 256 labels per drawing".into());
         }
-        let default = if self.default_theme { 10. } else { 8.5 };
+        let default = if self.book_theme { 10. } else { 8.5 };
         let scale = if let Some(pt) = size {
             self.label_sizes.insert(self.labels.len(), pt);
             pt / default
@@ -211,7 +211,7 @@ impl Drawing {
     fn stroke_width(&self, args: &mut Args, weight: f64) -> Result<f64> {
         match args.options.remove("stroke") {
             Some(raw) => notum_schema::stroke_points(raw),
-            None if self.default_theme => Ok(0.4),
+            None if self.book_theme => Ok(0.4),
             None => Ok(weight),
         }
     }
@@ -360,7 +360,7 @@ impl Drawing {
                     .options
                     .remove("size")
                     .map(|raw| {
-                        let base = if self.default_theme { 10. } else { 8.5 };
+                        let base = if self.book_theme { 10. } else { 8.5 };
                         let pt =
                             Unit::text_points(raw, base).ok_or("label size requires a length")?;
                         if !(6.0..=64.).contains(&pt) {
@@ -527,8 +527,8 @@ pub fn render(body: &str) -> Result<Graphic> {
 }
 
 /// Select the manuscript's unstyled stroke and ink without changing coordinates.
-pub fn render_themed(body: &str, default_theme: bool) -> Result<Graphic> {
-    Ok(render_sized(body, default_theme)?.graphic)
+pub fn render_themed(body: &str, book_theme: bool) -> Result<Graphic> {
+    Ok(render_sized(body, book_theme)?.graphic)
 }
 
 /// Geometry and explicit font sizes in drawing points, keyed by label index.
@@ -541,15 +541,15 @@ pub struct SizedDrawing {
 }
 
 /// Preserve label overrides for hosts that typeset the text and maths.
-pub fn render_sized(body: &str, default_theme: bool) -> Result<SizedDrawing> {
-    render_detailed(body, default_theme, false)
+pub fn render_sized(body: &str, book_theme: bool) -> Result<SizedDrawing> {
+    render_detailed(body, book_theme, false)
 }
 
 /// High detail raises only the per-drawing command and path budgets.
-pub fn render_detailed(body: &str, default_theme: bool, high_detail: bool) -> Result<SizedDrawing> {
+pub fn render_detailed(body: &str, book_theme: bool, high_detail: bool) -> Result<SizedDrawing> {
     let mut d = Drawing {
         high_detail,
-        default_theme,
+        book_theme,
         ..Drawing::default()
     };
     if body.len() > 262144 {

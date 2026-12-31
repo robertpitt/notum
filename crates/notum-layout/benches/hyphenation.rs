@@ -6,7 +6,7 @@ use std::{hint::black_box, path::Path, time::Instant};
 
 fn measure(name: &str, margin: usize, mode: &str, body: &str, copies: usize) {
     let mut source =
-        format!("@page(A4, template: article-v1, margin: {margin}mm, hyphenate: {mode})\n\n");
+        format!("@page(A4, template: article, margin: {margin}mm, hyphenate: {mode})\n\n");
     for _ in 0..copies {
         source.push_str(body);
         source.push_str("\n\n");

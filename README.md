@@ -77,6 +77,20 @@ notum build hello.notum --format pdf,html
 
 Open `build/hello/hello.pdf` or `build/hello/hello.html`. With the desktop package, run `notum editor hello.notum` for live preview.
 
+### Document themes
+
+A manuscript starts with the **article** design. To change it, put a line such as `@theme(book)` before the page settings and content.
+
+| Theme | Starting layout |
+|---|---|
+| `article` | A4, Latin Modern, teal headings |
+| `report` | A4, blue headings and striped tables |
+| `book` | A5, Pagella, indented paragraphs and warm chapter headings |
+| `letter` | A4, left-aligned paragraphs and no page number |
+| `slides` | 16:9 landscape, 18 pt body text. Use `@pagebreak` between slides. |
+
+Choose another sheet with `@page`, for example `@page(Letter)` for US correspondence. See [themes and styles](docs/language.notum#L986) for role overrides.
+
 ## Update or roll back
 
 If `notum help update` reports an unknown command, rerun the installer once a release with the updater is available. The initial installation uses the release checksum. After that, the installer delegates to `notum update`.

@@ -5,7 +5,7 @@ use roxmltree::Document;
 use std::path::Path;
 
 const ALL: &str =
-    "@theme(default) { code { frame: on, numbers: on, highlight: on, monospace: on } }\n";
+    "@theme(article) { code { frame: on, numbers: on, highlight: on, monospace: on } }\n";
 const SAMPLE: &str =
     "~~~notum\n@table(caption: \"Tea\") {\n    Cup | Price\n    One | $2$ in all\n}\n~~~\n";
 
@@ -72,7 +72,7 @@ fn only_notum_is_highlighted() {
 fn wrapped_rows_map_to_their_own_bytes_and_break_after_spaces() {
     let line = "one two three four five six seven eight nine ten eleven twelve";
     let src = format!(
-        "@theme(default) {{ code {{ frame: on, numbers: on, monospace: on }} }}\n@page(custom, width: 75mm, height: 160mm, margin: 12mm)\n~~~\n{line}\n~~~"
+        "@theme(article) {{ code {{ frame: on, numbers: on, monospace: on }} }}\n@page(custom, width: 75mm, height: 160mm, margin: 12mm)\n~~~\n{line}\n~~~"
     );
     let mut locations = Vec::new();
     let pages = typeset_mapped(

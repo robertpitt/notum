@@ -279,7 +279,7 @@ fn directive_headers_bodies_and_nested_includes_are_lossless() {
     let src = r#"@let n = 2
 @fn twice(a: int) = a*2
 @style(heading, for: paragraph) { size: pt(twice(n)) }
-@template(paper, extends: article-v1) { margin: 10mm }
+@template(paper, extends: article) { margin: 10mm }
 @define card(label: string) {
     @paragraph(style: heading) { ${label}: ${n} and ${x+y}$ }
     @content
@@ -300,7 +300,7 @@ fn directive_headers_bodies_and_nested_includes_are_lossless() {
     let header = |i: usize| &src[tree.commands[i].arguments.clone().unwrap()];
     assert_eq!(header(0), "n = 2");
     assert_eq!(header(1), "twice(a: int) = a*2");
-    for (index, key, value) in [(2, "for", "paragraph"), (3, "extends", "article-v1")] {
+    for (index, key, value) in [(2, "for", "paragraph"), (3, "extends", "article")] {
         let arg = &tree.commands[index].args[1];
         assert_eq!(&src[arg.name.clone().unwrap()], key);
         assert_eq!(&src[arg.value.clone()], value);

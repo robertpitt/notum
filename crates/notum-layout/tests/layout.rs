@@ -383,7 +383,7 @@ fn article_opening_wraps_and_bibliography_flows_past_one_page() {
 
 #[test]
 fn overlong_english_words_keep_their_case_and_exact_breaks() {
-    let src = "@page(A4, template: article-v1, margin: 78mm, hyphenate: en-us)\n@columns(2) {\nInternationalization characterization INTERNATIONALIZATION representation internationalization\n}";
+    let src = "@page(A4, template: article, margin: 78mm, hyphenate: en-us)\n@columns(2) {\nInternationalization characterization INTERNATIONALIZATION representation internationalization\n}";
     let pages = compile(src).unwrap();
     let page = Document::parse(&pages[0]).unwrap();
     let lines: Vec<_> = page
@@ -410,7 +410,7 @@ fn overlong_english_words_keep_their_case_and_exact_breaks() {
 
 #[test]
 fn english_hyphenation_can_use_remaining_space_for_a_word_that_fits_on_its_own() {
-    let src = "@page(A4, template: article-v1, margin: 78mm, hyphenate: en-us)\n@columns(2) {\nLayout observation\n}";
+    let src = "@page(A4, template: article, margin: 78mm, hyphenate: en-us)\n@columns(2) {\nLayout observation\n}";
     let pages = compile(src).unwrap();
     let page = Document::parse(&pages[0]).unwrap();
     let lines = page
@@ -461,7 +461,7 @@ fn poster_and_custom_pages_keep_margin_content_on_every_page() {
         ("custom, width: 240mm, height: 180mm", 240., 180.),
     ] {
         let src = format!(
-            "@page({paper}, template: article-v1, margin: 26mm, side_note: \"A & B\", tab: \"M\")\n@columns(2) {{\n{}\n}}",
+            "@page({paper}, template: article, margin: 26mm, side_note: \"A & B\", tab: \"M\")\n@columns(2) {{\n{}\n}}",
             "A sample record.\n\n".repeat(150)
         );
         let pages = compile(&src).unwrap();

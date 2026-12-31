@@ -285,8 +285,8 @@ pub(super) const BLOCKS: &[Cmd] = &[
         "theme",
         Literal,
         "Choose the document theme and override its roles",
-        "(${1:default}) {\n    ${0}\n}",
-        arg("name", Enum(&["default", "article-v1"]), "Built-in theme")
+        "(${1:article}) {\n    ${0}\n}",
+        arg("name", Enum(crate::THEMES), "Built-in theme")
             .pos(0)
             .required()
     ),
@@ -294,7 +294,7 @@ pub(super) const BLOCKS: &[Cmd] = &[
         "template",
         Literal,
         "Declare an article template",
-        "(${1:paper}, extends: article-v1) { margin: ${2:18mm} }",
+        "(${1:paper}, extends: article) { margin: ${2:18mm} }",
         DECLARATION_NAME,
         EXTENDS
     ),
@@ -428,8 +428,8 @@ pub(super) const BLOCKS: &[Cmd] = &[
         arg("tab", String, "One uppercase tab letter A through Z"),
         arg(
             "template",
-            Enum(&["article", "article-v1"]),
-            "Pin the original article design. Omit to use the document theme"
+            Enum(&["article"]),
+            "Select the article design. Omit to use the document theme"
         ),
         arg(
             "header",

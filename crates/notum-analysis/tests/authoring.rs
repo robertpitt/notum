@@ -201,7 +201,7 @@ fn typing_prefixes_deletions_and_replacements() {
         "@define card(t: string) { @paragraph { ${upper(t)} }\n@content }\n@card(\"café\") { Hi }",
         "# Thé 🫖 {#tea}\nSee [#tea] and @ref(tea).\n\n- **Bold**\n- `x` $x^2$",
         "@let show = true\n@page(A4, footer: \"${page}/${pages}\")\n@columns(2, balance: show) { Hello }",
-        "@theme(default) { paragraph { color: blue } }\n@style(note) { size: 12pt }\n@paragraph(style: note) { Hé }",
+        "@theme(article) { paragraph { color: blue } }\n@style(note) { size: 12pt }\n@paragraph(style: note) { Hé }",
         "@let n = 2\n@paragraph { ${n} and ${n} \\$3 ${x}_{i}$ }",
         "| Item | Qty |\n| :--- | ---: |\n| Thé | 3 |\n\n```\n${x}\n```",
         "@let x = 3\n@grid(columns: 2) { @cell { ${x} } @cell { Ü } }",

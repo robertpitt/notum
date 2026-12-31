@@ -121,7 +121,7 @@ impl PageCache {
         let mut next = Self::default();
         let mut remaining = MAX_PAGE_PAYLOAD;
         let paper = paper.borrow();
-        let theme = super::Theme::from_template(&paper.template);
+        let theme = super::Theme::from_paper(paper);
         let changes = compose_pages(
             (paper, &super::Resources::load(paper, assets)?),
             faces,

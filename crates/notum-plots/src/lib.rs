@@ -113,7 +113,7 @@ impl Axes {
             r.y1 - r.height() * (y - self.y.0) / (self.y.1 - self.y.0),
         )
     }
-    fn draw(&self, g: &mut Graphic, grid: bool, default_theme: bool) {
+    fn draw(&self, g: &mut Graphic, grid: bool, book_theme: bool) {
         let r = self.rect;
         let mut guides = Vec::new();
         for horizontal in [true, false] {
@@ -161,7 +161,7 @@ impl Axes {
                     stroke(
                         &mut g.svg,
                         &polyline([a, b]),
-                        if default_theme {
+                        if book_theme {
                             [220; 3]
                         } else {
                             [210, 222, 224]
@@ -174,23 +174,15 @@ impl Axes {
         stroke(
             &mut g.svg,
             &r.to_path(0.01),
-            if default_theme {
-                [0; 3]
-            } else {
-                [166, 184, 186]
-            },
-            if default_theme { 0.4 } else { 0.5 },
+            if book_theme { [0; 3] } else { [166, 184, 186] },
+            if book_theme { 0.4 } else { 0.5 },
         );
         for line in guides {
             stroke(
                 &mut g.svg,
                 &line,
-                if default_theme {
-                    [0; 3]
-                } else {
-                    [85, 103, 112]
-                },
-                if default_theme { 0.4 } else { 0.75 },
+                if book_theme { [0; 3] } else { [85, 103, 112] },
+                if book_theme { 0.4 } else { 0.75 },
             )
         }
     }
@@ -206,7 +198,7 @@ pub fn render_themed(
     mut body: &str,
     spec: &notum_model::PlotAxes,
     width: f64,
-    default_theme: bool,
+    book_theme: bool,
 ) -> Result<Graphic> {
     let height = spec.height_pt;
     if body.len() > 65536 {
@@ -225,7 +217,7 @@ pub fn render_themed(
         height,
         ..Default::default()
     };
-    axes.draw(&mut g, spec.grid, default_theme);
+    axes.draw(&mut g, spec.grid, book_theme);
     let mut n = 0;
     let mut budget = 65536;
     while !body.trim().is_empty() {
@@ -237,7 +229,7 @@ pub fn render_themed(
         if a.name == "@label" || a.name == "@point" {
             let marker = a.name == "@point";
             let paint = if marker {
-                color(a.take("color", if default_theme { "black" } else { "orange" }))?
+                color(a.take("color", if book_theme { "black" } else { "orange" }))?
             } else {
                 [0; 3]
             };
@@ -264,7 +256,7 @@ pub fn render_themed(
             }
             continue;
         }
-        let paint = color(a.take("color", if default_theme { "black" } else { "teal" }))?;
+        let paint = color(a.take("color", if book_theme { "black" } else { "teal" }))?;
         if a.name == "@area" {
             let baseline = constant(a.take("baseline", "0"))?;
             let (lo, hi) = a
@@ -290,8 +282,7 @@ pub fn render_themed(
             }
             continue;
         }
-        let thickness =
-            length(a.take("thickness", if default_theme { "0.4pt" } else { "1.35pt" }))?;
+        let thickness = length(a.take("thickness", if book_theme { "0.4pt" } else { "1.35pt" }))?;
         if !(0.1..=10.).contains(&thickness) {
             return Err("expected plot thickness from 0.1pt to 10pt".into());
         }

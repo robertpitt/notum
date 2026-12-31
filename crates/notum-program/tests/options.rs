@@ -156,7 +156,7 @@ fn native_arguments_accept_typed_expressions_without_interpolation() {
 @let item = {file: "plot.png", size: 11pt}
 @fn shift(x, y) = x + y
 @style(cap, for: paragraph) { size: item.size + 1pt }
-@theme(default) { paragraph { leading: item.size * 2 } }
+@theme(article) { paragraph { leading: item.size * 2 } }
 @paragraph(style: cap) { Position ${a[2]} }
 @figure(source: item.file, caption: upper(a[2]))
 @draw {
@@ -313,7 +313,7 @@ fn pen_widths_require_lengths_even_in_expressions_and_defaults() {
         "@plot { @function(x, thickness: 2) }",
         "@let w = 2\n@plot { @guide(y: 0, thickness: w) }",
         "@style(thin) { stroke: 2 }",
-        "@theme(default) { graph { edge { stroke: 2 } } }",
+        "@theme(article) { graph { edge { stroke: 2 } } }",
         "@draw { @with(stroke: 2) { @line((0,0), (3,4)) } }",
     ] {
         let err = expand(bad).unwrap_err();

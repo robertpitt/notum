@@ -172,8 +172,18 @@ fn documentation_and_its_samples_compile() {
     check(DOCUMENTATION, "documentation.notum");
     // Each lesson and reference table is laid out to fit a fixed page.
     let doc = Document::from_source(DOCUMENTATION, Path::new(".")).unwrap();
-    assert_eq!(doc.pages.len(), 63);
-    assert_eq!(examples(DOCUMENTATION, "documentation.notum"), (171, 8));
+    assert_eq!(doc.pages.len(), 65);
+    let lesson = roxmltree::Document::parse(&doc.pages[22]).unwrap();
+    let proofs = lesson.descendants().filter(|node| {
+        node.attribute("data-role") == Some("vector") && node.attribute("role") == Some("img")
+    });
+    assert_eq!(
+        proofs
+            .filter(|node| node.has_attribute("aria-label"))
+            .count(),
+        5
+    );
+    assert_eq!(examples(DOCUMENTATION, "documentation.notum"), (176, 8));
 }
 
 #[test]

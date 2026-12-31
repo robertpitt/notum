@@ -29,7 +29,7 @@ pub(super) fn parse(
     args: &mut Args<'_>,
     body: &str,
     budget: &mut Budget,
-    default_theme: bool,
+    book_theme: bool,
 ) -> Result<Graph> {
     let layout = choice(
         args.take("layout", "layered"),
@@ -67,10 +67,10 @@ pub(super) fn parse(
     } else {
         0
     };
-    let node_color = args.take("node_color", if default_theme { "black" } else { "teal" });
+    let node_color = args.take("node_color", if book_theme { "black" } else { "teal" });
     super::color(node_color)?;
     let style = GraphStyle {
-        node_padding_pt: default_theme.then_some(10. / 3.),
+        node_padding_pt: book_theme.then_some(10. / 3.),
         node_shape: choice(args.take("node_shape", "rect"), SHAPES)?,
         node_color: node_color.into(),
         node_fill: args
@@ -78,20 +78,19 @@ pub(super) fn parse(
             .remove("node_fill")
             .map(super::color)
             .transpose()?
-            .or_else(|| default_theme.then_some(Rgb([255; 3]))),
+            .or_else(|| book_theme.then_some(Rgb([255; 3]))),
         node_stroke: stroke_points(
-            args.take("node_stroke", if default_theme { "0.4pt" } else { "1.1pt" }),
+            args.take("node_stroke", if book_theme { "0.4pt" } else { "1.1pt" }),
         )?,
         edge_color: args
             .options
             .remove("edge_color")
             .map(super::color)
             .transpose()?
-            .unwrap_or(Rgb(if default_theme { [0; 3] } else { [61, 85, 98] })),
-        edge_stroke: stroke_points(args.take(
-            "edge_stroke",
-            if default_theme { "0.4pt" } else { "1.05pt" },
-        ))?,
+            .unwrap_or(Rgb(if book_theme { [0; 3] } else { [61, 85, 98] })),
+        edge_stroke: stroke_points(
+            args.take("edge_stroke", if book_theme { "0.4pt" } else { "1.05pt" }),
+        )?,
     };
     let mut graph = Graph {
         style,

@@ -38,7 +38,7 @@ impl<'s> Command<'s> {
         } else if declaration {
             let example = match name {
                 "style" => "@style(lead, for: paragraph)",
-                "template" => "@template(report, extends: article-v1)",
+                "template" => "@template(report, extends: article)",
                 _ => "@master(wide)",
             };
             return Err(Error::new(

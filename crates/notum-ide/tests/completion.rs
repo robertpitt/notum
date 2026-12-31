@@ -36,8 +36,8 @@ fn paper_completions_show_dimensions_and_leave_the_margin_to_the_theme() {
     assert_eq!(pick("@pag¦", "@page").expand("").text, "@page(A4)");
     assert_eq!(pick("@page(Le¦)", "Letter").detail, "215.9 × 279.4 mm");
     assert_eq!(pick("@page(paper: B¦)", "B5").detail, "176 × 250 mm");
-    pick("@theme(default) { page { pa¦ } }", "paper");
-    pick("@theme(default) { page { paper: Le¦ } }", "Letter");
+    pick("@theme(article) { page { pa¦ } }", "paper");
+    pick("@theme(article) { page { paper: Le¦ } }", "Letter");
     assert_eq!(pick("@pagebreak(A¦)", "A3").detail, "297 × 420 mm");
     assert_eq!(
         apply("@pagebreak(paper: Le¦)", "Legal"),
@@ -459,7 +459,7 @@ fn component_arguments_use_the_nearest_visible_definition() {
 
 #[test]
 fn style_and_template_names_follow_targets_and_inheritance() {
-    let src = "@style(note, for: paragraph) { size: 14pt }\n@style(lead-in, extends: note) { face: bold }\n@style(card, for: panel) { width: 40% }\n@template(report, extends: article-v1) { paragraph: note }\n";
+    let src = "@style(note, for: paragraph) { size: 14pt }\n@style(lead-in, extends: note) { face: bold }\n@style(card, for: panel) { width: 40% }\n@template(report, extends: article) { paragraph: note }\n";
     assert_eq!(
         apply(&format!("{src}@paragraph(style: le¦ad)"), "lead-in"),
         format!("{src}@paragraph(style: lead-in)")
@@ -503,7 +503,7 @@ fn declaration_options_and_inherited_fields_follow_the_target() {
         assert!(!choices.iter().any(|c| c.label == name), "{name}");
     }
     let choices = query(&format!("{src}@template(book, extends: ¦)"));
-    assert!(choices.iter().any(|item| item.label == "article-v1"));
+    assert!(choices.iter().any(|item| item.label == "article"));
     assert!(!choices.iter().any(|item| item.label == "ink"));
 }
 
@@ -656,33 +656,41 @@ fn style_lists_and_shortcut_variants_complete_at_the_cursor() {
 #[test]
 fn themes_complete_inside_incomplete_nested_roles() {
     pick("@th¦", "@theme");
-    pick("@theme(def¦)", "default");
-    assert!(!query("@theme(¦)").iter().any(|c| c.label == "latex"));
-    pick("@theme(default) { sec¦", "section");
-    pick("@theme(default) { draw { str¦", "stroke");
+    for name in ["article", "report", "book", "letter", "slides"] {
+        pick("@theme(¦)", name);
+    }
+    assert_eq!(
+        query("@theme(¦)")
+            .iter()
+            .filter(|item| item.kind == CompletionKind::Value)
+            .count(),
+        5
+    );
+    pick("@theme(article) { sec¦", "section");
+    pick("@theme(article) { draw { str¦", "stroke");
     assert_eq!(
         apply(
-            "@theme(default) { graph { node { shape: rou¦d } } }",
+            "@theme(article) { graph { node { shape: rou¦d } } }",
             "rounded"
         ),
-        "@theme(default) { graph { node { shape: rounded } } }"
+        "@theme(article) { graph { node { shape: rounded } } }"
     );
-    pick("@theme(default) { table { header { fill: bl¦", "black");
-    pick("@theme(default) { table { cell { padding: 4p¦", "pt");
-    pick("@theme(default) { table { cell { face: it¦", "italic");
-    pick("@theme(default) { table { header { face: bo¦", "bold");
+    pick("@theme(article) { table { header { fill: bl¦", "black");
+    pick("@theme(article) { table { cell { padding: 4p¦", "pt");
+    pick("@theme(article) { table { cell { face: it¦", "italic");
+    pick("@theme(article) { table { header { face: bo¦", "bold");
     pick("@table(header_face: bo¦", "bold");
     pick("@table(cell_face: reg¦", "regular");
     pick(
-        "@theme(default) { graph { node { fill: black } edge { stro¦",
+        "@theme(article) { graph { node { fill: black } edge { stro¦",
         "stroke",
     );
     pick(
-        "@theme(default) { section { size: 12pt } paragraph { lead¦",
+        "@theme(article) { section { size: 12pt } paragraph { lead¦",
         "leading",
     );
     pick(
-        "@theme(default) { graph { edge { color: light-or¦",
+        "@theme(article) { graph { edge { color: light-or¦",
         "light-orange",
     );
     pick("@style(accent) { opac¦", "opacity");
@@ -692,7 +700,7 @@ fn themes_complete_inside_incomplete_nested_roles() {
     );
     pick("@style(accent) { color: gr¦", "gray");
     assert!(
-        !query("@theme(default) { section { ¦")
+        !query("@theme(article) { section { ¦")
             .iter()
             .any(|c| c.label == "id")
     );
@@ -722,7 +730,7 @@ fn visual_styles_complete_in_lists_and_graphic_scopes() {
 fn colour_bindings_are_available_in_themes_and_named_styles() {
     let prefix = "@let primary = \"#195994\"\n@let label = \"Service\"\n@let accent = \"purple\"\n";
     pick(
-        &format!("{prefix}@theme(default) {{ section {{ color: pri¦"),
+        &format!("{prefix}@theme(article) {{ section {{ color: pri¦"),
         "primary",
     );
     pick(&format!("{prefix}@style(badge) {{ fill: acc¦"), "accent");

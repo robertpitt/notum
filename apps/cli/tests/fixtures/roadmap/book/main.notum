@@ -1,5 +1,5 @@
 // Each division opens on a right-hand page, followed by twelve facing studies and a summary.
-@theme(article-v1)
+@theme(article)
 @page(custom, width: 114.3mm, height: 158.75mm, margin_x: 14mm, margin_y: 15mm, font: pagella, math_font: pagella, language: en, footer_center: off)
 @style(guide) { size: 11pt, leading: 15pt, text_align: left, space_after: 10pt }
 @style(band) { size: 12pt, leading: 17pt, face: bold, color: "#006856", space_after: 9pt }

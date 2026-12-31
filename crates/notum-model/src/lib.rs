@@ -8,8 +8,8 @@ use std::ops::Range;
 
 /// Font size inherited by a text block before theme or local size overrides.
 /// The parser uses this for em lengths and layout for unstyled text.
-pub fn text_size_pt(kind: &str, default_theme: bool) -> f64 {
-    match (kind, default_theme) {
+pub fn text_size_pt(kind: &str, book_theme: bool) -> f64 {
+    match (kind, book_theme) {
         ("title" | "chapter" | "appendix" | "index", true) => 17.28,
         ("title", false) => 22.,
         ("chapter" | "appendix" | "index", false) => 17.,
@@ -555,6 +555,11 @@ pub struct Paper {
 }
 
 impl Paper {
+    /// Book typography uses a centred opening and indented prose.
+    pub fn is_book(&self) -> bool {
+        self.template == "book"
+    }
+
     /// The opening sheet. Later changes are stored on page break blocks.
     pub fn opening_geometry(&self) -> PageGeometry {
         PageGeometry {
@@ -747,7 +752,7 @@ impl Graph {
 #[derive(Debug)]
 pub struct Artwork {
     pub high_detail: bool,
-    pub default_theme: bool,
+    pub book_theme: bool,
     pub width: f64,
     pub axes: Option<PlotAxes>,
     pub body: String,

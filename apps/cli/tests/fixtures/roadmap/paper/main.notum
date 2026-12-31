@@ -1,4 +1,4 @@
-@theme(article-v1)
+@theme(article)
 @page(A5, margin: 14mm, font: pagella, math_font: pagella, language: en)
 @sources("research.bib")
 @data(id: samples, source: "observations.csv")

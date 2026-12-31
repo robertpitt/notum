@@ -6,7 +6,7 @@ fn theme_names_and_roles_share_target_schemas() {
     assert!(!theme.requires_body());
     assert_eq!(
         theme.positional(0).unwrap().choices(),
-        ["default", "article-v1"]
+        ["article", "report", "book", "letter", "slides"]
     );
     assert!(theme.positional(0).unwrap().validate("latex").is_err());
     assert_eq!(theme_role("byline"), command("author"));

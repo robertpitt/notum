@@ -1,5 +1,5 @@
 // Illustrative data. Replace all observations and descriptions together.
-@theme(article-v1) {
+@theme(article) {
     title { size: 28pt, leading: 34pt, color: "#14364A", space_after: 10pt }
     section { size: 16pt, leading: 22pt, color: "#08665D", space_after: 5pt }
     paragraph { size: 11pt, leading: 16pt, space_after: 9pt }

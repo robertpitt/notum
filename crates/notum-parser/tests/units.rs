@@ -23,9 +23,9 @@ fn em_sizes_resolve_before_spacing() {
     assert_eq!(p.leading_pt, Some(18.));
     assert_eq!(p.space_after_pt, Some(6.));
     let title = parse_spanned("@title(size: 1em, leading: 1em) { Heading }").unwrap();
-    assert_eq!(title.paper.blocks[0].leading_pt, Some(17.28));
-    let legacy = parse_spanned("@theme(article-v1)\n@title(size: 1em) { Title }").unwrap();
-    assert_eq!(legacy.paper.blocks[0].size_pt, Some(22.));
+    assert_eq!(title.paper.blocks[0].leading_pt, Some(22.));
+    let book = parse_spanned("@theme(book)\n@title(size: 1em) { Title }").unwrap();
+    assert_eq!(book.paper.blocks[0].size_pt, Some(24.));
 }
 
 #[test]

@@ -184,7 +184,7 @@ jobs:
           else
             export CHROMIUM="$(command -v google-chrome)"
           fi
-          python3 apps/cli/tools/qualify.py > build/article-v1.json
+          python3 apps/cli/tools/qualify.py > build/article.json
           target/release/notum build examples/kitchen-sync.notum --format html --out build/qualification
           python3 crates/notum-html/tests/check_browser.py build/qualification/kitchen-sync.html
       - name: Save verified release files

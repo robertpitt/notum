@@ -101,7 +101,7 @@ def check(page, url, revision=None):
     page.wait_for_function("builds.length > 0")
     if revision:
         assert page.evaluate("document.baseURI") == f"{url}{revision}/"
-    assert page.evaluate("builds[0].changed") == 63
+    assert page.evaluate("builds[0].changed") == 65
     assert page.evaluate("builds[0].rows.length > 0")
     # Prefetch starts only once all visible pages have finished rasterising.
     page.wait_for_function("rasters.includes(1536) && rasters.includes(512)")

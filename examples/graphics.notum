@@ -23,8 +23,8 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-@theme(default)
-@page(margin: 17mm, header: "NOTUM     /     GRAPHICS", footer: "${page}    /    ${pages}")
+@theme(book)
+@page(A4, font: latin-modern, math_font: latin-modern, margin: 17mm, header: "NOTUM     /     GRAPHICS", footer: "${page}    /    ${pages}")
 @style(heading, for: paragraph) { size: 21pt, leading: 26pt, face: bold, color: "#16394B", space_after: 14pt }
 @paragraph(style: heading) { 01    Bayesian CP factorisation }
 

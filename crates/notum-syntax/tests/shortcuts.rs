@@ -40,7 +40,7 @@ fn incomplete_fences_keep_hidden_dependencies_opaque() {
 
 #[test]
 fn nested_visual_blocks_preserve_raw_arguments_and_language_modes() {
-    let src = "@theme(default) { graph { node { fill: blue } } }\n@style(base) { stroke: 1pt }\n@draw { @with(style: [base, dark]) { @line(A,B) } }";
+    let src = "@theme(article) { graph { node { fill: blue } } }\n@style(base) { stroke: 1pt }\n@draw { @with(style: [base, dark]) { @line(A,B) } }";
     let tree = parse(FileId(0), src);
     assert!(tree.diagnostics.is_empty(), "{:?}", tree.diagnostics);
     assert_eq!(tree.commands.len(), 5);

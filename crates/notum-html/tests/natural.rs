@@ -50,7 +50,7 @@ fn framed_code_copies_as_its_source() {
     assert!(plain.contains("><code>@box { A &lt; B }\n\nEnd</code></pre>"));
     assert!(!plain.contains("listing"));
     let page = html(&format!(
-        "@theme(default) {{ code {{ frame: on, numbers: on, highlight: on, border: blue }} }}\n~~~notum\n{source}\n~~~"
+        "@theme(article) {{ code {{ frame: on, numbers: on, highlight: on, border: blue }} }}\n~~~notum\n{source}\n~~~"
     ));
     let at = page.find("<pre id").unwrap();
     let end = page.find("</pre>").unwrap() + 6;

@@ -67,7 +67,7 @@ fn rows_and_panels_preserve_placement_numbering_and_links() {
 
 #[test]
 fn row_moves_together_to_next_page() {
-    let src = r#"@page(custom, width: 120mm, height: 60mm, margin: 10mm, template: article-v1)
+    let src = r#"@page(custom, width: 120mm, height: 60mm, margin: 10mm, template: article)
 Before one
 
 Before two
@@ -137,7 +137,7 @@ fn full_width_panel_accepts_direct_graphics_and_auto_widths() {
 fn oversized_rows_fail_without_clipping() {
     for source in [
         "@row(gap: 180mm) { @box { Left } @box { Right } }",
-        "@page(custom, width: 120mm, height: 60mm, margin: 10mm, template: article-v1)\n@row { @box { One\n\nTwo\n\nThree\n\nFour\n\nFive\n\nSix\n\nSeven\n\nEight } }",
+        "@page(custom, width: 120mm, height: 60mm, margin: 10mm, template: article)\n@row { @box { One\n\nTwo\n\nThree\n\nFour\n\nFive\n\nSix\n\nSeven\n\nEight } }",
     ] {
         let parsed = parse_spanned(source).unwrap();
         assert!(Document::for_output(parsed, Path::new("."), true).is_err());

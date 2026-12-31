@@ -1,6 +1,6 @@
 // Kitchen Sync    /    A visual guide to Notum
 // Change the default styles once to restyle every specimen in the guide.
-@theme(article-v1) {
+@theme(article) {
     title { size: 45pt, leading: 1.2em, color: "#102E38", space_after: 3pt }
     author { size: 10pt, leading: 1.5em, face: bold, color: "#B53C1B", space_after: 4pt }
     abstract { size: 12pt, leading: 17pt, color: "#334F59", space_after: 8pt }

@@ -19,7 +19,7 @@ fn scale_size(base: &str, value: &str) -> Option<String> {
     Some(format!("{size}{}", unit.suffix()))
 }
 
-fn set_field(fields: &mut Fields, key: &str, value: &str) {
+pub(super) fn set_field(fields: &mut Fields, key: &str, value: &str) {
     if key == "size"
         && let Some(base) = fields.get_mut(key)
         && let Some(size) = scale_size(base, value)
@@ -110,7 +110,7 @@ impl<'a> Declaration<'a> {
             }
         }
         let name = name
-            .filter(|s| !matches!(*s, "article" | "article-v1"))
+            .filter(|s| *s != "article")
             .ok_or_else(|| format!("expected a new @{kind} name"))?;
         Ok(Self {
             name,
@@ -187,10 +187,9 @@ impl Styles {
         } = Declaration::parse(kind, header).map_err(&fail)?;
         let template = kind == "template";
         let master = kind == "master";
-        let legacy = (template || target == Some("page"))
-            && matches!(parent, Some("article" | "article-v1"));
+        let extends_article = (template || target == Some("page")) && parent == Some("article");
         let parent = parent
-            .filter(|_| !legacy)
+            .filter(|_| !extends_article)
             .map(|id| {
                 self.get(id)
                     .ok_or_else(|| fail(format!("unknown parent {kind} {id}")))
@@ -236,8 +235,8 @@ impl Styles {
         if let Some(base) = parent.filter(|p| p.target == "*") {
             base.check_visuals(spec, &span)?;
         }
-        if legacy {
-            rule.fields.insert("template".into(), "article-v1".into());
+        if extends_article {
+            rule.fields.insert("template".into(), "article".into());
         }
         let mut seen = std::collections::BTreeSet::new();
         for entry in parts(body, true).filter(|s| !s.is_empty()) {
@@ -332,6 +331,7 @@ impl Styles {
 
     pub(crate) fn theme(
         &mut self,
+        name: &str,
         body: &str,
         env: &mut crate::arguments::Arguments<'_>,
         origin: impl Fn(&str) -> Range<usize>,
@@ -339,7 +339,7 @@ impl Styles {
         if self.theme.is_some() {
             return Err(Error::new(origin(""), "only one @theme is allowed"));
         }
-        self.theme = Some(Rc::new(Theme::read(body, env, &origin)?));
+        self.theme = Some(Rc::new(Theme::read(name, body, env, &origin)?));
         Ok(())
     }
 
@@ -672,7 +672,7 @@ impl Styles {
                     return Ok(None);
                 }
                 defaults.insert("dash", Cow::Borrowed(value));
-            } else if page && matches!(value, "article" | "article-v1") {
+            } else if page && value == "article" {
                 self.default_paragraph = None;
                 defaults.insert("template", Cow::Borrowed(value));
             } else {
@@ -722,7 +722,7 @@ impl Styles {
                 || page
                     && self.theme.is_some()
                     && k == "template"
-                    && selection.is_some_and(|v| !matches!(v, "article" | "article-v1"))
+                    && selection.is_some_and(|v| v != "article")
             {
                 continue;
             }
@@ -813,7 +813,7 @@ mod tests {
         styles
             .declare(
                 "template",
-                "report, extends: article-v1",
+                "report, extends: article",
                 r#"header: "A, B: C", paragraph: note, margin: 15mm"#,
                 &mut env,
                 0..1,
@@ -825,7 +825,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             page,
-            r#"A4, margin: 20mm, header: "A, B: C", template: article-v1"#
+            r#"A4, margin: 20mm, header: "A, B: C", template: article"#
         );
         assert_eq!(
             styles.resolve("paragraph", "", 0..1).unwrap().unwrap(),

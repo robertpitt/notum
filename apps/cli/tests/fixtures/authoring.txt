@@ -63,7 +63,7 @@ if ready {
 }
 
 // ---
-@page(A4, template: article-v1, margin: 20mm, grid: 12.6pt, header: "Lab notes", hyphenate: en-us)
+@page(A4, template: article, margin: 20mm, grid: 12.6pt, header: "Lab notes", hyphenate: en-us)
 @columns(2, gap: 6mm) {
     @section(id: "times") { Waiting times }
     The delay $d_i$ is measured in minutes. See @ref("tickets").
@@ -285,7 +285,7 @@ Back to the original width.
 
 @style(note, for: paragraph) { size: 11pt, color: "#196B65", space_after: 4pt }
 @style(lead, extends: note) { face: bold, keep_next: on }
-@template(lab, extends: article-v1) { margin: 18mm, paragraph: note }
+@template(lab, extends: article) { margin: 18mm, paragraph: note }
 @template(menu, extends: lab) { footer: "Kitchen   /   {page} of {pages}" }
 @page(A4, template: menu)
 
@@ -306,7 +306,7 @@ Back to the original width.
 
 // ---
 @let accent = "#174A70"
-@theme(default) {
+@theme(article) {
     page { margin: 25mm }
     paragraph {
         size: 11pt

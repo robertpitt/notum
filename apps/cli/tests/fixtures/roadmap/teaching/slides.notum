@@ -1,4 +1,4 @@
-@theme(article-v1) {
+@theme(article) {
     equation { size: 24pt, tag_size: 14pt, space_before: 12pt }
 }
 @page(custom, width: 224mm, height: 126mm, margin: 11mm, font: pagella, language: en, footer_right: "Waves   /   ${page}", footer_center: off)
