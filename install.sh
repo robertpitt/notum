@@ -28,6 +28,12 @@ marker='# Managed by the Notum installer'
 if [ -e "$launcher" ] || [ -L "$launcher" ]; then
     [ ! -L "$launcher" ] && [ -f "$launcher" ] && grep -Fxq "$marker" "$launcher" ||
         fail "Refusing to replace $launcher. Choose another NOTUM_PREFIX."
+    # The bootstrap path is only for new installations and pre-updater releases.
+    # Never fall back to an unsigned download if a signed update fails.
+    help=$("$launcher" --help)
+    if printf '%s\n' "$help" | grep -q '^  update '; then
+        exec "$launcher" update
+    fi
 fi
 
 # Resolve Latest once so an intervening release cannot mix versions.

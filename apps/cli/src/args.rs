@@ -61,6 +61,14 @@ pub fn run() -> Result<ExitCode> {
                 .split_once('=')
                 .map_or((text, None), |(k, v)| (k, Some(v)));
             let name = long(name);
+            if command.as_deref() == Some("update") && name == "--version" {
+                let pin = value
+                    .map(OsString::from)
+                    .or_else(|| args.next())
+                    .ok_or("notum update --version requires MAJOR.MINOR.PATCH")?;
+                flags.extend([OsString::from(name), pin]);
+                continue;
+            }
             if let Some(value) = value {
                 if !takes_value(name) || value.is_empty() {
                     return Err(format!("unexpected value for {name}").into());
@@ -127,6 +135,27 @@ pub fn run() -> Result<ExitCode> {
     }
     if cmd.is_empty() {
         return Err("expected a document or command. Try 'notum --help'.".into());
+    }
+    if matches!(cmd, "update" | "rollback") {
+        use notum_update::Action;
+        let action = match (cmd, input, flags.as_slice()) {
+            ("update", None, []) => Action::Update(None),
+            ("update", None, [flag]) if flag == "--check" => Action::Check,
+            ("update", None, [flag, pin]) if flag == "--version" => {
+                Action::Update(Some(pin.to_str().ok_or("expected a UTF-8 version")?))
+            }
+            ("rollback", None, []) => Action::Rollback,
+            _ => {
+                let message =
+                    format!("invalid arguments for notum {cmd}. Try 'notum {cmd} --help'.");
+                return Err(message.into());
+            }
+        };
+        let message = notum_update::run(action)?;
+        if !help::quiet() {
+            println!("{message}");
+        }
+        return Ok(ExitCode::SUCCESS);
     }
     if cmd == "watch" {
         return Err("unknown command 'watch'. Use 'notum <input> --watch'.".into());

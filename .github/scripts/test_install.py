@@ -103,3 +103,14 @@ esac
         self.launcher.write_text("mine")
         self.assertIn("Refusing to replace", self.install("1.0.0", success=False))
         self.assertEqual(self.launcher.read_text(), "mine")
+
+    def test_signed_update_failure_never_falls_back_to_bootstrap(self):
+        self.bin.mkdir(parents=True)
+        self.command(".local/bin/notum", """# Managed by the Notum installer
+case "$1" in
+    --help) echo '  update      Check for a release' ;;
+    update) echo 'signature rejected' >&2; exit 1 ;;
+esac""")
+        self.release("1.2.3")
+        self.assertIn("signature rejected", self.install("1.2.3", success=False))
+        self.assertFalse((self.home / ".local/share/notum").exists())

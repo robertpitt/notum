@@ -19,6 +19,15 @@
     if ((Test-Path -LiteralPath $launcher) -and (Get-Content -LiteralPath $launcher -TotalCount 1) -ne $marker) {
         throw "Refusing to replace $launcher. Choose another NOTUM_PREFIX."
     }
+    if (Test-Path -LiteralPath $launcher) {
+        $helpText = & $launcher --help
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the installed Notum version.' }
+        if ($helpText -cmatch '^  update ') {
+            & $launcher update
+            if ($LASTEXITCODE -ne 0) { throw 'Signed Notum update failed.' }
+            return
+        }
+    }
 
     $release = Invoke-RestMethod 'https://api.github.com/repos/robertpitt/notum/releases/latest'
     $tag = $release.tag_name

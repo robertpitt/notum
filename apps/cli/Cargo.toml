@@ -9,6 +9,7 @@ name = "notum"
 path = "src/main.rs"
 
 [dependencies]
+notum-update.workspace = true
 notum-publish.workspace = true
 notum-analysis.workspace = true
 notum-document.workspace = true

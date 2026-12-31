@@ -1,0 +1,16 @@
+Check for or install a signed desktop release.
+
+Usage
+  notum update [--check | --version MAJOR.MINOR.PATCH]
+
+Options
+      --check              Verify the latest manifest without installing
+      --version <version>  Select an exact signed version, including older ones
+
+Run without options to upgrade to the latest stable version. Installation
+requires the official installer. Restart open editors to use the new version.
+
+Examples
+  $ notum update --check
+  $ notum update
+  $ notum update --version 1.2.3

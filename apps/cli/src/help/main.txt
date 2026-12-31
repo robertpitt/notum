@@ -9,6 +9,8 @@ Commands
   preview     Render a single page as an image
   validate    Check a document for errors and warnings
   editor      Open the visual editor
+  update      Check for or install a signed desktop release
+  rollback    Restore the previous installation offline
 
 Build options
   -f, --format <formats>   Choose output formats [default: pdf]

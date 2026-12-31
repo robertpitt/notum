@@ -1,0 +1,18 @@
+[package]
+name = "notum-update"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+semver = "1"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile = "3"
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+zip = { version = "8.6", default-features = false, features = ["deflate-flate2"] }

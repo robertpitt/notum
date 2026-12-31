@@ -11,6 +11,7 @@ version = "0.1.10"
 publish = false
 
 [workspace.dependencies]
+notum-update = { path = "crates/notum-update" }
 notum-units = { path = "crates/notum-units" }
 notum-publish = { path = "crates/notum-publish" }
 notem-ui = { path = "crates/notem-ui" }

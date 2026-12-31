@@ -1,0 +1,10 @@
+Restore the previous installer-managed desktop release offline.
+
+Usage
+  notum rollback
+
+Checks the previous package before switching. Running this command again
+swaps the two versions back. Restart open editors to use the restored version.
+
+Examples
+  $ notum rollback

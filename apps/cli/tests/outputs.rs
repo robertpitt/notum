@@ -811,7 +811,7 @@ fn kitchen_sync_latex_has_all_glyphs_and_fits_the_lines() {
 }
 
 #[test]
-fn help_is_scoped_to_the_four_public_commands() {
+fn help_is_scoped_to_the_public_commands() {
     let help = |args: &[&str]| {
         let out = Command::new(env!("CARGO_BIN_EXE_notum"))
             .args(args)
@@ -837,13 +837,17 @@ fn help_is_scoped_to_the_four_public_commands() {
             .lines()
             .map(|line| line.split_whitespace().next().unwrap())
             .collect::<Vec<_>>(),
-        ["build", "preview", "validate", "editor"]
+        [
+            "build", "preview", "validate", "editor", "update", "rollback"
+        ]
     );
     for (name, flag) in [
         ("build", "--watch"),
         ("preview", "--page"),
         ("validate", "--lint"),
         ("editor", "--read"),
+        ("update", "--check"),
+        ("rollback", "offline"),
     ] {
         let text = help(&[name, "--help"]);
         assert!(text.contains(flag));
@@ -854,6 +858,31 @@ fn help_is_scoped_to_the_four_public_commands() {
         .output()
         .unwrap();
     failure(out, "unknown command");
+}
+
+#[test]
+fn maintenance_rejects_unmanaged_installs_and_invalid_options_offline() {
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_notum"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    success(run(&["--version"]));
+    failure(run(&["update", "--version"]), "requires MAJOR.MINOR.PATCH");
+    failure(run(&["update", "--version", "1.0.0-rc.1"]), "only stable");
+    failure(
+        run(&["update", "--check", "--version=1.2.3"]),
+        "invalid arguments",
+    );
+    failure(run(&["rollback", "--check"]), "invalid arguments");
+    for args in [
+        &["update"][..],
+        &["update", "--version=1.2.3"],
+        &["rollback"],
+    ] {
+        failure(run(args), "official installer");
+    }
 }
 
 #[test]

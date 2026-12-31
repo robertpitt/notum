@@ -57,7 +57,7 @@ irm https://raw.githubusercontent.com/robertpitt/notum/main/install.ps1 | iex
 
 Open a new terminal if prompted, then run `notum mydocument.notum` to create `build/mydocument/mydocument.pdf`.
 
-The installers detect your CPU and verify the [latest release](https://github.com/robertpitt/notum/releases/latest) against its SHA-256 before switching versions. Review the [shell script](install.sh) or [PowerShell script](install.ps1) before running. The default installation adds `~/.local/bin` to your shell profile if needed (Bash, Zsh or sh), or `%LOCALAPPDATA%\Notum\bin` to your Windows user PATH. Set `NOTUM_PREFIX` to an absolute directory for an isolated installation without PATH changes. Previous versions stay on disk.
+The installers detect your CPU and verify the [latest release](https://github.com/robertpitt/notum/releases/latest) against its SHA-256 before switching versions. Review the [shell script](install.sh) or [PowerShell script](install.ps1) before running. The default installation adds `~/.local/bin` to your shell profile if needed (Bash, Zsh or sh), or `%LOCALAPPDATA%\Notum\bin` to your Windows user PATH. Set `NOTUM_PREFIX` to an absolute directory for an isolated installation without PATH changes.
 
 **Make a first PDF** by saving the following as `hello.notum`.
 
@@ -76,6 +76,19 @@ notum build hello.notum --format pdf,html
 ```
 
 Open `build/hello/hello.pdf` or `build/hello/hello.html`. With the desktop package, run `notum editor hello.notum` for live preview.
+
+## Update or roll back
+
+If `notum help update` reports an unknown command, rerun the installer once a release with the updater is available. The initial installation uses the release checksum. After that, the installer delegates to `notum update`.
+
+| Command | What it does |
+|---|---|
+| `notum update --check` | Check the latest signed release without installing it. |
+| `notum update` | Upgrade the CLI and desktop editor together to the latest stable release. |
+| `notum update --version X.Y.Z` | Install a specific signed release, including an older one. |
+| `notum rollback` | Restore the previous version offline. Run it again to switch back. |
+
+The updater checks the manifest signature and archive checksum, then tests the new package before switching. It keeps one previous version for rollback after a successful update. Restart any open editors to pick up the change. Document builds never check for updates.
 
 ## Use Notum with an AI agent
 

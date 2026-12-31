@@ -167,6 +167,8 @@ jobs:
         run: |
           python3 apps/cli/tools/release.py
           python3 .github/scripts/check_desktop.py ${{ matrix.host }} ${{ needs.plan.outputs.version }}
+          NOTUM_TEST_ARCHIVE="$PWD/build/dist/notum-${{ needs.plan.outputs.version }}-${{ matrix.host }}.tar.gz" \
+            cargo test --locked --offline --release -p notum-update --lib native_archive -- --ignored
           cd build/dist
           shasum -a 256 -c *.sha256
       - name: Verify HTML in Chrome
@@ -254,7 +256,11 @@ jobs:
         run: python apps/cli/tools/release.py
       - name: Check the shipped binaries
         run: python .github/scripts/check_desktop.py ${{ matrix.host }} ${{ needs.plan.outputs.version }}
-      - name: Install the Windows ZIP twice and render the starter
+      - name: Verify signed activation with the native Windows ZIP
+        env:
+          NOTUM_TEST_ARCHIVE: ${{ github.workspace }}/build/dist/notum-${{ needs.plan.outputs.version }}-${{ matrix.host }}.zip
+        run: cargo test --locked --offline --release -p notum-update --lib native_archive -- --ignored
+      - name: Install the Windows ZIP and render the starter
         shell: pwsh
         run: ./.github/scripts/test_install.ps1 -Target '${{ matrix.host }}' -Version '${{ needs.plan.outputs.version }}'
       - name: Save verified Windows release files
@@ -375,11 +381,21 @@ jobs:
     outputs:
       release_id: ${{ steps.release.outputs.id }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
       - uses: actions/download-artifact@v8
         with:
           pattern: notum-*
           merge-multiple: true
           path: dist
+      - name: Sign the desktop update manifest for this revision
+        env:
+          NOTUM_UPDATE_SIGNING_KEY: ${{ secrets.NOTUM_UPDATE_SIGNING_KEY }}
+        run: python3 -B .github/scripts/sign_updates.py dist '${{ needs.plan.outputs.version }}'
       - name: Verify all packages and publish the tested revision
         id: release
         working-directory: dist
@@ -392,7 +408,7 @@ jobs:
           set -euo pipefail
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="v$version"
-          assets=()
+          assets=(update.json update.json.sig)
           for host in aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
                       x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
             base="notum-$version-$host"

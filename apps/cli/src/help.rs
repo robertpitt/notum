@@ -50,11 +50,18 @@ pub fn show(command: &str) -> crate::Result<()> {
         "preview" => include_str!("help/preview.txt"),
         "validate" => include_str!("help/validate.txt"),
         "editor" => include_str!("help/editor.txt"),
+        "update" => include_str!("help/update.txt"),
+        "rollback" => include_str!("help/rollback.txt"),
         _ => return Err(format!("unknown command '{command}'. Try 'notum --help'.").into()),
     };
     let (before, examples) = body.split_once("Examples\n").unwrap();
     let version = env!("CARGO_PKG_VERSION");
-    let output = format!("Notum {version}\n{before}{GLOBAL}\n\nExamples\n{examples}");
+    let global = if command == "update" {
+        GLOBAL.replace("-V, --version", "-V           ")
+    } else {
+        GLOBAL.to_owned()
+    };
+    let output = format!("Notum {version}\n{before}{global}\n\nExamples\n{examples}");
     if !color() || !std::io::stdout().is_terminal() {
         print!("{output}");
         return Ok(());
