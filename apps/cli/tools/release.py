@@ -15,7 +15,24 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[3]
 DESKTOP = ROOT / "apps/editor/packaging"
 SKILL = ROOT / ".agents/skills/notum"
-SKILL_FILES = ("SKILL.md", "agents/openai.yaml", "assets/brief.notum")
+SKILL_FILES = (
+    "SKILL.md",
+    "agents/openai.yaml",
+    "assets/article.notum",
+    "assets/book.notum",
+    "assets/brief.notum",
+    "assets/letter.notum",
+    "assets/report.notum",
+    "assets/slides.notum",
+    "references/grammar.md",
+    "references/schema.md",
+    "references/syntax.md",
+    "references/themes.md",
+    "references/workflow.md",
+    "scripts/install.ps1",
+    "scripts/install.sh",
+    "scripts/notum.py",
+)
 
 
 def stage_skill(package):

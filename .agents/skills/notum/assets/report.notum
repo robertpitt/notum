@@ -1,0 +1,24 @@
+@theme(report)
+@title { Weekend bicycle counts }
+
+We counted **46 crossings** over two mornings. Saturday accounted for 28.
+
+# Crossings at the east gate
+
+@data(id: crossings) {
+    Day      | Bicycles
+    Saturday | 28
+    Sunday   | 18
+}
+
+@chart(data: crossings, height: 55mm,
+       caption: "Morning crossings by day",
+       alt: "Saturday had 28 crossings and Sunday had 18.") {
+    @bar("Bicycles", color: "#174AA1")
+}
+
+@table(data: crossings, align: [left, right], caption: "East gate observations")
+
+# Next count
+
+Repeat the count next weekend at the same time.

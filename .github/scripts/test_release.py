@@ -39,7 +39,7 @@ class DesktopArchiveTests(unittest.TestCase):
                 release.stage_skill(package)
                 _, unpacked = release.archive(package, host)
                 skill = unpacked / "skills/notum"
-                for name in ("SKILL.md", "agents/openai.yaml", "assets/brief.notum"):
+                for name in release.SKILL_FILES:
                     self.assertEqual(
                         (skill / name).read_bytes(), (release.SKILL / name).read_bytes()
                     )

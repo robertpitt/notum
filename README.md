@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://robertpitt.github.io/notum/"><strong>Try now</strong></a> ·
   <a href="https://github.com/robertpitt/notum/releases">Downloads</a> ·
+  <a href="#use-notum-with-an-ai-agent">Install the AI skill</a> ·
   <a href="#watch-notum-in-action">Watch the demos</a> ·
   <a href="#features">Features</a>
 </p>
@@ -106,21 +107,27 @@ The updater checks the manifest signature and archive checksum, then tests the n
 
 ## Use Notum with an AI agent
 
-The [Notum skill](.agents/skills/notum/SKILL.md) helps an agent find or install the CLI, write a manuscript, check diagnostics and inspect the rendered pages. It includes an [editable report with a chart and table](.agents/skills/notum/assets/brief.notum).
+The [Notum agent skill](.agents/skills/notum/SKILL.md) helps Codex, Claude Code and other compatible agents write editable manuscripts and check the rendered pages. It includes an offline [writing guide](.agents/skills/notum/references/syntax.md), [command schema](.agents/skills/notum/references/schema.md), [grammar](.agents/skills/notum/references/grammar.md) and [examples for article, report, book, letter and slides](.agents/skills/notum/references/themes.md). No MCP server is required.
 
-Agents that discover project skills under `.agents/skills` can use this checkout directly. For releases that include `notum-skill.zip`, verify its adjacent SHA-256 checksum and extract the `notum` folder into your agent's skills directory. The same folder ships under `skills/notum` in those desktop archives.
-
-To install from this checkout for Codex on Unix, copy the whole skill directory.
+**Install in your project** with Node.js and choose your agent when prompted.
 
 ```sh
-skills="${CODEX_HOME:-$HOME/.codex}/skills"
-mkdir -p "$skills"
-test -e "$skills/notum" || cp -R .agents/skills/notum "$skills/notum"
+npx skills add robertpitt/notum --skill notum
 ```
 
-Start a new session and try this request.
+Add `-g` to install for your user account across projects. To select one agent directly, add `-a codex` or `-a claude-code`. Agents that discover `.agents/skills/` can use this checkout directly.
 
-> Use $notum to turn my notes into a one-page brief. Check the layout and give me the PDF and editable .notum file.
+**Install without Node.js** by copying the entire [notum folder](.agents/skills/notum) into `~/.agents/skills/` for Codex or `~/.claude/skills/` for Claude Code. You can also extract `notum-skill.zip` from [a release](https://github.com/robertpitt/notum/releases) after verifying its adjacent SHA-256 checksum, or copy `skills/notum` from the desktop archive. Release bundles match their release version. The GitHub command above gets the latest skill on main.
+
+**Render documents** with the [Notum CLI](#install-notum) version 0.1.11 or newer. The CLI is a separate install. Once installed, rendering works offline. The optional [Python 3.9+ helper](.agents/skills/notum/references/workflow.md) can locate or install the CLI, copy a starter and return JSON diagnostics, page dimensions, headings and output paths. For a project installation under `.agents/skills/`, check setup with this command.
+
+```sh
+python3 .agents/skills/notum/scripts/notum.py setup
+```
+
+Start a new agent session and try a request like this.
+
+> Use Notum to turn these library signups into a one-page report with a chart and table. Monday had 9, Tuesday 14 and Wednesday 13. Check the layout and give me the PDF and editable .notum file.
 
 ## Features
 

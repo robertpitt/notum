@@ -1,0 +1,14 @@
+@theme(article)
+@title { Measuring a garden path }
+@author { Rowan Lee }
+@abstract { A right triangle gives the length of a proposed diagonal path. }
+
+# Method {#method}
+
+The two sides of the garden measure $3$ and $4$ metres. The diagonal has length $d$.
+
+@equation { d^2 = 3^2 + 4^2 = 25 }
+
+# Result
+
+The [calculation](#method) gives a path length of **5 metres**.

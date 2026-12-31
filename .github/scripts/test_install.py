@@ -1,10 +1,12 @@
 """Run the piped installer against local release archives in an isolated home."""
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -84,6 +86,25 @@ esac
         self.install("1.0.3", success=False)  # missing download
         self.assertEqual(subprocess.check_output([self.launcher, "--version"]), b"notum 1.0.1\n")
         self.assertFalse(list(self.home.glob(".local/share/notum/.install.*")))
+
+    def test_skill_installs_only_into_a_new_prefix_and_rediscovers_it(self):
+        helper = ROOT / ".agents/skills/notum/scripts/notum.py"
+        prefix = self.home / "local tools"
+        env = dict(self.env, OS="Linux", CPU="x86_64", VERSION="0.1.11")
+        self.release(env["VERSION"])
+        setup = [sys.executable, helper, "setup"]
+        install = [*setup, "--install", prefix]
+        installed = json.loads(subprocess.check_output(install, env=env))
+        self.assertEqual(installed["cli"], str(prefix / "bin/notum"))
+        self.assertFalse((self.home / ".zshrc").exists())
+        env["NOTUM_PREFIX"] = str(prefix)
+        self.assertEqual(json.loads(subprocess.check_output(setup, env=env)), installed)
+        self.assertNotEqual(subprocess.run(install, env=env, capture_output=True).returncode, 0)
+        env["VERSION"] = "0.1.10"
+        self.release(env["VERSION"])
+        result = subprocess.run([*setup, "--install", self.home / "older"], env=env, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("0.1.11", json.loads(result.stdout)["error"])
 
     def test_arm_archives_and_custom_prefix(self):
         for os_name, cpu, host in [
